@@ -8,7 +8,8 @@
 ## Git
 - main is the stable trunk — never commit to it directly.
 - One branch per ticket: `feat/<ticket-slug>` off main.
-  Implement → code-review → push → PR → merge to main.
+  Implement → code-review → push → PR → merge to main → delete the branch
+  (local and remote).
 - Commit messages: short summary, reference the ticket.
 
 ## Agent skills
