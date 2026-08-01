@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 from fastapi import FastAPI
@@ -6,23 +7,58 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health
+from brainmarks.routes import health, bookmarks
+from brainmarks.db.sqlite import SQLiteStore
+from brainmarks.db.vector import VectorStore
+from brainmarks.pipeline.ingest import IngestionPipeline
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     if settings is None:
         settings = load_settings()
 
+    db_path = settings.data_dir / "brainmarks.db"
+    chroma_dir = settings.data_dir / "chroma"
+
+    sqlite_store = SQLiteStore(db_path)
+    vector_store = VectorStore(chroma_dir=chroma_dir, embedding_model_name=settings.embedding_model)
+    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Startup
+        await sqlite_store.init_db()
+
+        # Check embedding model swap
+        stored_model = await sqlite_store.get_system_metadata("embedding_model")
+        if VectorStore.check_embedding_model_swap(settings.embedding_model, stored_model):
+            app.state.reindex_required = True
+        else:
+            app.state.reindex_required = False
+
+        await sqlite_store.set_system_metadata("embedding_model", settings.embedding_model)
+
+        yield
+
+        # Shutdown
+        await sqlite_store.close()
+
     app = FastAPI(
         title="BrainMarks API",
         version=__version__,
         description="Local-first agentic bookmark RAG and knowledge base backend",
+        lifespan=lifespan
     )
 
     app.state.settings = settings
+    app.state.sqlite_store = sqlite_store
+    app.state.vector_store = vector_store
+    app.state.pipeline = pipeline
+    app.state.reindex_required = False
 
     # Register routes
     app.include_router(health.router)
+    app.include_router(bookmarks.router)
 
     # Mount static webapp if dist directory exists
     webapp_dist = Path(__file__).parent.parent.parent / "webapp" / "dist"
