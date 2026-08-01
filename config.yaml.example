@@ -1,0 +1,21 @@
+# BrainMarks Configuration File Example
+
+server:
+  port: 8008
+  host: "127.0.0.1"
+
+llm:
+  base_url: "http://localhost:11434/v1"
+  api_key: "ollama"
+  model: "llama3.2:3b"
+
+embedding:
+  model: "all-MiniLM-L6-v2"
+
+tagger:
+  model: ""
+  base_url: ""
+  enabled: true
+
+privacy:
+  mode: "strict"
