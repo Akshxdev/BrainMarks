@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Side Panel</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="sidepanel">
+  <div style="display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border-subtle);">
+    <div class="brand-mark">B</div>
+    <div style="flex:1; font-size:13px; font-weight:510;">Chat with bookmarks</div>
+    <span class="pill green">●</span>
+  </div>
+  <div style="padding:10px 14px 4px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--border-subtle);">
+    <div class="chip active"><span class="dot"></span>All</div>
+    <div class="chip"><span class="dot"></span>Python</div>
+    <div class="chip"><span class="dot"></span>AI</div>
+    <button class="btn ghost" style="margin-left:auto; padding:3px 6px;">⌄</button>
+  </div>
+  <div class="chat" style="padding:14px 0;">
+    <div class="msg" style="padding:0 14px; max-width:none;">
+      <div class="bubble">how does local-first sync work?</div>
+    </div>
+    <div class="msg" style="padding:0 14px; max-width:none;">
+      <div class="bubble">
+        From your saved article on <strong>local-first software</strong><span class="cite">[1]</span>: apps work offline first, then sync in the background — the network is an enhancement, not a requirement.
+        <br><br>
+        The <strong>embedded RAG comparison</strong><span class="cite">[2]</span> notes local vector stores remove server dependencies entirely.
+      </div>
+      <div class="sources">
+        <span class="cite">[1] local-first-software-manifesto</span>
+        <span class="cite">[2] embedded-rag-comparison</span>
+      </div>
+    </div>
+  </div>
+  <div class="composer" style="padding:10px 14px;">
+    <div class="composer-inner" style="max-width:none;">
+      <input class="input" placeholder="Ask…" style="flex:1;">
+      <button class="btn primary">Send</button>
+    </div>
+  </div>
+</body>
+</html>

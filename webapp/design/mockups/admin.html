@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Admin</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div class="brand-name">BrainMarks</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item">Chat</div>
+      <div class="nav-item">Library <span class="count">1,284</span></div>
+      <div class="nav-item">Dashboard</div>
+      <div class="nav-item active">Admin</div>
+    </nav>
+    <div style="flex:1"></div>
+    <div class="nav">
+      <div class="nav-item"><span class="pill green">●</span> Local · Ollama</div>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">Admin</div>
+      <div style="flex:1"></div>
+      <button class="btn">Re-index all</button>
+      <button class="btn primary">Save changes</button>
+    </div>
+    <div class="content" style="max-width:720px;">
+      <div class="card" style="margin-bottom:16px;">
+        <h3>LLM</h3>
+        <div class="sub" style="margin-bottom:12px;">Bring your own model — any OpenAI-compatible endpoint.</div>
+        <div class="field"><label>Base URL</label><input class="input" value="http://localhost:11434/v1" spellcheck="false"></div>
+        <div class="field"><label>API key</label><input class="input" type="password" value="••••••••••••" spellcheck="false"></div>
+        <div class="field"><label>Model</label><input class="input" value="llama3.2:3b" spellcheck="false"></div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <h3>Embedding</h3>
+        <div class="sub" style="margin-bottom:12px;">Changing the model requires a full re-index (dimension mismatch).</div>
+        <div class="field"><label>Model</label>
+          <select class="select">
+            <option>all-MiniLM-L6-v2</option>
+            <option>bge-m3</option>
+            <option>nomic-embed-text</option>
+          </select>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <h3>Tagging</h3>
+        <div class="notice" style="margin:8px 0 12px;">⚠ Tagging runs on your cloud model — a small local model via Ollama (e.g. qwen2.5:1.5b) is free and recommended.</div>
+        <div class="field"><label>Tagger model <span style="color:var(--text-quaternary);">(empty = use main LLM)</span></label><input class="input" placeholder="qwen2.5:1.5b" spellcheck="false"></div>
+        <div class="field"><label>Tagger base URL</label><input class="input" placeholder="http://localhost:11434/v1" spellcheck="false"></div>
+        <div class="field" style="display:flex; align-items:center; gap:12px;">
+          <label class="toggle"><input type="checkbox" checked><span class="track"></span>Enable tagging</label>
+          <label class="toggle"><input type="checkbox" checked><span class="track"></span>Strict privacy mode</label>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <h3>Access</h3>
+        <div class="sub" style="margin-bottom:12px;">Required only for non-localhost access (tunnel, LAN).</div>
+        <div class="field"><label>Access token</label><input class="input mono" value="bm_4f8a2c91e7d3b6a0" spellcheck="false"></div>
+        <button class="btn ghost">Regenerate</button>
+      </div>
+      <div class="card">
+        <h3>Danger zone</h3>
+        <div class="sub" style="margin-bottom:12px;">These actions rebuild or remove data.</div>
+        <button class="btn" style="border-color:rgba(242,100,90,0.4); color:var(--danger);">Re-index everything</button>
+        <button class="btn" style="border-color:rgba(242,100,90,0.4); color:var(--danger);">Clear memory</button>
+        <button class="btn" style="border-color:rgba(242,100,90,0.4); color:var(--danger);">Export data</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

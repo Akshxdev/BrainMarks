@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Extension Popup</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="popup">
+  <div style="display:flex; align-items:center; gap:8px; padding:14px 16px 10px; border-bottom:1px solid var(--border-subtle);">
+    <div class="brand-mark">B</div>
+    <div style="flex:1">
+      <div style="font-size:13px; font-weight:510;">BrainMarks</div>
+      <div style="font-size:11px; color:var(--text-tertiary); display:flex; align-items:center; gap:5px;"><span class="pill green">●</span> Backend online · 1,284 indexed</div>
+    </div>
+    <button class="btn ghost" style="padding:4px 8px;">⚙</button>
+  </div>
+  <div style="padding:14px 16px; display:flex; flex-direction:column; gap:10px;">
+    <button class="btn primary" style="width:100%; justify-content:center;">Save current page</button>
+    <div>
+      <button class="btn" style="width:100%; justify-content:center;">Import bookmarks</button>
+      <div class="card" style="margin-top:8px; padding:12px;">
+        <div style="font-size:11px; color:var(--text-quaternary); text-transform:uppercase; letter-spacing:.04em; margin-bottom:6px;">Select folders</div>
+        <div class="tree">
+          <div class="node"><input type="checkbox" checked><span class="folder">Bookmarks bar</span></div>
+          <div class="node indent"><input type="checkbox" checked><span>Python</span></div>
+          <div class="node indent"><input type="checkbox" checked><span>AI research</span></div>
+          <div class="node indent"><input type="checkbox"><span>Tools</span></div>
+          <div class="node"><input type="checkbox" checked><span>Other bookmarks</span></div>
+          <div class="node"><input type="checkbox"><span>Mobile</span></div>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:10px;">
+          <button class="btn" style="flex:1;">Cancel</button>
+          <button class="btn primary" style="flex:1;">Import selected</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn" style="width:100%; justify-content:center;">Add current page as source</button>
+  </div>
+  <div style="flex:1"></div>
+  <div style="border-top:1px solid var(--border-subtle); padding:10px 16px; display:flex; justify-content:space-between; font-size:11px; color:var(--text-quaternary);">
+    <span>Last sync: 2 min ago</span>
+    <a href="#">Open Admin →</a>
+  </div>
+</body>
+</html>
