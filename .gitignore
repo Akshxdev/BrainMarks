@@ -1,6 +1,3 @@
 # Local environment config — never commit real or template .env
 .env
 backend/.env
-
-# Machine-local agent instructions — AGENTS.md stays per-machine, not in the repo
-AGENTS.md
