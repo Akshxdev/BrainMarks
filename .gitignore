@@ -1,3 +1,14 @@
 # Local environment config — never commit real or template .env
 .env
 backend/.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
