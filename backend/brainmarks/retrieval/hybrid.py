@@ -1,23 +1,76 @@
 from typing import List, Dict, Any, Optional
-from brainmarks.db.vector import VectorStore
+from pydantic import PrivateAttr
+
+from llama_index.core import VectorStoreIndex
+from llama_index.core.embeddings import BaseEmbedding
+from llama_index.core.llms.mock import MockLLM
+from llama_index.core.retrievers import QueryFusionRetriever
+from llama_index.core.retrievers.fusion_retriever import FUSION_MODES
+from llama_index.core.schema import BaseNode, TextNode
+from llama_index.retrievers.bm25 import BM25Retriever
+from llama_index.vector_stores.chroma import ChromaVectorStore
+
 from brainmarks.db.sqlite import SQLiteStore
-from brainmarks.retrieval.bm25 import BM25Index, tokenize
+from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.chunker import chunk_text
+
+
+class LocalSentenceTransformerEmbedding(BaseEmbedding):
+    """LlamaIndex BaseEmbedding adapter wrapping VectorStore's embedding function."""
+
+    _embedding_fn: Any = PrivateAttr(default=None)
+
+    def __init__(self, embedding_fn: Any = None, **kwargs: Any):
+        super().__init__(**kwargs)
+        self._embedding_fn = embedding_fn
+
+    def _get_query_embedding(self, query: str) -> List[float]:
+        if self._embedding_fn is not None:
+            return self._embedding_fn([query])[0]
+        return [0.0] * 384
+
+    async def _aget_query_embedding(self, query: str) -> List[float]:
+        return self._get_query_embedding(query)
+
+    def _get_text_embedding(self, text: str) -> List[float]:
+        if self._embedding_fn is not None:
+            return self._embedding_fn([text])[0]
+        return [0.0] * 384
+
+    def _get_text_embeddings(self, texts: List[str]) -> List[List[float]]:
+        if self._embedding_fn is not None:
+            return self._embedding_fn(texts)
+        return [[0.0] * 384 for _ in texts]
 
 
 class HybridRetriever:
     def __init__(self, vector_store: VectorStore, sqlite_store: SQLiteStore):
         self.vector_store = vector_store
         self.sqlite_store = sqlite_store
-        self.bm25_index = BM25Index()
+        self._init_vector_index()
 
-    async def _build_bm25_from_db(self) -> None:
-        """Fetch all active bookmark sources and build/update the in-memory BM25 index."""
+    def _init_vector_index(self) -> None:
+        embedding_fn = getattr(self.vector_store, "_embedding_fn", None)
+        collection = getattr(self.vector_store, "_collection", None)
+        self.embed_model = LocalSentenceTransformerEmbedding(embedding_fn)
+
+        if collection is not None:
+            self.chroma_vector_store = ChromaVectorStore(chroma_collection=collection)
+            self.vector_index = VectorStoreIndex.from_vector_store(
+                self.chroma_vector_store,
+                embed_model=self.embed_model
+            )
+        else:
+            self.chroma_vector_store = None
+            self.vector_index = None
+
+    async def _build_bm25_nodes(self) -> List[BaseNode]:
+        """Fetch all active bookmark sources and construct LlamaIndex TextNodes for BM25."""
         bookmarks = await self.sqlite_store.list_bookmarks(limit=10000, offset=0)
-        chunks = []
+        nodes: List[BaseNode] = []
 
         for bm in bookmarks:
-            if bm["status"] != "active":
+            if bm.get("status") != "active":
                 continue
             source = await self.sqlite_store.get_source(bm["id"])
             if not source or not source.get("extracted_text"):
@@ -27,18 +80,22 @@ class HybridRetriever:
             item_chunks = chunk_text(extracted_text)
 
             for c in item_chunks:
-                chunks.append({
-                    "id": f"{bm['id']}_{c['chunk_index']}",
-                    "bookmark_id": bm["id"],
-                    "chunk_index": c["chunk_index"],
-                    "text": c["text"],
-                    "start_char": c["start_char"],
-                    "end_char": c["end_char"],
-                    "title": bm.get("title") or "",
-                    "url": bm.get("url") or "",
-                })
-
-        self.bm25_index.index_chunks(chunks)
+                chunk_id = f"{bm['id']}_{c['chunk_index']}"
+                nodes.append(
+                    TextNode(
+                        text=c["text"],
+                        id_=chunk_id,
+                        metadata={
+                            "bookmark_id": bm["id"],
+                            "chunk_index": c["chunk_index"],
+                            "start_char": c.get("start_char", 0),
+                            "end_char": c.get("end_char", len(c["text"])),
+                            "title": bm.get("title") or "",
+                            "url": bm.get("url") or "",
+                        }
+                    )
+                )
+        return nodes
 
     async def search(
         self,
@@ -48,62 +105,84 @@ class HybridRetriever:
         filters: Optional[Dict[str, Any]] = None,
         rrf_k: int = 60
     ) -> List[Dict[str, Any]]:
-        # 1. Vector Search (Dense)
-        vector_results = self.vector_store.search_chunks(query=query, n_results=max(top_k * 3, 20))
+        target_k = max(top_k * 3, 20)
 
-        # 2. BM25 Search (Sparse)
-        await self._build_bm25_from_db()
-        bm25_results = self.bm25_index.search(query=query, top_k=max(top_k * 3, 20))
+        # 1. Vector index retriever (dense)
+        if self.vector_index is None:
+            self._init_vector_index()
 
-        # 3. Combine results using Reciprocal Rank Fusion (RRF)
-        # Map: chunk_id -> dict with cumulative score and metadata
-        combined: Dict[str, Dict[str, Any]] = {}
+        if self.vector_index is not None:
+            vector_retriever = self.vector_index.as_retriever(similarity_top_k=target_k)
+        else:
+            dummy_vector_node = TextNode(text="dummy", id_="__empty_vec__", metadata={})
+            dummy_index = VectorStoreIndex([dummy_vector_node], embed_model=self.embed_model)
+            vector_retriever = dummy_index.as_retriever(similarity_top_k=target_k)
 
-        # Process vector ranks
-        for rank, res in enumerate(vector_results, start=1):
-            cid = res["id"]
-            if cid not in combined:
-                combined[cid] = dict(res)
-                combined[cid]["score"] = 0.0
-            combined[cid]["score"] += 1.0 / (rrf_k + rank)
+        # 2. BM25 index retriever (sparse)
+        bm25_nodes = await self._build_bm25_nodes()
+        if bm25_nodes:
+            bm25_retriever = BM25Retriever.from_defaults(nodes=bm25_nodes, similarity_top_k=target_k)
+        else:
+            dummy_node = TextNode(text="dummy text for index initialization", id_="__empty__", metadata={})
+            bm25_retriever = BM25Retriever.from_defaults(nodes=[dummy_node], similarity_top_k=target_k)
 
-        # Process BM25 ranks
-        for rank, res in enumerate(bm25_results, start=1):
-            cid = res["id"]
-            if cid not in combined:
-                combined[cid] = dict(res)
-                combined[cid]["score"] = 0.0
-            combined[cid]["score"] += 1.0 / (rrf_k + rank)
+        # 3. QueryFusionRetriever (Reciprocal Rank Fusion)
+        fusion_retriever = QueryFusionRetriever(
+            retrievers=[vector_retriever, bm25_retriever],
+            similarity_top_k=target_k,
+            num_queries=1,
+            mode=FUSION_MODES.RECIPROCAL_RANK,
+            use_async=True,
+            llm=MockLLM()
+        )
 
-        ranked_list = list(combined.values())
+        fused_nodes = await fusion_retriever.aretrieve(query)
 
-        # 4. Apply metadata filters if specified
-        if filters:
-            filtered_list = []
-            for item in ranked_list:
+        # 4. Map returned NodeWithScore objects to dict format & apply filters + parent deduplication
+        results = []
+        seen_bookmarks = set()
+
+        for node_with_score in fused_nodes:
+            node = node_with_score.node
+            if node.node_id in ("__empty__", "__empty_vec__"):
+                continue
+
+            meta = node.metadata or {}
+            item_id = node.node_id
+            text = node.get_content()
+            bookmark_id = meta.get("bookmark_id")
+
+            # Check metadata filters if provided
+            if filters:
                 match = True
                 for k, v in filters.items():
-                    if item.get(k) != v:
+                    if meta.get(k) != v:
                         match = False
                         break
-                if match:
-                    filtered_list.append(item)
-            ranked_list = filtered_list
+                if not match:
+                    continue
 
-        # Sort by combined RRF score descending
-        ranked_list.sort(key=lambda x: x["score"], reverse=True)
+            # Apply parent deduplication if requested
+            if dedupe_by_parent:
+                if bookmark_id and bookmark_id in seen_bookmarks:
+                    continue
+                if bookmark_id:
+                    seen_bookmarks.add(bookmark_id)
 
-        # 5. Deduplicate by parent bookmark if requested
-        if dedupe_by_parent:
-            deduped = []
-            seen_bookmarks = set()
-            for item in ranked_list:
-                bm_id = item.get("bookmark_id")
-                if bm_id and bm_id not in seen_bookmarks:
-                    seen_bookmarks.add(bm_id)
-                    deduped.append(item)
-                elif not bm_id:
-                    deduped.append(item)
-            ranked_list = deduped
+            item = {
+                "id": item_id,
+                "text": text,
+                "bookmark_id": bookmark_id,
+                "chunk_index": meta.get("chunk_index"),
+                "start_char": meta.get("start_char"),
+                "end_char": meta.get("end_char"),
+                "title": meta.get("title"),
+                "url": meta.get("url"),
+                "score": float(node_with_score.score) if node_with_score.score is not None else 0.0,
+            }
+            results.append(item)
 
-        return ranked_list[:top_k]
+            if len(results) >= top_k:
+                break
+
+        return results

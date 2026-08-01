@@ -141,3 +141,24 @@ def test_search_api_route(tmp_path):
             data = search_res.json()
             assert "results" in data
             assert len(data["results"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_llamaindex_hybrid_retriever_components(temp_retrieval_setup):
+    from llama_index.core import VectorStoreIndex
+    from llama_index.vector_stores.chroma import ChromaVectorStore
+
+    retriever, sqlite_store, vector_store = temp_retrieval_setup
+
+    assert isinstance(retriever.vector_index, VectorStoreIndex)
+    assert isinstance(retriever.chroma_vector_store, ChromaVectorStore)
+
+    nodes = await retriever._build_bm25_nodes()
+    assert len(nodes) > 0
+    assert any(n.metadata.get("bookmark_id") for n in nodes)
+
+    results = await retriever.search(query="FastAPI Python", top_k=5)
+    assert len(results) > 0
+    assert "score" in results[0]
+    assert results[0]["score"] > 0
+
