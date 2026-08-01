@@ -1,0 +1,85 @@
+from typing import Dict, Any, Optional
+from brainmarks.db.sqlite import SQLiteStore
+from brainmarks.db.vector import VectorStore
+from brainmarks.pipeline.fetcher import fetch_url
+from brainmarks.pipeline.extractor import extract_content
+from brainmarks.pipeline.chunker import chunk_text
+
+
+class IngestionPipeline:
+    def __init__(self, sqlite_store: SQLiteStore, vector_store: VectorStore):
+        self.sqlite_store = sqlite_store
+        self.vector_store = vector_store
+
+    async def ingest_url(
+        self,
+        url: str,
+        title: Optional[str] = None,
+        description: Optional[str] = None
+    ) -> Dict[str, Any]:
+        # 1. Register bookmark in SQLite with pending status
+        bookmark = await self.sqlite_store.add_bookmark(url=url, title=title, description=description)
+        bm_id = bookmark["id"]
+
+        # 2. Fetch page HTML
+        fetch_res = await fetch_url(url)
+        status = fetch_res["status"]
+        http_status = fetch_res["http_status"]
+        raw_html = fetch_res["raw_html"]
+        error_msg = fetch_res["error_message"]
+
+        if status != "ok":
+            # Update bookmark as dead or failed
+            await self.sqlite_store.update_bookmark_status(
+                bookmark_id=bm_id,
+                status=status,
+                http_status=http_status,
+                error_message=error_msg,
+                title=title or url
+            )
+            # Save empty/raw source if any
+            if raw_html:
+                await self.sqlite_store.save_source(
+                    bookmark_id=bm_id,
+                    url=url,
+                    raw_html=raw_html,
+                    extracted_text="",
+                    is_truncated=False
+                )
+            return await self.sqlite_store.get_bookmark(bm_id)
+
+        # 3. Extract content
+        extracted = extract_content(raw_html)
+        extracted_text = extracted["text"]
+        page_title = title or extracted["title"] or url
+        is_truncated = extracted["is_truncated"]
+
+        # Save source record
+        await self.sqlite_store.save_source(
+            bookmark_id=bm_id,
+            url=url,
+            raw_html=raw_html,
+            extracted_text=extracted_text,
+            is_truncated=is_truncated
+        )
+
+        # 4. Chunk content
+        chunks = chunk_text(extracted_text)
+        for chunk in chunks:
+            chunk["title"] = page_title
+            chunk["url"] = url
+
+        # 5. Embed and store vectors in ChromaDB
+        if chunks:
+            self.vector_store.add_chunks(bookmark_id=bm_id, chunks=chunks)
+
+        # 6. Update bookmark status to active
+        await self.sqlite_store.update_bookmark_status(
+            bookmark_id=bm_id,
+            status="active",
+            http_status=200,
+            title=page_title,
+            description=description
+        )
+
+        return await self.sqlite_store.get_bookmark(bm_id)

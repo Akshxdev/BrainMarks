@@ -49,8 +49,12 @@ class Settings(BaseModel):
     tagger_base_url: Optional[str] = Field(default=None)
     tagging_enabled: bool = Field(default=True)
 
+    # Data storage path
+    data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
+
     # Privacy mode: 'strict' or 'disabled'
     privacy_mode: str = Field(default="strict")
+
 
     @model_validator(mode="after")
     def validate_privacy_strict_mode(self) -> "Settings":
@@ -112,10 +116,15 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     else:
         tagging_enabled = bool(tagging_raw)
 
+    data_dir_raw = get_val("DATA_DIR", ["storage", "data_dir"], None)
+    data_dir = Path(data_dir_raw) if data_dir_raw else Path.home() / ".brainmarks"
+
     settings = Settings(
         host=str(get_val("HOST", ["server", "host"], "127.0.0.1")),
         port=port,
+        data_dir=data_dir,
         llm_base_url=str(get_val("LLM_BASE_URL", ["llm", "base_url"], "http://localhost:11434/v1")),
+
         llm_api_key=str(get_val("LLM_API_KEY", ["llm", "api_key"], "ollama")),
         llm_model=str(get_val("LLM_MODEL", ["llm", "model"], "llama3.2:3b")),
         embedding_model=str(get_val("EMBEDDING_MODEL", ["embedding", "model"], "all-MiniLM-L6-v2")),

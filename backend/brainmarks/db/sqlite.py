@@ -1,0 +1,182 @@
+import sqlite3
+import hashlib
+import uuid
+from pathlib import Path
+from typing import Optional, List, Dict, Any, Union
+import aiosqlite
+
+
+class SQLiteStore:
+    def __init__(self, db_path: Union[str, Path]):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn: Optional[aiosqlite.Connection] = None
+
+    async def get_connection(self) -> aiosqlite.Connection:
+        if self._conn is None:
+            self._conn = await aiosqlite.connect(str(self.db_path))
+            self._conn.row_factory = aiosqlite.Row
+            await self._conn.execute("PRAGMA foreign_keys = ON;")
+        return self._conn
+
+    async def init_db(self) -> None:
+        conn = await self.get_connection()
+        await conn.executescript("""
+            CREATE TABLE IF NOT EXISTS bookmarks (
+                id TEXT PRIMARY KEY,
+                url TEXT UNIQUE NOT NULL,
+                title TEXT,
+                description TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                http_status INTEGER,
+                error_message TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS sources (
+                bookmark_id TEXT PRIMARY KEY,
+                url TEXT NOT NULL,
+                raw_html TEXT,
+                extracted_text TEXT,
+                char_count INTEGER,
+                is_truncated INTEGER DEFAULT 0,
+                content_hash TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (bookmark_id) REFERENCES bookmarks(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS system_metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        await conn.commit()
+
+    async def close(self) -> None:
+        if self._conn is not None:
+            await self._conn.close()
+            self._conn = None
+
+    async def add_bookmark(self, url: str, title: Optional[str] = None, description: Optional[str] = None) -> Dict[str, Any]:
+        conn = await self.get_connection()
+        bm_id = str(uuid.uuid4())
+        await conn.execute(
+            """
+            INSERT INTO bookmarks (id, url, title, description, status)
+            VALUES (?, ?, ?, ?, 'pending')
+            ON CONFLICT(url) DO UPDATE SET
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (bm_id, url, title, description)
+        )
+        await conn.commit()
+        return await self.get_bookmark_by_url(url)
+
+    async def update_bookmark_status(
+        self,
+        bookmark_id: str,
+        status: str,
+        http_status: Optional[int] = None,
+        error_message: Optional[str] = None,
+        title: Optional[str] = None,
+        description: Optional[str] = None
+    ) -> None:
+        conn = await self.get_connection()
+        fields = ["status = ?", "updated_at = CURRENT_TIMESTAMP"]
+        params: List[Any] = [status]
+
+        if http_status is not None:
+            fields.append("http_status = ?")
+            params.append(http_status)
+        if error_message is not None:
+            fields.append("error_message = ?")
+            params.append(error_message)
+        if title is not None:
+            fields.append("title = ?")
+            params.append(title)
+        if description is not None:
+            fields.append("description = ?")
+            params.append(description)
+
+        params.append(bookmark_id)
+        sql = f"UPDATE bookmarks SET {', '.join(fields)} WHERE id = ?"
+        await conn.execute(sql, params)
+        await conn.commit()
+
+    async def save_source(
+        self,
+        bookmark_id: str,
+        url: str,
+        raw_html: str,
+        extracted_text: str,
+        is_truncated: bool = False
+    ) -> None:
+        conn = await self.get_connection()
+        char_count = len(extracted_text)
+        content_hash = hashlib.sha256(extracted_text.encode("utf-8")).hexdigest()
+
+        await conn.execute(
+            """
+            INSERT INTO sources (bookmark_id, url, raw_html, extracted_text, char_count, is_truncated, content_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(bookmark_id) DO UPDATE SET
+                raw_html = excluded.raw_html,
+                extracted_text = excluded.extracted_text,
+                char_count = excluded.char_count,
+                is_truncated = excluded.is_truncated,
+                content_hash = excluded.content_hash,
+                created_at = CURRENT_TIMESTAMP
+            """,
+            (bookmark_id, url, raw_html, extracted_text, char_count, 1 if is_truncated else 0, content_hash)
+        )
+        await conn.commit()
+
+    async def get_bookmark(self, bookmark_id: str) -> Optional[Dict[str, Any]]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT * FROM bookmarks WHERE id = ?", (bookmark_id,)) as cursor:
+            row = await cursor.fetchone()
+            return dict(row) if row else None
+
+    async def get_bookmark_by_url(self, url: str) -> Optional[Dict[str, Any]]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT * FROM bookmarks WHERE url = ?", (url,)) as cursor:
+            row = await cursor.fetchone()
+            return dict(row) if row else None
+
+    async def get_source(self, bookmark_id: str) -> Optional[Dict[str, Any]]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT * FROM sources WHERE bookmark_id = ?", (bookmark_id,)) as cursor:
+            row = await cursor.fetchone()
+            if row:
+                d = dict(row)
+                d["is_truncated"] = bool(d["is_truncated"])
+                return d
+            return None
+
+    async def list_bookmarks(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT * FROM bookmarks ORDER BY created_at DESC LIMIT ? OFFSET ?", (limit, offset)) as cursor:
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+    async def get_system_metadata(self, key: str) -> Optional[str]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT value FROM system_metadata WHERE key = ?", (key,)) as cursor:
+            row = await cursor.fetchone()
+            return row["value"] if row else None
+
+    async def set_system_metadata(self, key: str, value: str) -> None:
+        conn = await self.get_connection()
+        await conn.execute(
+            """
+            INSERT INTO system_metadata (key, value, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (key, value)
+        )
+        await conn.commit()
