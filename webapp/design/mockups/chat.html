@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Chat</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div class="brand-name">BrainMarks</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item active">Chat</div>
+      <div class="nav-item">Library <span class="count">1,284</span></div>
+      <div class="nav-item">Dashboard</div>
+      <div class="nav-item">Admin</div>
+    </nav>
+    <div style="flex:1"></div>
+    <div class="nav">
+      <div class="nav-item"><span class="pill green">●</span> Local · Ollama</div>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">Chat with your bookmarks</div>
+      <div style="flex:1"></div>
+      <div class="chip active"><span class="dot"></span>All topics</div>
+      <div class="chip"><span class="dot"></span>Python</div>
+      <div class="chip"><span class="dot"></span>AI</div>
+      <div class="chip"><span class="dot"></span>Systems</div>
+      <button class="btn">llama3.2:3b ⌄</button>
+    </div>
+    <div class="chat">
+      <div class="msg">
+        <div class="bubble">what was that article about local-first architecture?</div>
+      </div>
+      <div class="msg">
+        <div class="bubble">
+          Three bookmarks in your index cover local-first architecture:
+          <br><br>
+          <strong>The Local-First Software Manifesto</strong> argues for apps that work offline first and sync in the background — your data stays on-device and the network is an enhancement, not a requirement.<span class="cite">[1]</span>
+          <br><br>
+          A comparison of <strong>local vector DBs vs hosted RAG</strong> shows embedded ChromaDB removes a server dependency while keeping hybrid search.<span class="cite">[2]</span>
+          <br><br>
+          The <strong>privacy-first design notes</strong> highlight that content never leaves the machine when embeddings run locally.<span class="cite">[3]</span>
+          <br><br>
+          Want me to pull the full text of any of these?
+        </div>
+        <div class="sources">
+          <span class="cite">[1] local-first-software-manifesto</span>
+          <span class="cite">[2] embedded-rag-comparison</span>
+          <span class="cite">[3] privacy-design-notes</span>
+        </div>
+      </div>
+      <div class="msg">
+        <div class="bubble">show me the python related ones<span class="cursor"></span></div>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="composer-inner">
+        <input class="input" placeholder="Ask about your bookmarks…  (Ctrl+K to search)">
+        <button class="btn primary">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

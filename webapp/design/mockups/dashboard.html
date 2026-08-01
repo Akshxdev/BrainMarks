@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Dashboard</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">B</div>
+      <div class="brand-name">BrainMarks</div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item">Chat</div>
+      <div class="nav-item">Library <span class="count">1,284</span></div>
+      <div class="nav-item active">Dashboard</div>
+      <div class="nav-item">Admin</div>
+    </nav>
+    <div style="flex:1"></div>
+    <div class="nav">
+      <div class="nav-item"><span class="pill green">●</span> Local · Ollama</div>
+    </div>
+  </aside>
+  <div class="main">
+    <div class="topbar">
+      <div class="topbar-title">Dashboard</div>
+      <div style="flex:1"></div>
+      <span class="pill green">● Indexing: 1,284 / 1,290</span>
+    </div>
+    <div class="content">
+      <div class="stats" style="margin-bottom:20px;">
+        <div class="stat"><div class="num">1,284</div><div class="lbl">Indexed bookmarks</div></div>
+        <div class="stat"><div class="num">6</div><div class="lbl">Pending</div></div>
+        <div class="stat"><div class="num">42</div><div class="lbl">Dead links</div></div>
+        <div class="stat"><div class="num">18</div><div class="lbl">Web sources</div></div>
+        <div class="stat"><div class="num">4.2K</div><div class="lbl">Chunks</div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <h3>Indexing progress</h3>
+        <div class="sub" style="margin-bottom:10px;">Importing remaining 6 bookmarks · rate-limited 1 req/s</div>
+        <div class="bar"><div style="width:99.5%"></div></div>
+      </div>
+      <div class="stats" style="grid-template-columns: 1fr 1fr;">
+        <div class="card">
+          <h3>Recent memory</h3>
+          <div class="list" style="margin-top:8px;">
+            <div class="row"><div class="grow"><div class="row-title">User researching local-first architecture</div><div class="row-meta">today · from chat</div></div></div>
+            <div class="row"><div class="grow"><div class="row-title">Prefers Python examples</div><div class="row-meta">2 days ago · explicit</div></div></div>
+            <div class="row"><div class="grow"><div class="row-title">Asked about vector DBs last week</div><div class="row-meta">6 days ago · from chat</div></div></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Top topics</h3>
+          <div class="list" style="margin-top:8px;">
+            <div class="row"><div class="grow"><div class="row-title">Python</div></div><span class="pill indigo">412</span></div>
+            <div class="row"><div class="grow"><div class="row-title">AI</div></div><span class="pill indigo">338</span></div>
+            <div class="row"><div class="grow"><div class="row-title">Systems</div></div><span class="pill indigo">201</span></div>
+            <div class="row"><div class="grow"><div class="row-title">Uncategorized</div></div><span class="pill gray">333</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
