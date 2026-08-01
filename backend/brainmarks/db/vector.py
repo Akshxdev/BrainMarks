@@ -1,0 +1,108 @@
+from pathlib import Path
+from typing import List, Dict, Any, Optional, Union
+import chromadb
+from chromadb.utils import embedding_functions
+
+
+class VectorStore:
+    def __init__(
+        self,
+        chroma_dir: Union[str, Path],
+        collection_name: str = "brainmarks_chunks",
+        embedding_model_name: str = "all-MiniLM-L6-v2"
+    ):
+        self.chroma_dir = Path(chroma_dir)
+        self.chroma_dir.mkdir(parents=True, exist_ok=True)
+        self.collection_name = collection_name
+        self.embedding_model_name = embedding_model_name
+
+        self._client = chromadb.PersistentClient(path=str(self.chroma_dir))
+        self._embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
+            model_name=self.embedding_model_name
+        )
+        self._collection = self._client.get_or_create_collection(
+            name=self.collection_name,
+            embedding_function=self._embedding_fn,
+            metadata={"embedding_model": self.embedding_model_name}
+        )
+
+    def add_chunks(self, bookmark_id: str, chunks: List[Dict[str, Any]]) -> List[str]:
+        if not chunks:
+            return []
+
+        ids = []
+        documents = []
+        metadatas = []
+
+        for chunk in chunks:
+            idx = chunk["chunk_index"]
+            doc_id = f"{bookmark_id}_{idx}"
+            ids.append(doc_id)
+            documents.append(chunk["text"])
+            metadatas.append({
+                "bookmark_id": bookmark_id,
+                "chunk_index": idx,
+                "start_char": chunk.get("start_char", 0),
+                "end_char": chunk.get("end_char", len(chunk["text"])),
+                "title": chunk.get("title") or "",
+                "url": chunk.get("url") or "",
+            })
+
+        # Remove existing chunks for this bookmark first to prevent duplicates
+        self.delete_bookmark_chunks(bookmark_id)
+
+        self._collection.add(
+            ids=ids,
+            documents=documents,
+            metadatas=metadatas
+        )
+
+        return ids
+
+    def search_chunks(
+        self,
+        query: str,
+        n_results: int = 10,
+        bookmark_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        where_clause = {"bookmark_id": bookmark_id} if bookmark_id else None
+
+        results = self._collection.query(
+            query_texts=[query],
+            n_results=n_results,
+            where=where_clause
+        )
+
+        formatted = []
+        if results and results["documents"] and len(results["documents"]) > 0:
+            docs = results["documents"][0]
+            ids = results["ids"][0]
+            metas = results["metadatas"][0] if results.get("metadatas") else [{}] * len(docs)
+            distances = results["distances"][0] if results.get("distances") else [0.0] * len(docs)
+
+            for doc_id, text, meta, dist in zip(ids, docs, metas, distances):
+                formatted.append({
+                    "id": doc_id,
+                    "text": text,
+                    "bookmark_id": meta.get("bookmark_id"),
+                    "chunk_index": meta.get("chunk_index"),
+                    "start_char": meta.get("start_char"),
+                    "end_char": meta.get("end_char"),
+                    "title": meta.get("title"),
+                    "url": meta.get("url"),
+                    "distance": dist,
+                })
+
+        return formatted
+
+    def delete_bookmark_chunks(self, bookmark_id: str) -> None:
+        try:
+            self._collection.delete(where={"bookmark_id": bookmark_id})
+        except Exception:
+            pass
+
+    @staticmethod
+    def check_embedding_model_swap(current_model: str, stored_model: Optional[str]) -> bool:
+        if stored_model is None:
+            return False
+        return current_model.strip().lower() != stored_model.strip().lower()
