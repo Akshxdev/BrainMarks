@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Union
+from typing import List, Dict, Any, Optional, Union, cast
 import chromadb
 from chromadb.utils import embedding_functions
 
@@ -22,7 +22,7 @@ class VectorStore:
         )
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,
-            embedding_function=self._embedding_fn,
+            embedding_function=cast(Any, self._embedding_fn),
             metadata={"embedding_model": self.embedding_model_name}
         )
 
@@ -70,26 +70,31 @@ class VectorStore:
         results = self._collection.query(
             query_texts=[query],
             n_results=n_results,
-            where=where_clause
+            where=cast(Any, where_clause)
         )
 
         formatted = []
-        if results and results["documents"] and len(results["documents"]) > 0:
-            docs = results["documents"][0]
-            ids = results["ids"][0]
-            metas = results["metadatas"][0] if results.get("metadatas") else [{}] * len(docs)
-            distances = results["distances"][0] if results.get("distances") else [0.0] * len(docs)
+        docs_list = results.get("documents") if results else None
+        ids_list = results.get("ids") if results else None
+        metas_list = results.get("metadatas") if results else None
+        dists_list = results.get("distances") if results else None
+
+        if docs_list and ids_list and len(docs_list) > 0 and docs_list[0]:
+            docs = docs_list[0]
+            ids = ids_list[0]
+            metas = metas_list[0] if (metas_list and metas_list[0]) else [{}] * len(docs)
+            distances = dists_list[0] if (dists_list and dists_list[0]) else [0.0] * len(docs)
 
             for doc_id, text, meta, dist in zip(ids, docs, metas, distances):
                 formatted.append({
                     "id": doc_id,
                     "text": text,
-                    "bookmark_id": meta.get("bookmark_id"),
-                    "chunk_index": meta.get("chunk_index"),
-                    "start_char": meta.get("start_char"),
-                    "end_char": meta.get("end_char"),
-                    "title": meta.get("title"),
-                    "url": meta.get("url"),
+                    "bookmark_id": meta.get("bookmark_id") if isinstance(meta, dict) else None,
+                    "chunk_index": meta.get("chunk_index") if isinstance(meta, dict) else None,
+                    "start_char": meta.get("start_char") if isinstance(meta, dict) else None,
+                    "end_char": meta.get("end_char") if isinstance(meta, dict) else None,
+                    "title": meta.get("title") if isinstance(meta, dict) else None,
+                    "url": meta.get("url") if isinstance(meta, dict) else None,
                     "distance": dist,
                 })
 
@@ -97,7 +102,7 @@ class VectorStore:
 
     def delete_bookmark_chunks(self, bookmark_id: str) -> None:
         try:
-            self._collection.delete(where={"bookmark_id": bookmark_id})
+            self._collection.delete(where=cast(Any, {"bookmark_id": bookmark_id}))
         except Exception:
             pass
 

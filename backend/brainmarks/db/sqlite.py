@@ -72,7 +72,11 @@ class SQLiteStore:
             (bm_id, url, title, description)
         )
         await conn.commit()
-        return await self.get_bookmark_by_url(url)
+        bm = await self.get_bookmark_by_url(url)
+        if bm is None:
+            raise RuntimeError(f"Failed to fetch bookmark for URL: {url}")
+        return bm
+
 
     async def update_bookmark_status(
         self,

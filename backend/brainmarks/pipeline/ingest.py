@@ -46,7 +46,10 @@ class IngestionPipeline:
                     extracted_text="",
                     is_truncated=False
                 )
-            return await self.sqlite_store.get_bookmark(bm_id)
+            bm = await self.sqlite_store.get_bookmark(bm_id)
+            if bm is None:
+                raise RuntimeError(f"Bookmark {bm_id} not found")
+            return bm
 
         # 3. Extract content
         extracted = extract_content(raw_html)
@@ -82,4 +85,8 @@ class IngestionPipeline:
             description=description
         )
 
-        return await self.sqlite_store.get_bookmark(bm_id)
+        final_bm = await self.sqlite_store.get_bookmark(bm_id)
+        if final_bm is None:
+            raise RuntimeError(f"Bookmark {bm_id} not found")
+        return final_bm
+

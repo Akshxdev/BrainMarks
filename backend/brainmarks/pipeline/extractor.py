@@ -1,10 +1,13 @@
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, cast
+
 from bs4 import BeautifulSoup
+Document = None
 try:
-    from readability import Document
+    from readability import Document  # type: ignore
     HAS_READABILITY = True
 except ImportError:
     HAS_READABILITY = False
+
 
 
 def extract_content(raw_html: str, max_chars: int = 80000) -> Dict[str, Any]:
@@ -22,14 +25,16 @@ def extract_content(raw_html: str, max_chars: int = 80000) -> Dict[str, Any]:
         title = soup.title.string.strip()
 
     main_html = raw_html
-    if HAS_READABILITY:
+    if HAS_READABILITY and Document is not None:
+
         try:
-            doc = Document(raw_html)
+            doc = cast(Any, Document)(raw_html)
             if doc.title():
                 title = doc.title().strip()
             main_html = doc.summary()
         except Exception:
             main_html = raw_html
+
 
     # Clean script, style, nav, footer tags
     clean_soup = BeautifulSoup(main_html, "html.parser")
