@@ -16,9 +16,11 @@ class CreateBookmarkRequest(BaseModel):
 
 @router.post("", response_model=dict)
 async def create_bookmark(payload: CreateBookmarkRequest, request: Request):
-    pipeline: IngestionPipeline = getattr(request.app.state, "pipeline", None)
-    if not pipeline:
+    pipeline = getattr(request.app.state, "pipeline", None)
+    if not isinstance(pipeline, IngestionPipeline):
         raise HTTPException(status_code=500, detail="Ingestion pipeline not initialized")
+
+
 
     try:
         bookmark = await pipeline.ingest_url(
