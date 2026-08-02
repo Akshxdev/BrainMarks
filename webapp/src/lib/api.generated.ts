@@ -141,6 +141,8 @@ export interface components {
       llm_api_key?: string | null;
       /** Llm Model */
       llm_model?: string | null;
+      /** Embedding Provider */
+      embedding_provider?: string | null;
       /** Embedding Model */
       embedding_model?: string | null;
       /** Tagger Model */
