@@ -15,10 +15,13 @@ class IngestionPipeline:
         self,
         url: str,
         title: Optional[str] = None,
-        description: Optional[str] = None
+        description: Optional[str] = None,
+        folder_path: Optional[str] = None
     ) -> Dict[str, Any]:
         # 1. Register bookmark in SQLite with pending status
-        bookmark = await self.sqlite_store.add_bookmark(url=url, title=title, description=description)
+        bookmark = await self.sqlite_store.add_bookmark(
+            url=url, title=title, description=description, folder_path=folder_path
+        )
         bm_id = bookmark["id"]
 
         # 2. Fetch page HTML
