@@ -72,6 +72,14 @@ export async function updateAdminConfig(patch: Partial<AdminConfig>): Promise<Ad
   return r.json()
 }
 
+export async function reindexAll(): Promise<{ status: string; reindexed_count: number }> {
+  const r = await fetch(`${API_BASE}/api/admin/reindex`, {
+    method: "POST",
+  })
+  if (!r.ok) throw new Error(`reindex ${r.status}`)
+  return r.json()
+}
+
 export async function listBookmarks(limit = 100, offset = 0): Promise<Bookmark[]> {
   const r = await fetch(`${API_BASE}/api/bookmarks?limit=${limit}&offset=${offset}`)
   if (!r.ok) throw new Error(`bookmarks ${r.status}`)

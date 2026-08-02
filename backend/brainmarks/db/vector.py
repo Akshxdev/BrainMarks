@@ -106,6 +106,17 @@ class VectorStore:
         except Exception:
             pass
 
+    def clear_all(self) -> None:
+        try:
+            self._client.delete_collection(self.collection_name)
+        except Exception:
+            pass
+        self._collection = self._client.get_or_create_collection(
+            name=self.collection_name,
+            embedding_function=cast(Any, self._embedding_fn),
+            metadata={"embedding_model": self.embedding_model_name}
+        )
+
     @staticmethod
     def check_embedding_model_swap(current_model: str, stored_model: Optional[str]) -> bool:
         if stored_model is None:
