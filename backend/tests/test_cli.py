@@ -55,3 +55,42 @@ def test_cli_main_routing(tmp_path):
         with patch("webbrowser.open"):
             with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
                 main(["start", "--no-open", "--port", "8008"])
+
+
+def test_cli_setup_non_interactive(tmp_path, capsys):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        main([
+            "setup",
+            "--yes",
+            "--provider", "openrouter",
+            "--model", "google/gemma-4-26b-a4b-it:free",
+            "--privacy-mode", "disabled",
+            "--port", "8008",
+            "--data-dir", str(tmp_path),
+            "--autostart", "off"
+        ])
+        captured = capsys.readouterr()
+        assert "BrainMarks Installed & Configured Successfully!" in captured.out
+
+        env_file = tmp_path / ".env"
+        assert env_file.exists()
+        content = env_file.read_text()
+        assert "PROVIDER=openrouter" in content
+        assert "PRIVACY_MODE=disabled" in content
+        assert "LLM_MODEL=google/gemma-4-26b-a4b-it:free" in content
+
+
+def test_cli_doctor(tmp_path, capsys):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        main(["doctor"])
+        captured = capsys.readouterr()
+        assert "BrainMarks Doctor Diagnostics" in captured.out
+        assert "Data directory:" in captured.out
+
+
+def test_cli_autostart():
+    from brainmarks.cli import configure_autostart
+    # Test autostart function without crashing on current OS
+    res = configure_autostart(enable=True)
+    assert res in (True, False)
+
