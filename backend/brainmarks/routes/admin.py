@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 
 from brainmarks.config import Settings
 
+from brainmarks.pipeline.chunker import chunk_text
+
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
@@ -115,11 +117,12 @@ async def reindex_all(request: Request):
         if bm.get("status") in ("active", "completed"):
             source = await sqlite_store.get_source(bm["id"])
             if source and source.get("extracted_text"):
-                chunks = pipeline.chunker.chunk_text(
-                    text=source["extracted_text"],
-                    title=bm.get("title") or "",
-                    url=bm.get("url") or ""
-                )
+                chunks = chunk_text(source["extracted_text"])
+                title = bm.get("title") or ""
+                url = bm.get("url") or ""
+                for chunk in chunks:
+                    chunk["title"] = title
+                    chunk["url"] = url
                 vector_store.add_chunks(bm["id"], chunks)
                 reindexed_count += 1
 
