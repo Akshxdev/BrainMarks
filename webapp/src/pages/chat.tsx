@@ -78,6 +78,7 @@ export function ChatView() {
             setStage("fuse")
             setEntries((e) => [...e, { kind: "tool", text: `[done] ${ev.tool}` }])
           } else if (ev.type === "error") {
+            setStage("error")
             setEntries((e) => [...e, { kind: "error", text: `[error] ${ev.error}` }])
           }
         },
@@ -85,10 +86,11 @@ export function ChatView() {
         threadId ?? undefined,
       )
     } catch {
+      setStage("error")
       setEntries((e) => [...e, { kind: "error", text: "[error] backend unreachable" }])
     } finally {
       setBusy(false)
-      setStage("idle")
+      setStage((prev) => (prev === "error" ? "error" : "idle"))
       abortRef.current = null
     }
   }

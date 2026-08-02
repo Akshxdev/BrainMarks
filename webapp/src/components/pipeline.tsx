@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react"
 
-export type Stage = "idle" | "retrieve" | "fuse" | "synthesize"
+export type Stage = "idle" | "retrieve" | "fuse" | "synthesize" | "error"
 
 const STAGES: { key: Stage; label: string; hint: string }[] = [
   { key: "retrieve", label: "RETRIEVE", hint: "vector · bm25" },
@@ -9,6 +9,7 @@ const STAGES: { key: Stage; label: string; hint: string }[] = [
 ]
 
 function stageState(stage: Stage, current: Stage) {
+  if (current === "error") return "error"
   if (stage === current) return "active"
   const order = STAGES.map((s) => s.key)
   return order.indexOf(stage) < order.indexOf(current) ? "done" : "pending"
@@ -30,16 +31,21 @@ export function PipelineViz({ stage }: { stage: Stage }) {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
                 className={`rounded-sm border px-1.5 py-0.5 transition-colors duration-300 ${
-                  state === "active"
-                    ? "border-accent/60 bg-accent/15 text-accent shadow-[0_0_10px_rgba(0,217,146,0.25)]"
-                    : state === "done"
-                      ? "border-border/60 text-muted-foreground/80"
-                      : "border-border/30 text-muted-foreground/40"
+                  state === "error"
+                    ? "border-destructive/60 bg-destructive/15 text-destructive shadow-[0_0_10px_rgba(251,86,91,0.25)]"
+                    : state === "active"
+                      ? "border-accent/60 bg-accent/15 text-accent shadow-[0_0_10px_rgba(0,217,146,0.25)]"
+                      : state === "done"
+                        ? "border-border/60 text-muted-foreground/80"
+                        : "border-border/30 text-muted-foreground/40"
                 }`}
               >
                 {s.label}
                 {state === "active" && (
                   <span className="ml-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent align-middle" />
+                )}
+                {state === "error" && (
+                  <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-destructive align-middle" />
                 )}
               </motion.div>
             </AnimatePresence>
@@ -47,7 +53,9 @@ export function PipelineViz({ stage }: { stage: Stage }) {
           </div>
         )
       })}
-      <span className="ml-auto text-muted-foreground/50">{stage === "idle" ? "standby" : STAGES.find((x) => x.key === stage)?.hint}</span>
+      <span className="ml-auto text-muted-foreground/50">
+        {stage === "error" ? "failed" : stage === "idle" ? "standby" : STAGES.find((x) => x.key === stage)?.hint}
+      </span>
     </div>
   )
 }
