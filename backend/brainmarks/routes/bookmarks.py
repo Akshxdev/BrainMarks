@@ -14,6 +14,7 @@ class CreateBookmarkRequest(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     folder_path: Optional[str] = None
+    source_type: Optional[str] = "bookmark"
 
 
 class BatchBookmarkRequest(BaseModel):
@@ -40,7 +41,8 @@ async def create_bookmark(payload: CreateBookmarkRequest, request: Request):
             url=payload.url,
             title=payload.title,
             description=payload.description,
-            folder_path=payload.folder_path
+            folder_path=payload.folder_path,
+            source_type=payload.source_type
         )
         return bookmark
     except Exception as e:
