@@ -20,7 +20,8 @@ const PROVIDERS = [
 export function AdminView() {
   const [provider, setProvider] = useState<string>("ollama")
   const [baseUrl, setBaseUrl] = useState<string>("http://localhost:11434/v1")
-  const [apiKey, setApiKey] = useState<string>("ollama")
+  const [apiKey, setApiKey] = useState<string>("")
+  const [hasExistingKey, setHasExistingKey] = useState<boolean>(false)
   const [model, setModel] = useState<string>("llama3.2:3b")
   const [embeddingModel, setEmbeddingModel] = useState<string>("all-MiniLM-L6-v2")
   const [taggerModel, setTaggerModel] = useState<string>("")
@@ -39,7 +40,8 @@ export function AdminView() {
       .then((cfg) => {
         setProvider(cfg.llm_provider ?? "ollama")
         setBaseUrl(cfg.llm_base_url ?? "http://localhost:11434/v1")
-        setApiKey(cfg.llm_api_key ?? "")
+        if (cfg.llm_api_key) setHasExistingKey(true)
+        setApiKey("") // Always start blank, never prefill with current key
         setModel(cfg.llm_model ?? "llama3.2:3b")
         setEmbeddingModel(cfg.embedding_model ?? "all-MiniLM-L6-v2")
         setTaggerModel(cfg.tagger_model ?? "")
@@ -65,10 +67,10 @@ export function AdminView() {
     setStatusMsg(null)
 
     try {
-      await updateAdminConfig({
+      const res = await updateAdminConfig({
         llm_provider: provider,
         llm_base_url: baseUrl,
-        llm_api_key: apiKey,
+        llm_api_key: apiKey.trim() ? apiKey.trim() : undefined,
         llm_model: model,
         embedding_model: embeddingModel,
         tagger_model: taggerModel || null,
@@ -76,6 +78,8 @@ export function AdminView() {
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
+      if (res.llm_api_key) setHasExistingKey(true)
+      setApiKey("") // Reset to blank after save
     } catch (e: any) {
       setErrorMsg(e.message ?? "Failed to save configuration")
     } finally {
@@ -186,7 +190,11 @@ export function AdminView() {
                       type="password"
                       value={apiKey}
                       onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="ollama or your API key"
+                      placeholder={
+                        hasExistingKey
+                          ? "key set (******) · leave blank to keep current"
+                          : "ollama or your API key · leave blank to keep current"
+                      }
                       spellCheck={false}
                     />
                   </div>
