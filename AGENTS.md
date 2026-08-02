@@ -11,6 +11,15 @@
   Implement → code-review → push → PR → merge to main → delete the branch
   (local and remote).
 - Commit messages: short summary, reference the ticket.
+- Keep .gitignore current as the project grows: ignore build artifacts,
+  virtualenvs, node_modules, caches, and machine-specific/local config —
+  never commit generated or local-only files. Check `git status` before committing.
+
+## Integration
+- Frontend ↔ backend contract: every endpoint must have a UI consumer (webapp or
+  extension) or be documented API-only; every UI action must call a real endpoint.
+  The surface-coverage matrix lives in the vault: projects/BrainMarks/technical/api.md
+  (§Surface Coverage) — update it when you add either side.
 
 ## Agent skills
 
