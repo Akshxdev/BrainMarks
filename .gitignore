@@ -12,3 +12,6 @@ __pycache__/
 venv/
 dist/
 build/
+
+# Agents / IDE state
+.agents/
