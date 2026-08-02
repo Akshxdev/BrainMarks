@@ -1,8 +1,15 @@
 from typing import List, Dict, Any, Optional, AsyncGenerator
 import json
-from pydantic import SecretStr
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, BaseMessage
-from langchain_openai import ChatOpenAI
+import uuid
+import litellm
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import (
+    BaseMessage, AIMessage, HumanMessage, SystemMessage, ToolMessage
+)
+from langchain_core.outputs import ChatResult, ChatGeneration
+from langchain_core.utils.function_calling import convert_to_openai_tool
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 
@@ -25,12 +32,124 @@ CRITICAL INSTRUCTIONS:
 """
 
 
+class ChatLiteLLM(BaseChatModel):
+    """LiteLLM Chat Model router supporting multi-provider LLM completions."""
+
+    model: str = "llama3.2:3b"
+    api_key: Optional[str] = "ollama"
+    api_base: Optional[str] = "http://localhost:11434/v1"
+    temperature: float = 0.0
+
+    @property
+    def _llm_type(self) -> str:
+        return "litellm-chat"
+
+    def _convert_message_to_dict(self, message: BaseMessage) -> Dict[str, Any]:
+        if isinstance(message, HumanMessage):
+            return {"role": "user", "content": str(message.content)}
+        elif isinstance(message, SystemMessage):
+            return {"role": "system", "content": str(message.content)}
+        elif isinstance(message, AIMessage):
+            d: Dict[str, Any] = {"role": "assistant", "content": str(message.content or "")}
+            if hasattr(message, "tool_calls") and message.tool_calls:
+                d["tool_calls"] = [
+                    {
+                        "id": str(tc.get("id") or idx),
+                        "type": "function",
+                        "function": {
+                            "name": str(tc.get("name")),
+                            "arguments": json.dumps(tc.get("args") or {})
+                        }
+                    }
+                    for idx, tc in enumerate(message.tool_calls)
+                ]
+            return d
+        elif isinstance(message, ToolMessage):
+            return {
+                "role": "tool",
+                "tool_call_id": str(message.tool_call_id),
+                "content": str(message.content)
+            }
+        return {"role": "user", "content": str(message.content)}
+
+    def _convert_litellm_response(self, response: Any) -> ChatResult:
+        choice = response.choices[0]
+        message = choice.message
+        content = getattr(message, "content", "") or ""
+        tool_calls = []
+
+        raw_tool_calls = getattr(message, "tool_calls", None)
+        if raw_tool_calls:
+            for tc in raw_tool_calls:
+                func = getattr(tc, "function", tc)
+                tc_id = getattr(tc, "id", "tool_call_id")
+                tc_name = getattr(func, "name", "")
+                tc_args_str = getattr(func, "arguments", "{}")
+                try:
+                    tc_args = json.loads(tc_args_str) if isinstance(tc_args_str, str) else tc_args_str
+                except Exception:
+                    tc_args = {}
+                tool_calls.append({"name": tc_name, "args": tc_args, "id": tc_id})
+
+        ai_message = AIMessage(content=content, tool_calls=tool_calls)
+        return ChatResult(generations=[ChatGeneration(message=ai_message)])
+
+    def _generate(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[Any] = None,
+        **kwargs: Any
+    ) -> ChatResult:
+        payload_messages = [self._convert_message_to_dict(m) for m in messages]
+        extra_kwargs: Dict[str, Any] = {}
+        if "tools" in kwargs and kwargs["tools"]:
+            extra_kwargs["tools"] = [convert_to_openai_tool(t) for t in kwargs["tools"]]
+
+        res = litellm.completion(
+            model=self.model,
+            messages=payload_messages,
+            api_base=self.api_base,
+            api_key=self.api_key,
+            temperature=self.temperature,
+            **extra_kwargs
+        )
+        return self._convert_litellm_response(res)
+
+    async def _agenerate(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[Any] = None,
+        **kwargs: Any
+    ) -> ChatResult:
+        payload_messages = [self._convert_message_to_dict(m) for m in messages]
+        extra_kwargs: Dict[str, Any] = {}
+        if "tools" in kwargs and kwargs["tools"]:
+            extra_kwargs["tools"] = [convert_to_openai_tool(t) for t in kwargs["tools"]]
+
+        res = await litellm.acompletion(
+            model=self.model,
+            messages=payload_messages,
+            api_base=self.api_base,
+            api_key=self.api_key,
+            temperature=self.temperature,
+            **extra_kwargs
+        )
+        return self._convert_litellm_response(res)
+
+
+# Global checkpointer instance
+agent_checkpointer = MemorySaver()
+
+
 def build_agent_graph(
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
-    llm_override: Optional[Any] = None
+    llm_override: Optional[Any] = None,
+    checkpointer: Optional[Any] = agent_checkpointer
 ):
-    """Build and compile the LangGraph agent state graph."""
+    """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
         settings = load_settings()
 
@@ -39,10 +158,10 @@ def build_agent_graph(
     if llm_override is not None:
         llm = llm_override
     else:
-        llm = ChatOpenAI(
+        llm = ChatLiteLLM(
             model=settings.llm_model,
-            api_key=SecretStr(settings.llm_api_key),
-            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            api_base=settings.llm_base_url,
             temperature=0.0
         )
 
@@ -66,17 +185,23 @@ def build_agent_graph(
     builder.add_conditional_edges("agent", tools_condition)
     builder.add_edge("tools", "agent")
 
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
 
 
 async def run_agent(
     query: str,
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
-    llm_override: Optional[Any] = None
+    llm_override: Optional[Any] = None,
+    thread_id: Optional[str] = None
 ) -> Dict[str, Any]:
-    """Execute the agent graph synchronously for a given query and return synthesized response."""
+    """Execute the agent graph for a given query, supporting thread checkpointing."""
+    if not thread_id:
+        thread_id = str(uuid.uuid4())
+
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override)
+
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
         "query": query,
@@ -84,7 +209,7 @@ async def run_agent(
         "citations": []
     }
 
-    final_state = await graph.ainvoke(initial_state)
+    final_state = await graph.ainvoke(initial_state, config=config)
 
     messages = final_state.get("messages", [])
     answer = ""
@@ -99,6 +224,7 @@ async def run_agent(
                     tool_calls_executed.append(tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", str(tc)))
 
     return {
+        "thread_id": thread_id,
         "query": query,
         "answer": answer,
         "messages": [m.model_dump() if hasattr(m, "model_dump") else (m.dict() if hasattr(m, "dict") else str(m)) for m in messages],
@@ -110,10 +236,16 @@ async def stream_agent_events(
     query: str,
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
-    llm_override: Optional[Any] = None
+    llm_override: Optional[Any] = None,
+    thread_id: Optional[str] = None
 ) -> AsyncGenerator[str, None]:
-    """Yield SSE-formatted event streams (tokens and metadata) for agent query execution."""
+    """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
+    if not thread_id:
+        thread_id = str(uuid.uuid4())
+
+    config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override)
+
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
         "query": query,
@@ -122,7 +254,9 @@ async def stream_agent_events(
     }
 
     try:
-        async for event in graph.astream_events(input=initial_state, version="v2"):
+        yield f"data: {json.dumps({'type': 'thread_id', 'thread_id': thread_id})}\n\n"
+
+        async for event in graph.astream_events(input=initial_state, config=config, version="v2"):
             kind = event.get("event")
             if kind == "on_chat_model_stream":
                 chunk = event.get("data", {}).get("chunk")
