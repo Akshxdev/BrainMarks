@@ -44,6 +44,12 @@ export function AdminView() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!saved) return
+    const timer = setTimeout(() => setSaved(false), 3000)
+    return () => clearTimeout(timer)
+  }, [saved])
+
+  useEffect(() => {
     getAdminConfig()
       .then((cfg: any) => {
         setProvider(cfg.llm_provider ?? "ollama")
