@@ -16,11 +16,12 @@ class IngestionPipeline:
         url: str,
         title: Optional[str] = None,
         description: Optional[str] = None,
-        folder_path: Optional[str] = None
+        folder_path: Optional[str] = None,
+        source_type: Optional[str] = "bookmark"
     ) -> Dict[str, Any]:
         # 1. Register bookmark in SQLite with pending status
         bookmark = await self.sqlite_store.add_bookmark(
-            url=url, title=title, description=description, folder_path=folder_path
+            url=url, title=title, description=description, folder_path=folder_path, source_type=source_type
         )
         bm_id = bookmark["id"]
 

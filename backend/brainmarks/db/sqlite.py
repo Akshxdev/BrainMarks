@@ -28,6 +28,7 @@ class SQLiteStore:
                 title TEXT,
                 description TEXT,
                 folder_path TEXT,
+                source_type TEXT NOT NULL DEFAULT 'bookmark',
                 status TEXT NOT NULL DEFAULT 'pending',
                 http_status INTEGER,
                 error_message TEXT,
@@ -55,11 +56,14 @@ class SQLiteStore:
         """)
         await conn.commit()
 
-        # Idempotent migration for folder_path column
+        # Idempotent migrations
         async with conn.execute("PRAGMA table_info(bookmarks)") as cursor:
             cols = [row["name"] for row in await cursor.fetchall()]
             if "folder_path" not in cols:
                 await conn.execute("ALTER TABLE bookmarks ADD COLUMN folder_path TEXT;")
+                await conn.commit()
+            if "source_type" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN source_type TEXT DEFAULT 'bookmark';")
                 await conn.commit()
 
     async def close(self) -> None:
@@ -72,21 +76,24 @@ class SQLiteStore:
         url: str,
         title: Optional[str] = None,
         description: Optional[str] = None,
-        folder_path: Optional[str] = None
+        folder_path: Optional[str] = None,
+        source_type: Optional[str] = "bookmark"
     ) -> Dict[str, Any]:
         conn = await self.get_connection()
         bm_id = str(uuid.uuid4())
+        st = source_type or "bookmark"
         await conn.execute(
             """
-            INSERT INTO bookmarks (id, url, title, description, folder_path, status)
-            VALUES (?, ?, ?, ?, ?, 'pending')
+            INSERT INTO bookmarks (id, url, title, description, folder_path, source_type, status)
+            VALUES (?, ?, ?, ?, ?, ?, 'pending')
             ON CONFLICT(url) DO UPDATE SET
                 title = COALESCE(excluded.title, bookmarks.title),
                 description = COALESCE(excluded.description, bookmarks.description),
                 folder_path = COALESCE(excluded.folder_path, bookmarks.folder_path),
+                source_type = COALESCE(excluded.source_type, bookmarks.source_type),
                 updated_at = CURRENT_TIMESTAMP
             """,
-            (bm_id, url, title, description, folder_path)
+            (bm_id, url, title, description, folder_path, st)
         )
         await conn.commit()
         bm = await self.get_bookmark_by_url(url)
@@ -102,7 +109,8 @@ class SQLiteStore:
         error_message: Optional[str] = None,
         title: Optional[str] = None,
         description: Optional[str] = None,
-        folder_path: Optional[str] = None
+        folder_path: Optional[str] = None,
+        source_type: Optional[str] = None
     ) -> None:
         conn = await self.get_connection()
         fields = ["status = ?", "updated_at = CURRENT_TIMESTAMP"]
@@ -123,6 +131,9 @@ class SQLiteStore:
         if folder_path is not None:
             fields.append("folder_path = ?")
             params.append(folder_path)
+        if source_type is not None:
+            fields.append("source_type = ?")
+            params.append(source_type)
 
         params.append(bookmark_id)
         sql = f"UPDATE bookmarks SET {', '.join(fields)} WHERE id = ?"

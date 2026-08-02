@@ -39,6 +39,7 @@ def test_bookmarks_post_get_and_delete(temp_app):
             assert data["url"] == "https://example.com/api-test"
             assert data["status"] == "active"
             assert data["title"] == "API Test Page"
+            assert data["source_type"] == "bookmark"
             bm_id = data["id"]
 
             # 2. GET /api/bookmarks
@@ -64,6 +65,30 @@ def test_bookmarks_post_get_and_delete(temp_app):
             # 5. Verify deleted
             get_del = client.get(f"/api/bookmarks/{bm_id}")
             assert get_del.status_code == 404
+
+
+def test_source_type_creation_and_filtering(temp_app):
+    client = TestClient(temp_app)
+
+    mock_fetch_result = {
+        "status": "ok",
+        "http_status": 200,
+        "raw_html": "<html><head><title>Web Page Title</title></head><body><p>Web page content.</p></body></html>",
+        "error_message": None
+    }
+
+    with patch("brainmarks.pipeline.ingest.fetch_url", new_callable=AsyncMock) as mock_fetch:
+        mock_fetch.return_value = mock_fetch_result
+
+        with client:
+            # Create a bookmark with source_type='webpage'
+            res = client.post("/api/bookmarks", json={
+                "url": "https://example.com/webpage-source",
+                "source_type": "webpage"
+            })
+            assert res.status_code == 200
+            data = res.json()
+            assert data["source_type"] == "webpage"
 
 
 def test_bookmarks_batch_and_delete_by_url(temp_app):
