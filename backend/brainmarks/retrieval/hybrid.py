@@ -108,7 +108,7 @@ class HybridRetriever:
         target_k = max(top_k * 3, 20)
 
         # 1. Vector index retriever (dense)
-        if self.vector_index is None:
+        if self.vector_index is None or getattr(self, "chroma_vector_store", None) is None or self.chroma_vector_store._collection != getattr(self.vector_store, "_collection", None):
             self._init_vector_index()
 
         if self.vector_index is not None:

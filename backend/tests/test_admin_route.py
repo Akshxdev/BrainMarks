@@ -64,12 +64,46 @@ def test_put_admin_config_unknown_provider_rejected(temp_app):
     assert "Unknown provider" in res.json()["detail"]
 
 
-def test_post_admin_reindex(temp_app):
+def test_post_admin_reindex_with_seeded_data(temp_app):
     client = TestClient(temp_app)
 
     with client:
+        # 1. Seed active bookmark and source text in SQLite
+        sqlite_store = temp_app.state.sqlite_store
+        bm = client.post("/api/bookmarks", json={
+            "url": "https://example.com/reindex-test",
+            "title": "Reindex Test Article",
+            "source_type": "bookmark"
+        }).json()
+
+        bm_id = bm["id"]
+
+        # Manually save source text in SQLite
+        import asyncio
+        asyncio.run(sqlite_store.save_source(
+            bookmark_id=bm_id,
+            url="https://example.com/reindex-test",
+            raw_html="<html><body><h1>Reindex Test Article</h1><p>Quantum computing architecture and superconductors.</p></body></html>",
+            extracted_text="Quantum computing architecture and superconductors.",
+            is_truncated=False
+        ))
+        asyncio.run(sqlite_store.update_bookmark_status(
+            bookmark_id=bm_id,
+            status="active",
+            http_status=200,
+            title="Reindex Test Article"
+        ))
+
+        # 2. Call admin reindex route (exercises real chunking & vector store rebuild)
         res = client.post("/api/admin/reindex")
         assert res.status_code == 200
         data = res.json()
         assert data["status"] == "ok"
-        assert "reindexed_count" in data
+        assert data["reindexed_count"] == 1
+
+        # 3. Assert search endpoint retrieves the reindexed vector
+        search_res = client.post("/api/search", json={"query": "superconductors", "top_k": 5})
+        assert search_res.status_code == 200
+        results = search_res.json()["results"]
+        assert len(results) > 0
+        assert results[0]["url"] == "https://example.com/reindex-test"

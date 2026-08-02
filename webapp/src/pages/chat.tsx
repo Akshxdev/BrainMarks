@@ -8,6 +8,7 @@ type Entry =
   | { kind: "user"; text: string }
   | { kind: "assistant"; text: string; tools: string[] }
   | { kind: "tool"; text: string }
+  | { kind: "error"; text: string }
 
 const TOPICS = ["all", "python", "ai", "systems"]
 
@@ -76,13 +77,15 @@ export function ChatView() {
           } else if (ev.type === "tool_end") {
             setStage("fuse")
             setEntries((e) => [...e, { kind: "tool", text: `[done] ${ev.tool}` }])
+          } else if (ev.type === "error") {
+            setEntries((e) => [...e, { kind: "error", text: `[error] ${ev.error}` }])
           }
         },
         abort.signal,
         threadId ?? undefined,
       )
     } catch {
-      setEntries((e) => [...e, { kind: "tool", text: "[error] backend unreachable" }])
+      setEntries((e) => [...e, { kind: "error", text: "[error] backend unreachable" }])
     } finally {
       setBusy(false)
       setStage("idle")
@@ -212,6 +215,19 @@ export function ChatView() {
                   >
                     <span className="text-accent">❯ </span>
                     <span className="text-foreground">{entry.text}</span>
+                  </motion.div>
+                )
+              }
+              if (entry.kind === "error") {
+                return (
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.15 }}
+                    className="my-1.5 text-[12px] font-mono text-destructive"
+                  >
+                    {entry.text}
                   </motion.div>
                 )
               }
