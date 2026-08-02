@@ -1,7 +1,20 @@
+import os
+import logging
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Union, cast
+
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN_WARNING", "1")
+try:
+    import huggingface_hub
+    huggingface_hub.logging.set_verbosity_error()
+except Exception:
+    pass
+logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
+
 import chromadb
 from chromadb.utils import embedding_functions
+
 
 
 class VectorStore:
