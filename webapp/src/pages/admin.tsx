@@ -153,7 +153,7 @@ export function AdminView() {
             <>
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-sm">LLM Provider</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">1. LLM Provider</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-1.5">
@@ -224,9 +224,9 @@ export function AdminView() {
                 </CardContent>
               </Card>
 
-              <Card className="mt-4">
+              <Card className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
-                  <CardTitle className="text-sm">Embedding Provider & Model</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">2. Embedding Provider & Model</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-1.5">
@@ -266,9 +266,9 @@ export function AdminView() {
                 </CardContent>
               </Card>
 
-              <Card className="mt-4">
+              <Card className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
-                  <CardTitle className="text-sm">Tagging & Privacy</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">3. Tagging & Privacy Controls</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="space-y-1.5">
@@ -301,9 +301,9 @@ export function AdminView() {
                 </CardContent>
               </Card>
 
-              <Card className="mt-4">
+              <Card className="mt-6 border-t border-destructive/40 bg-destructive/5">
                 <CardHeader>
-                  <CardTitle className="text-sm">Danger zone</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-destructive">4. Danger Zone</CardTitle>
                 </CardHeader>
                 <CardContent className="flex gap-2">
                   <Button

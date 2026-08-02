@@ -28,9 +28,9 @@
   --ring: #00d992;
 
   --secondary: rgba(255, 255, 255, 0.04);
-  --secondary-foreground: #b8b3b0;
-  --muted: rgba(255, 255, 255, 0.03);
-  --muted-foreground: #8b949e;
+  --secondary-foreground: #cbd5e1;
+  --muted: rgba(255, 255, 255, 0.05);
+  --muted-foreground: #a1a1aa;
 
   /* Semantic — warm colors only for states */
   --destructive: #fb565b;
