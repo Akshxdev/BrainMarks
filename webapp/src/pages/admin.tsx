@@ -17,12 +17,20 @@ const PROVIDERS = [
   { id: "custom", name: "Custom Endpoint", url: "", isCloud: false },
 ]
 
+const EMBEDDING_PROVIDERS = [
+  { id: "local", name: "Local (sentence-transformers, runs in-process)", isCloud: false },
+  { id: "openai", name: "OpenAI Embeddings (Cloud)", isCloud: true },
+  { id: "voyage", name: "Voyage AI (Cloud)", isCloud: true },
+  { id: "custom", name: "Custom Embedding API", isCloud: false },
+]
+
 export function AdminView() {
   const [provider, setProvider] = useState<string>("ollama")
   const [baseUrl, setBaseUrl] = useState<string>("http://localhost:11434/v1")
   const [apiKey, setApiKey] = useState<string>("")
   const [hasExistingKey, setHasExistingKey] = useState<boolean>(false)
   const [model, setModel] = useState<string>("llama3.2:3b")
+  const [embeddingProvider, setEmbeddingProvider] = useState<string>("local")
   const [embeddingModel, setEmbeddingModel] = useState<string>("all-MiniLM-L6-v2")
   const [taggerModel, setTaggerModel] = useState<string>("")
   const [strict, setStrict] = useState<boolean>(true)
@@ -37,12 +45,13 @@ export function AdminView() {
 
   useEffect(() => {
     getAdminConfig()
-      .then((cfg) => {
+      .then((cfg: any) => {
         setProvider(cfg.llm_provider ?? "ollama")
         setBaseUrl(cfg.llm_base_url ?? "http://localhost:11434/v1")
         if (cfg.llm_api_key) setHasExistingKey(true)
         setApiKey("") // Always start blank, never prefill with current key
         setModel(cfg.llm_model ?? "llama3.2:3b")
+        setEmbeddingProvider(cfg.embedding_provider ?? "local")
         setEmbeddingModel(cfg.embedding_model ?? "all-MiniLM-L6-v2")
         setTaggerModel(cfg.tagger_model ?? "")
         setTagging(cfg.tagging_enabled ?? true)
@@ -72,6 +81,7 @@ export function AdminView() {
         llm_base_url: baseUrl,
         llm_api_key: apiKey.trim() ? apiKey.trim() : undefined,
         llm_model: model,
+        embedding_provider: embeddingProvider,
         embedding_model: embeddingModel,
         tagger_model: taggerModel || null,
         tagging_enabled: tagging,
@@ -109,6 +119,9 @@ export function AdminView() {
 
   const selectedPreset = PROVIDERS.find((p) => p.id === provider)
   const isCloudSelected = selectedPreset?.isCloud ?? false
+
+  const selectedEmbPreset = EMBEDDING_PROVIDERS.find((p) => p.id === embeddingProvider)
+  const isEmbCloudSelected = selectedEmbPreset?.isCloud ?? false
 
   return (
     <>
@@ -208,6 +221,35 @@ export function AdminView() {
                       spellCheck={false}
                     />
                   </div>
+                </CardContent>
+              </Card>
+
+              <Card className="mt-4">
+                <CardHeader>
+                  <CardTitle className="text-sm">Embedding Provider & Model</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Embedding Provider</Label>
+                    <select
+                      value={embeddingProvider}
+                      onChange={(e) => setEmbeddingProvider(e.target.value)}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
+                    >
+                      {EMBEDDING_PROVIDERS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {strict && isEmbCloudSelected && (
+                    <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+                      <strong>Privacy Warning:</strong> Cloud embedding provider selected with Strict Privacy mode active.
+                      Cloud requests will be rejected by backend unless privacy mode is set to disabled.
+                    </div>
+                  )}
 
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Embedding Model</Label>
@@ -217,8 +259,8 @@ export function AdminView() {
                       placeholder="all-MiniLM-L6-v2"
                       spellCheck={false}
                     />
-                    <p className="text-[11px] text-muted-foreground/60">
-                      Note: Changing embedding models requires re-indexing all bookmarks.
+                    <p className="text-[11px] text-muted-foreground/80">
+                      Downloads once from HuggingFace on first use; no API key required. Changing the model requires a full re-index (dimension mismatch).
                     </p>
                   </div>
                 </CardContent>

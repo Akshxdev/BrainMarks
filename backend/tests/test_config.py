@@ -64,6 +64,11 @@ def test_cloud_provider_strict_mode_rejected():
         Settings(llm_provider="openai", privacy_mode="strict")
 
 
+def test_cloud_embedding_provider_strict_mode_rejected():
+    with pytest.raises(ValueError, match="PRIVACY_MODE=strict blocks non-localhost Embedding provider"):
+        Settings(embedding_provider="openai", privacy_mode="strict")
+
+
 def test_privacy_mode_strict_blocks_remote():
     with pytest.raises(ValueError, match="PRIVACY_MODE=strict blocks non-localhost LLM provider"):
         Settings(

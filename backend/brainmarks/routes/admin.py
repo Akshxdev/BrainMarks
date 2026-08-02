@@ -14,6 +14,7 @@ class UpdateConfigRequest(BaseModel):
     llm_base_url: Optional[str] = None
     llm_api_key: Optional[str] = None
     llm_model: Optional[str] = None
+    embedding_provider: Optional[str] = None
     embedding_model: Optional[str] = None
     tagger_model: Optional[str] = None
     tagger_base_url: Optional[str] = None
@@ -67,6 +68,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"LLM_BASE_URL={new_settings.llm_base_url}\n",
             f"LLM_API_KEY={new_settings.llm_api_key}\n",
             f"LLM_MODEL={new_settings.llm_model}\n",
+            f"EMBEDDING_PROVIDER={new_settings.embedding_provider}\n",
             f"EMBEDDING_MODEL={new_settings.embedding_model}\n",
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
