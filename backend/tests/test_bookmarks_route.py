@@ -18,7 +18,7 @@ def temp_app(tmp_path):
     return app
 
 
-def test_bookmarks_post_and_get(temp_app):
+def test_bookmarks_post_get_and_delete(temp_app):
     client = TestClient(temp_app)
 
     mock_fetch_result = {
@@ -28,7 +28,6 @@ def test_bookmarks_post_and_get(temp_app):
         "error_message": None
     }
 
-    # Patch fetch_url in the pipeline fetcher module directly, not httpx globally
     with patch("brainmarks.pipeline.ingest.fetch_url", new_callable=AsyncMock) as mock_fetch:
         mock_fetch.return_value = mock_fetch_result
 
@@ -57,16 +56,60 @@ def test_bookmarks_post_and_get(temp_app):
             assert detail["source"] is not None
             assert "FastAPI bookmark" in detail["source"]["extracted_text"]
 
+            # 4. DELETE /api/bookmarks/{id}
+            del_res = client.delete(f"/api/bookmarks/{bm_id}")
+            assert del_res.status_code == 200
+            assert del_res.json()["status"] == "deleted"
+
+            # 5. Verify deleted
+            get_del = client.get(f"/api/bookmarks/{bm_id}")
+            assert get_del.status_code == 404
+
+
+def test_bookmarks_batch_and_delete_by_url(temp_app):
+    client = TestClient(temp_app)
+
+    mock_fetch_result = {
+        "status": "ok",
+        "http_status": 200,
+        "raw_html": "<html><head><title>Batch Page</title></head><body><p>Batch content.</p></body></html>",
+        "error_message": None
+    }
+
+    with patch("brainmarks.pipeline.ingest.fetch_url", new_callable=AsyncMock) as mock_fetch:
+        mock_fetch.return_value = mock_fetch_result
+
+        with client:
+            # 1. POST /api/bookmarks/batch
+            batch_res = client.post("/api/bookmarks/batch", json={
+                "items": [
+                    {"url": "https://example.com/item1", "title": "Item 1"},
+                    {"url": "https://example.com/item2", "title": "Item 2"}
+                ]
+            })
+            assert batch_res.status_code == 200
+            res_data = batch_res.json()
+            assert res_data["imported_count"] == 2
+            assert len(res_data["bookmarks"]) == 2
+
+            # 2. DELETE /api/bookmarks/by-url
+            del_url_res = client.request("DELETE", "/api/bookmarks/by-url", json={"url": "https://example.com/item1"})
+            assert del_url_res.status_code == 200
+            assert del_url_res.json()["status"] == "deleted"
+
+            # 3. Check remaining bookmarks count
+            list_res = client.get("/api/bookmarks")
+            assert list_res.status_code == 200
+            assert len(list_res.json()) == 1
+
 
 def test_embedding_model_swap_detection_route(tmp_path):
     data_dir = tmp_path / "data_swap"
-    # App 1 with initial model
     settings_1 = Settings(data_dir=data_dir, embedding_model="all-MiniLM-L6-v2")
     app_1 = create_app(settings_1)
     with TestClient(app_1):
         assert app_1.state.reindex_required is False
 
-    # App 2 with swapped model name (mock VectorStore initialization to avoid downloading new model weights in test)
     settings_2 = Settings(data_dir=data_dir, embedding_model="custom-swapped-model")
     with patch.object(VectorStore, "__init__", return_value=None):
         app_2 = create_app(settings_2)

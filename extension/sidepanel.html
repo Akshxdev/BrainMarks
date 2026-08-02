@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Side Panel Chat</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="sidepanel">
+  <!-- Header -->
+  <div style="display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border-subtle);">
+    <div class="brand-mark">B</div>
+    <div style="flex:1; font-size:13px; font-weight:600;">Chat with Bookmarks</div>
+    <div id="sidepanel-status" class="pill green"><span id="side-dot">●</span> Online</div>
+  </div>
+
+  <!-- Category Chips / Controls -->
+  <div style="padding:8px 14px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--border-subtle); background-color:var(--bg-surface);">
+    <button id="btn-new-chat" class="btn ghost" style="padding:3px 8px; font-size:11px; margin-left:auto;">+ New Chat</button>
+  </div>
+
+  <!-- Chat History -->
+  <div id="chat-messages" class="chat">
+    <div class="msg assistant">
+      <div class="bubble">Ask anything about your saved bookmarks or web sources!</div>
+    </div>
+  </div>
+
+  <!-- Composer Input -->
+  <div class="composer">
+    <form id="chat-form" class="composer-inner">
+      <input id="chat-input" class="input" placeholder="Ask a question about your bookmarks…" autocomplete="off">
+      <button type="submit" id="chat-send" class="btn primary">Send</button>
+    </form>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

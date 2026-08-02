@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "BrainMarks",
+  "version": "1.0.0",
+  "description": "Local-first AI bookmark search & chat companion.",
+  "permissions": [
+    "bookmarks",
+    "storage",
+    "activeTab",
+    "sidePanel",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8008/*",
+    "http://localhost:8008/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BrainMarks"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "icons": {
+    "16": "icon.png",
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}

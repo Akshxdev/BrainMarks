@@ -1,0 +1,273 @@
+const API_BASE = "http://127.0.0.1:8008";
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const statusDot = document.getElementById("status-dot");
+  const statusText = document.getElementById("status-text");
+  const indexedCountLabel = document.getElementById("indexed-count-label");
+  const syncToggle = document.getElementById("sync-toggle");
+
+  const btnSaveCurrent = document.getElementById("btn-save-current");
+  const btnFullImport = document.getElementById("btn-full-import");
+  const btnToggleTree = document.getElementById("btn-toggle-tree");
+
+  const progressWrapper = document.getElementById("progress-wrapper");
+  const progressLabel = document.getElementById("progress-label");
+  const progressCount = document.getElementById("progress-count");
+  const progressBar = document.getElementById("progress-bar");
+
+  const treeCard = document.getElementById("tree-card");
+  const treeContainer = document.getElementById("tree-container");
+  const btnCancelTree = document.getElementById("btn-cancel-tree");
+  const btnImportSelected = document.getElementById("btn-import-selected");
+  const selectAllBtn = document.getElementById("select-all");
+  const selectNoneBtn = document.getElementById("select-none");
+
+  // Load sync toggle preference
+  if (chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(["sync_enabled"], (res) => {
+      syncToggle.checked = res.sync_enabled !== false;
+    });
+
+    syncToggle.addEventListener("change", () => {
+      chrome.storage.local.set({ sync_enabled: syncToggle.checked });
+    });
+  }
+
+  // Check Backend Health & Bookmark Count
+  async function checkBackend() {
+    try {
+      const hRes = await fetch(`${API_BASE}/health`);
+      if (!hRes.ok) throw new Error();
+      statusDot.textContent = "●";
+      statusDot.className = "pill green";
+      statusText.textContent = "Backend online";
+
+      const bRes = await fetch(`${API_BASE}/api/bookmarks?limit=10000`);
+      if (bRes.ok) {
+        const bookmarks = await bRes.json();
+        indexedCountLabel.textContent = `${bookmarks.length} bookmarks indexed`;
+      }
+    } catch {
+      statusDot.textContent = "●";
+      statusDot.className = "pill red";
+      statusText.textContent = "Backend offline";
+    }
+  }
+
+  await checkBackend();
+
+  // 1. Save Current Active Tab
+  btnSaveCurrent.addEventListener("click", async () => {
+    btnSaveCurrent.disabled = true;
+    btnSaveCurrent.textContent = "Saving…";
+
+    try {
+      if (chrome.tabs && chrome.tabs.query) {
+        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (activeTab && activeTab.url) {
+          const res = await fetch(`${API_BASE}/api/bookmarks`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              url: activeTab.url,
+              title: activeTab.title || activeTab.url
+            })
+          });
+          if (res.ok) {
+            btnSaveCurrent.textContent = "Saved!";
+            await checkBackend();
+          } else {
+            btnSaveCurrent.textContent = "Failed to save";
+          }
+        }
+      } else {
+        // Fallback for non-extension preview environment
+        btnSaveCurrent.textContent = "Saved (preview mode)";
+      }
+    } catch (e) {
+      btnSaveCurrent.textContent = "Error saving";
+    }
+
+    setTimeout(() => {
+      btnSaveCurrent.disabled = false;
+      btnSaveCurrent.textContent = "Save current page";
+    }, 2000);
+  });
+
+  // Batch import helper with animated progress
+  async function runBatchImport(items, labelText = "Importing bookmarks…") {
+    if (!items.length) return;
+
+    progressWrapper.style.display = "block";
+    progressLabel.textContent = labelText;
+    progressCount.textContent = `0 / ${items.length}`;
+    progressBar.style.width = "0%";
+
+    const CHUNK_SIZE = 10;
+    let completed = 0;
+
+    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+      const chunk = items.slice(i, i + CHUNK_SIZE);
+      try {
+        await fetch(`${API_BASE}/api/bookmarks/batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: chunk })
+        });
+      } catch (err) {
+        console.error("Batch import error:", err);
+      }
+
+      completed += chunk.length;
+      const pct = Math.min(100, Math.round((completed / items.length) * 100));
+      progressCount.textContent = `${completed} / ${items.length}`;
+      progressBar.style.width = `${pct}%`;
+    }
+
+    progressLabel.textContent = "Import complete!";
+    await checkBackend();
+    setTimeout(() => {
+      progressWrapper.style.display = "none";
+    }, 2500);
+  }
+
+  // Flatten Chrome bookmark tree nodes
+  function extractUrlItems(nodes) {
+    const items = [];
+    function traverse(list) {
+      for (const node of list) {
+        if (node.url) {
+          items.push({ url: node.url, title: node.title || node.url });
+        }
+        if (node.children) {
+          traverse(node.children);
+        }
+      }
+    }
+    traverse(nodes);
+    return items;
+  }
+
+  // 2. One-Click Full Import
+  btnFullImport.addEventListener("click", async () => {
+    btnFullImport.disabled = true;
+    if (chrome.bookmarks && chrome.bookmarks.getTree) {
+      chrome.bookmarks.getTree(async (tree) => {
+        const urlItems = extractUrlItems(tree);
+        await runBatchImport(urlItems, "Full import in progress…");
+        btnFullImport.disabled = false;
+      });
+    } else {
+      // Demo fallback for non-extension preview
+      const demoItems = [
+        { url: "https://fastapi.tiangolo.com", title: "FastAPI Documentation" },
+        { url: "https://python.org", title: "Python Software Foundation" },
+        { url: "https://langchain.com", title: "LangChain" }
+      ];
+      await runBatchImport(demoItems, "Full import demo…");
+      btnFullImport.disabled = false;
+    }
+  });
+
+  // 3. Selective Tree Picker Render & Import
+  let rawTreeData = [];
+
+  function buildTreeUI(nodes, container, depth = 0) {
+    for (const node of nodes) {
+      if (!node.children && !node.url) continue;
+
+      const row = document.createElement("div");
+      row.className = "node" + (depth === 1 ? " indent" : depth > 1 ? " indent-2" : "");
+
+      const chk = document.createElement("input");
+      chk.type = "checkbox";
+      chk.checked = true;
+      chk.dataset.id = node.id;
+      if (node.url) chk.dataset.url = node.url;
+      if (node.title) chk.dataset.title = node.title;
+
+      const label = document.createElement("span");
+      if (node.children) {
+        label.className = "folder";
+        label.textContent = `📁 ${node.title || "Folder"}`;
+      } else {
+        label.textContent = node.title || node.url;
+      }
+
+      row.appendChild(chk);
+      row.appendChild(label);
+      container.appendChild(row);
+
+      // Handle folder checkbox toggling all children
+      chk.addEventListener("change", () => {
+        if (node.children) {
+          const childInputs = row.querySelectorAll("input[type='checkbox']");
+          childInputs.forEach((c) => (c.checked = chk.checked));
+        }
+      });
+
+      if (node.children && node.children.length) {
+        buildTreeUI(node.children, container, depth + 1);
+      }
+    }
+  }
+
+  btnToggleTree.addEventListener("click", () => {
+    if (treeCard.style.display === "none") {
+      treeCard.style.display = "block";
+      treeContainer.innerHTML = "";
+
+      if (chrome.bookmarks && chrome.bookmarks.getTree) {
+        chrome.bookmarks.getTree((tree) => {
+          rawTreeData = tree;
+          buildTreeUI(tree[0]?.children || tree, treeContainer, 0);
+        });
+      } else {
+        // Mock tree data
+        const mockTree = [
+          {
+            id: "1", title: "Bookmarks Bar", children: [
+              { id: "11", title: "Python", url: "https://python.org" },
+              { id: "12", title: "AI Docs", url: "https://langchain.com" }
+            ]
+          },
+          { id: "2", title: "Other Bookmarks", children: [{ id: "21", title: "FastAPI", url: "https://fastapi.tiangolo.com" }] }
+        ];
+        buildTreeUI(mockTree, treeContainer, 0);
+      }
+    } else {
+      treeCard.style.display = "none";
+    }
+  });
+
+  btnCancelTree.addEventListener("click", () => {
+    treeCard.style.display = "none";
+  });
+
+  selectAllBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    treeContainer.querySelectorAll("input[type='checkbox']").forEach((c) => (c.checked = true));
+  });
+
+  selectNoneBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    treeContainer.querySelectorAll("input[type='checkbox']").forEach((c) => (c.checked = false));
+  });
+
+  btnImportSelected.addEventListener("click", async () => {
+    const checkedBoxes = Array.from(treeContainer.querySelectorAll("input[type='checkbox']:checked"));
+    const selectedItems = [];
+
+    checkedBoxes.forEach((chk) => {
+      if (chk.dataset.url) {
+        selectedItems.push({
+          url: chk.dataset.url,
+          title: chk.dataset.title || chk.dataset.url
+        });
+      }
+    });
+
+    treeCard.style.display = "none";
+    await runBatchImport(selectedItems, "Importing selected bookmarks…");
+  });
+});
