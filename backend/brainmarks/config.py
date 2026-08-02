@@ -8,6 +8,15 @@ from dotenv import load_dotenv
 import yaml
 
 
+PROVIDER_BASE_URLS: Dict[str, str] = {
+    "ollama": "http://localhost:11434/v1",
+    "openai": "https://api.openai.com/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+}
+
+
 def is_localhost_url(url: str) -> bool:
     """Check whether a URL points to localhost / loopback interface."""
     if not url:
@@ -39,6 +48,7 @@ class Settings(BaseModel):
     port: int = Field(default=8008)
 
     # LLM & Embedding config
+    llm_provider: str = Field(default="ollama")
     llm_base_url: str = Field(default="http://localhost:11434/v1")
     llm_api_key: str = Field(default="ollama")
     llm_model: str = Field(default="llama3.2:3b")
@@ -55,13 +65,25 @@ class Settings(BaseModel):
     # Privacy mode: 'strict' or 'disabled'
     privacy_mode: str = Field(default="strict")
 
-
     @model_validator(mode="after")
-    def validate_privacy_strict_mode(self) -> "Settings":
+    def validate_provider_and_privacy(self) -> "Settings":
+        provider_key = self.llm_provider.lower()
+        if provider_key not in PROVIDER_BASE_URLS and provider_key != "custom":
+            valid_list = ", ".join(list(PROVIDER_BASE_URLS.keys()) + ["custom"])
+            raise ValueError(f"Unknown provider '{self.llm_provider}'. Must be one of: {valid_list}")
+
+        # Resolve base URL from provider map if default/unspecified
+        if provider_key in PROVIDER_BASE_URLS:
+            # If base_url was not custom-modified away from default, resolve from provider
+            if self.llm_base_url == "http://localhost:11434/v1" or not self.llm_base_url:
+                self.llm_base_url = PROVIDER_BASE_URLS[provider_key]
+
+        # Privacy mode validation
         if self.privacy_mode.lower() == "strict":
-            if self.llm_base_url and not is_localhost_url(self.llm_base_url):
+            is_cloud = provider_key in ("openai", "groq", "anthropic", "openrouter")
+            if is_cloud or (self.llm_base_url and not is_localhost_url(self.llm_base_url)):
                 raise ValueError(
-                    f"PRIVACY_MODE=strict blocks non-localhost LLM endpoint: {self.llm_base_url}"
+                    f"PRIVACY_MODE=strict blocks non-localhost LLM provider '{self.llm_provider}' ({self.llm_base_url}). Requires PRIVACY_MODE=disabled."
                 )
             if self.tagger_base_url and not is_localhost_url(self.tagger_base_url):
                 raise ValueError(
@@ -72,7 +94,6 @@ class Settings(BaseModel):
 
 def load_settings(config_path: Optional[str] = None) -> Settings:
     """Load settings from environment variables, optional .env file, and optional YAML file."""
-    # First, load .env file if present
     load_dotenv(override=False)
 
     yaml_data: Dict[str, Any] = {}
@@ -84,7 +105,6 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
                 if isinstance(loaded, dict):
                     yaml_data = loaded
 
-    # Helper to resolve value priority: env var > yaml data > default
     def get_val(env_name: str, yaml_keys: list[str], default: Any) -> Any:
         env_val = os.environ.get(env_name)
         if env_val is not None and env_val != "":
@@ -102,14 +122,12 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
 
         return default
 
-    # Parse port safely
     port_raw = get_val("PORT", ["server", "port"], 8008)
     try:
         port = int(port_raw)
     except (ValueError, TypeError):
         port = 8008
 
-    # Parse tagging_enabled safely
     tagging_raw = get_val("TAGGING_ENABLED", ["tagger", "enabled"], True)
     if isinstance(tagging_raw, str):
         tagging_enabled = tagging_raw.lower() in ("true", "1", "yes")
@@ -119,12 +137,18 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     data_dir_raw = get_val("DATA_DIR", ["storage", "data_dir"], None)
     data_dir = Path(data_dir_raw) if data_dir_raw else Path.home() / ".brainmarks"
 
+    provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
+    custom_base_url_env = os.environ.get("LLM_BASE_URL")
+    
+    # If custom base url is explicitly supplied in env/yaml and PROVIDER is default, treat as custom or resolve
+    base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
+
     settings = Settings(
         host=str(get_val("HOST", ["server", "host"], "127.0.0.1")),
         port=port,
         data_dir=data_dir,
-        llm_base_url=str(get_val("LLM_BASE_URL", ["llm", "base_url"], "http://localhost:11434/v1")),
-
+        llm_provider=provider,
+        llm_base_url=base_url,
         llm_api_key=str(get_val("LLM_API_KEY", ["llm", "api_key"], "ollama")),
         llm_model=str(get_val("LLM_MODEL", ["llm", "model"], "llama3.2:3b")),
         embedding_model=str(get_val("EMBEDDING_MODEL", ["embedding", "model"], "all-MiniLM-L6-v2")),

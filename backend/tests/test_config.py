@@ -18,14 +18,48 @@ def test_default_settings():
     settings = Settings()
     assert settings.port == 8008
     assert settings.host == "127.0.0.1"
+    assert settings.llm_provider == "ollama"
     assert settings.llm_base_url == "http://localhost:11434/v1"
     assert settings.privacy_mode == "strict"
     assert settings.tagging_enabled is True
 
 
+def test_provider_presets_resolution():
+    s_openai = Settings(llm_provider="openai", privacy_mode="disabled")
+    assert s_openai.llm_base_url == "https://api.openai.com/v1"
+
+    s_groq = Settings(llm_provider="groq", privacy_mode="disabled")
+    assert s_groq.llm_base_url == "https://api.groq.com/openai/v1"
+
+    s_anthropic = Settings(llm_provider="anthropic", privacy_mode="disabled")
+    assert s_anthropic.llm_base_url == "https://api.anthropic.com/v1"
+
+    s_openrouter = Settings(llm_provider="openrouter", privacy_mode="disabled")
+    assert s_openrouter.llm_base_url == "https://openrouter.ai/api/v1"
+
+    s_ollama = Settings(llm_provider="ollama", privacy_mode="strict")
+    assert s_ollama.llm_base_url == "http://localhost:11434/v1"
+
+
+def test_custom_url_override_wins():
+    settings = Settings(
+        llm_provider="custom",
+        llm_base_url="http://localhost:8000/v1",
+        privacy_mode="strict"
+    )
+    assert settings.llm_provider == "custom"
+    assert settings.llm_base_url == "http://localhost:8000/v1"
+
+
+def test_cloud_provider_strict_mode_rejected():
+    with pytest.raises(ValueError, match="PRIVACY_MODE=strict blocks non-localhost LLM provider"):
+        Settings(llm_provider="openai", privacy_mode="strict")
+
+
 def test_privacy_mode_strict_blocks_remote():
-    with pytest.raises(ValueError, match="PRIVACY_MODE=strict blocks non-localhost LLM endpoint"):
+    with pytest.raises(ValueError, match="PRIVACY_MODE=strict blocks non-localhost LLM provider"):
         Settings(
+            llm_provider="custom",
             llm_base_url="https://api.openai.com/v1",
             privacy_mode="strict"
         )
@@ -42,7 +76,7 @@ def test_privacy_mode_strict_blocks_remote_tagger():
 
 def test_privacy_mode_disabled_allows_remote():
     settings = Settings(
-        llm_base_url="https://api.openai.com/v1",
+        llm_provider="openai",
         privacy_mode="disabled"
     )
     assert settings.llm_base_url == "https://api.openai.com/v1"
@@ -55,6 +89,7 @@ server:
   port: 9090
   host: "0.0.0.0"
 llm:
+  provider: "ollama"
   base_url: "http://localhost:11434/v1"
   model: "qwen2.5:7b"
 privacy:
@@ -68,6 +103,7 @@ privacy:
         settings = load_settings(config_path=temp_path)
         assert settings.port == 9090
         assert settings.host == "0.0.0.0"
+        assert settings.llm_provider == "ollama"
         assert settings.llm_model == "qwen2.5:7b"
         assert settings.privacy_mode == "strict"
     finally:

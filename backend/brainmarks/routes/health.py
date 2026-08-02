@@ -13,6 +13,7 @@ async def health_check(request: Request):
         "status": "ok",
         "version": __version__,
         "privacy_mode": settings.privacy_mode if settings else "unknown",
+        "provider": settings.llm_provider if settings else "unknown",
         "llm_model": settings.llm_model if settings else "unknown",
         "embedding_model": settings.embedding_model if settings else "unknown",
         "llm_base_url": settings.llm_base_url if settings else "unknown",
