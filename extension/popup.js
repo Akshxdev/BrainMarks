@@ -5,6 +5,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const statusText = document.getElementById("status-text");
   const indexedCountLabel = document.getElementById("indexed-count-label");
   const syncToggle = document.getElementById("sync-toggle");
+  const syncStatusLabel = document.getElementById("sync-status-label");
+  const optinBanner = document.getElementById("optin-banner");
 
   const btnSaveCurrent = document.getElementById("btn-save-current");
   const btnFullImport = document.getElementById("btn-full-import");
@@ -22,15 +24,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   const selectAllBtn = document.getElementById("select-all");
   const selectNoneBtn = document.getElementById("select-none");
 
-  // Load sync toggle preference
+  // Load sync toggle preference (default = OFF, sync_enabled === true required)
+  function updateSyncUI(enabled) {
+    syncToggle.checked = enabled;
+    syncStatusLabel.textContent = enabled ? "Auto-sync: ON" : "Auto-sync: OFF";
+    syncStatusLabel.style.color = enabled ? "var(--accent-emerald)" : "var(--text-tertiary)";
+    optinBanner.style.display = enabled ? "none" : "block";
+  }
+
   if (chrome.storage && chrome.storage.local) {
     chrome.storage.local.get(["sync_enabled"], (res) => {
-      syncToggle.checked = res.sync_enabled !== false;
+      updateSyncUI(res.sync_enabled === true);
     });
 
     syncToggle.addEventListener("change", () => {
-      chrome.storage.local.set({ sync_enabled: syncToggle.checked });
+      const isEnabled = syncToggle.checked;
+      chrome.storage.local.set({ sync_enabled: isEnabled }, () => {
+        updateSyncUI(isEnabled);
+      });
     });
+  } else {
+    updateSyncUI(false);
   }
 
   // Check Backend Health & Bookmark Count
@@ -81,7 +95,6 @@ document.addEventListener("DOMContentLoaded", async () => {
           }
         }
       } else {
-        // Fallback for non-extension preview environment
         btnSaveCurrent.textContent = "Saved (preview mode)";
       }
     } catch (e) {
@@ -131,16 +144,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, 2500);
   }
 
-  // Flatten Chrome bookmark tree nodes
+  // Flatten Chrome bookmark tree nodes with folder_path
   function extractUrlItems(nodes) {
     const items = [];
-    function traverse(list) {
+    function traverse(list, currentPath = "") {
       for (const node of list) {
+        const nextPath = node.children
+          ? (currentPath ? `${currentPath}/${node.title || "Folder"}` : (node.title && node.id !== "0" ? node.title : ""))
+          : currentPath;
+
         if (node.url) {
-          items.push({ url: node.url, title: node.title || node.url });
+          items.push({
+            url: node.url,
+            title: node.title || node.url,
+            folder_path: currentPath
+          });
         }
         if (node.children) {
-          traverse(node.children);
+          traverse(node.children, nextPath);
         }
       }
     }
@@ -158,11 +179,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         btnFullImport.disabled = false;
       });
     } else {
-      // Demo fallback for non-extension preview
       const demoItems = [
-        { url: "https://fastapi.tiangolo.com", title: "FastAPI Documentation" },
-        { url: "https://python.org", title: "Python Software Foundation" },
-        { url: "https://langchain.com", title: "LangChain" }
+        { url: "https://fastapi.tiangolo.com", title: "FastAPI Documentation", folder_path: "Bookmarks bar/Tools" },
+        { url: "https://python.org", title: "Python Software Foundation", folder_path: "Bookmarks bar/Python" },
+        { url: "https://langchain.com", title: "LangChain", folder_path: "Bookmarks bar/AI research" }
       ];
       await runBatchImport(demoItems, "Full import demo…");
       btnFullImport.disabled = false;
@@ -170,11 +190,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // 3. Selective Tree Picker Render & Import
-  let rawTreeData = [];
-
-  function buildTreeUI(nodes, container, depth = 0) {
+  function buildTreeUI(nodes, container, depth = 0, parentPath = "") {
     for (const node of nodes) {
       if (!node.children && !node.url) continue;
+
+      const currentPath = node.children
+        ? (parentPath ? `${parentPath}/${node.title || "Folder"}` : (node.title && node.id !== "0" ? node.title : ""))
+        : parentPath;
 
       const row = document.createElement("div");
       row.className = "node" + (depth === 1 ? " indent" : depth > 1 ? " indent-2" : "");
@@ -185,6 +207,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       chk.dataset.id = node.id;
       if (node.url) chk.dataset.url = node.url;
       if (node.title) chk.dataset.title = node.title;
+      chk.dataset.folderPath = currentPath;
 
       const label = document.createElement("span");
       if (node.children) {
@@ -198,7 +221,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       row.appendChild(label);
       container.appendChild(row);
 
-      // Handle folder checkbox toggling all children
       chk.addEventListener("change", () => {
         if (node.children) {
           const childInputs = row.querySelectorAll("input[type='checkbox']");
@@ -207,7 +229,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
 
       if (node.children && node.children.length) {
-        buildTreeUI(node.children, container, depth + 1);
+        buildTreeUI(node.children, container, depth + 1, currentPath);
       }
     }
   }
@@ -219,11 +241,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (chrome.bookmarks && chrome.bookmarks.getTree) {
         chrome.bookmarks.getTree((tree) => {
-          rawTreeData = tree;
-          buildTreeUI(tree[0]?.children || tree, treeContainer, 0);
+          buildTreeUI(tree[0]?.children || tree, treeContainer, 0, "");
         });
       } else {
-        // Mock tree data
         const mockTree = [
           {
             id: "1", title: "Bookmarks Bar", children: [
@@ -233,7 +253,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           },
           { id: "2", title: "Other Bookmarks", children: [{ id: "21", title: "FastAPI", url: "https://fastapi.tiangolo.com" }] }
         ];
-        buildTreeUI(mockTree, treeContainer, 0);
+        buildTreeUI(mockTree, treeContainer, 0, "");
       }
     } else {
       treeCard.style.display = "none";
@@ -262,7 +282,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (chk.dataset.url) {
         selectedItems.push({
           url: chk.dataset.url,
-          title: chk.dataset.title || chk.dataset.url
+          title: chk.dataset.title || chk.dataset.url,
+          folder_path: chk.dataset.folderPath || ""
         });
       }
     });

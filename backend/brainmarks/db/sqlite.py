@@ -27,6 +27,7 @@ class SQLiteStore:
                 url TEXT UNIQUE NOT NULL,
                 title TEXT,
                 description TEXT,
+                folder_path TEXT,
                 status TEXT NOT NULL DEFAULT 'pending',
                 http_status INTEGER,
                 error_message TEXT,
@@ -54,29 +55,44 @@ class SQLiteStore:
         """)
         await conn.commit()
 
+        # Idempotent migration for folder_path column
+        async with conn.execute("PRAGMA table_info(bookmarks)") as cursor:
+            cols = [row["name"] for row in await cursor.fetchall()]
+            if "folder_path" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN folder_path TEXT;")
+                await conn.commit()
+
     async def close(self) -> None:
         if self._conn is not None:
             await self._conn.close()
             self._conn = None
 
-    async def add_bookmark(self, url: str, title: Optional[str] = None, description: Optional[str] = None) -> Dict[str, Any]:
+    async def add_bookmark(
+        self,
+        url: str,
+        title: Optional[str] = None,
+        description: Optional[str] = None,
+        folder_path: Optional[str] = None
+    ) -> Dict[str, Any]:
         conn = await self.get_connection()
         bm_id = str(uuid.uuid4())
         await conn.execute(
             """
-            INSERT INTO bookmarks (id, url, title, description, status)
-            VALUES (?, ?, ?, ?, 'pending')
+            INSERT INTO bookmarks (id, url, title, description, folder_path, status)
+            VALUES (?, ?, ?, ?, ?, 'pending')
             ON CONFLICT(url) DO UPDATE SET
+                title = COALESCE(excluded.title, bookmarks.title),
+                description = COALESCE(excluded.description, bookmarks.description),
+                folder_path = COALESCE(excluded.folder_path, bookmarks.folder_path),
                 updated_at = CURRENT_TIMESTAMP
             """,
-            (bm_id, url, title, description)
+            (bm_id, url, title, description, folder_path)
         )
         await conn.commit()
         bm = await self.get_bookmark_by_url(url)
         if bm is None:
             raise RuntimeError(f"Failed to fetch bookmark for URL: {url}")
         return bm
-
 
     async def update_bookmark_status(
         self,
@@ -85,7 +101,8 @@ class SQLiteStore:
         http_status: Optional[int] = None,
         error_message: Optional[str] = None,
         title: Optional[str] = None,
-        description: Optional[str] = None
+        description: Optional[str] = None,
+        folder_path: Optional[str] = None
     ) -> None:
         conn = await self.get_connection()
         fields = ["status = ?", "updated_at = CURRENT_TIMESTAMP"]
@@ -103,11 +120,23 @@ class SQLiteStore:
         if description is not None:
             fields.append("description = ?")
             params.append(description)
+        if folder_path is not None:
+            fields.append("folder_path = ?")
+            params.append(folder_path)
 
         params.append(bookmark_id)
         sql = f"UPDATE bookmarks SET {', '.join(fields)} WHERE id = ?"
         await conn.execute(sql, params)
         await conn.commit()
+
+    async def update_folder_path(self, url: str, folder_path: str) -> bool:
+        conn = await self.get_connection()
+        cursor = await conn.execute(
+            "UPDATE bookmarks SET folder_path = ?, updated_at = CURRENT_TIMESTAMP WHERE url = ?",
+            (folder_path, url)
+        )
+        await conn.commit()
+        return cursor.rowcount > 0
 
     async def save_source(
         self,
@@ -176,7 +205,6 @@ class SQLiteStore:
         cursor = await conn.execute("DELETE FROM bookmarks WHERE url = ?", (url,))
         await conn.commit()
         return cursor.rowcount > 0
-
 
     async def get_system_metadata(self, key: str) -> Optional[str]:
         conn = await self.get_connection()
