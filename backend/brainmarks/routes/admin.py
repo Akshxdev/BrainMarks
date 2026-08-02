@@ -73,10 +73,13 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
         ]
+        if new_settings.access_token:
+            lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")
         if new_settings.tagger_model:
             lines.append(f"TAGGER_MODEL={new_settings.tagger_model}\n")
         if new_settings.tagger_base_url:
             lines.append(f"TAGGER_BASE_URL={new_settings.tagger_base_url}\n")
+
 
         with open(env_file, "w", encoding="utf-8") as f:
             f.writelines(lines)
