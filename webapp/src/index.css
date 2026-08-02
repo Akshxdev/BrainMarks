@@ -1,44 +1,52 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
 @import "@fontsource/jetbrains-mono/400.css";
 @import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/700.css";
 
 /* ============================================================
-   BrainMarks — Linear-style dark theme (design language)
-   Reference: webapp/design/mockups/design.css (linear.app)
+   BrainMarks — HACKER TERMINAL theme
+   Carbon-black canvas + emerald signal, monospace-forward.
+   Vocabulary: VoltAgent (carbon/emerald) + OpenCode (mono-only).
    ============================================================ */
 
 :root {
-  /* Surfaces — luminance stepping, never solid on dark */
-  --background: #08090a;
-  --foreground: #f7f8f8;
-  --card: #0f1011;
-  --card-foreground: #f7f8f8;
-  --popover: #191a1b;
-  --popover-foreground: #f7f8f8;
-  --primary: #5e6ad2;
-  --primary-foreground: #ffffff;
-  --secondary: rgba(255, 255, 255, 0.05);
-  --secondary-foreground: #d0d6e0;
-  --muted: rgba(255, 255, 255, 0.04);
-  --muted-foreground: #8a8f98;
-  --accent: #7170ff;
-  --accent-foreground: #ffffff;
-  --destructive: #f2645a;
+  /* Surfaces — abyss canvas, carbon elevation */
+  --background: #050507;
+  --foreground: #f2f2f2;
+  --card: #101010;
+  --card-foreground: #f2f2f2;
+  --popover: #161616;
+  --popover-foreground: #f2f2f2;
+
+  /* Signal green — accent only, never a surface */
+  --primary: #00d992;
+  --primary-foreground: #050507;
+  --accent: #00d992;
+  --accent-foreground: #050507;
+  --ring: #00d992;
+
+  --secondary: rgba(255, 255, 255, 0.04);
+  --secondary-foreground: #b8b3b0;
+  --muted: rgba(255, 255, 255, 0.03);
+  --muted-foreground: #8b949e;
+
+  /* Semantic — warm colors only for states */
+  --destructive: #fb565b;
   --destructive-foreground: #ffffff;
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.08);
-  --ring: #7170ff;
-  --radius: 0.5rem;
+  --success: #30d158;
+  --warning: #ffba00;
 
-  /* Status */
-  --success: #10b981;
-  --warning: #f0b429;
+  /* Containment — warm charcoal, not cold gray */
+  --border: #3d3a39;
+  --input: #3d3a39;
 
-  /* Type — Inter with Linear's cv01/ss03, JetBrains Mono for technical */
-  --font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Sharp, utilitarian corners */
+  --radius: 0.25rem;
+
+  /* One font, one voice — terminal mono everywhere */
+  --font-sans: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -64,9 +72,9 @@
   --color-ring: var(--ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 4px);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
@@ -80,10 +88,25 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-feature-settings: 'cv01', 'ss03';
     -webkit-font-smoothing: antialiased;
+    font-size: 13px;
   }
-  code, pre, .mono {
-    font-family: var(--font-mono);
+  ::selection {
+    background: rgba(0, 217, 146, 0.25);
+  }
+  /* Terminal scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2a2a2a;
+    border-radius: 0;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3d3a39;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
   }
 }

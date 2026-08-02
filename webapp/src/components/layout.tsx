@@ -14,7 +14,7 @@ const NAV: { view: View; label: string }[] = [
 
 function BrandMark() {
   return (
-    <div className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-gradient-to-br from-primary to-accent text-[12px] font-semibold text-white">
+    <div className="flex h-[22px] w-[22px] items-center justify-center rounded-sm bg-primary font-bold text-[12px] text-background shadow-[0_0_12px_rgba(0,217,146,0.5)]">
       B
     </div>
   )
@@ -34,12 +34,13 @@ function BackendStatus() {
   if (!health)
     return (
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="h-2 w-2 rounded-full bg-destructive" /> Backend offline
+        <span className="h-2 w-2 rounded-full bg-destructive" /> offline
       </div>
     )
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span className="h-2 w-2 rounded-full bg-success" /> Local · {health.llm_model}
+      <span className="h-2 w-2 rounded-full bg-success shadow-[0_0_8px_rgba(48,209,88,0.6)]" />
+      {health.llm_model}
     </div>
   )
 }
@@ -55,28 +56,31 @@ export function Shell({
 }) {
   return (
     <div className="flex h-screen bg-background text-foreground">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-border/50 bg-card p-3">
+      <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-card p-3">
         <div className="flex items-center gap-2 px-2 pb-4">
           <BrandMark />
-          <span className="text-[13px] font-medium">BrainMarks</span>
+          <span className="text-[13px] font-medium">brainmarks</span>
         </div>
         <nav className="flex flex-col gap-0.5">
           {NAV.map((item) => (
             <button
               key={item.view}
               onClick={() => onNavigate(item.view)}
-              className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
+              className={`flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] transition-colors ${
                 view === item.view
-                  ? "border border-accent/15 bg-accent/10 text-foreground"
-                  : "border border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                  ? "bg-accent/10 text-accent"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
               }`}
             >
-              {item.label}
+              <span className="text-muted-foreground/50">{view === item.view ? "▸" : " "}</span>
+              {item.label.toLowerCase()}
             </button>
           ))}
         </nav>
         <div className="flex-1" />
-        <BackendStatus />
+        <div className="border-t border-border/60 px-2 pt-2">
+          <BackendStatus />
+        </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">{children}</main>
     </div>
