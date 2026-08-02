@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, reindexAll } from "@/lib/api"
 
 const PROVIDERS = [
   { id: "ollama", name: "Ollama (Local)", url: "http://localhost:11434/v1", isCloud: false },
@@ -26,10 +26,12 @@ export function AdminView() {
   const [taggerModel, setTaggerModel] = useState<string>("")
   const [strict, setStrict] = useState<boolean>(true)
   const [tagging, setTagging] = useState<boolean>(true)
-  
+
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
   const [saved, setSaved] = useState<boolean>(false)
+  const [reindexing, setReindexing] = useState<boolean>(false)
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function AdminView() {
     setSaving(true)
     setSaved(false)
     setErrorMsg(null)
+    setStatusMsg(null)
 
     try {
       await updateAdminConfig({
@@ -80,14 +83,34 @@ export function AdminView() {
     }
   }
 
+  async function handleReindex(confirmFirst = false) {
+    if (confirmFirst && !window.confirm("Are you sure you want to drop and re-index all bookmark chunks?")) {
+      return
+    }
+
+    setReindexing(true)
+    setErrorMsg(null)
+    setStatusMsg("Re-indexing in progress…")
+
+    try {
+      const res = await reindexAll()
+      setStatusMsg(`Re-index complete! Re-indexed ${res.reindexed_count} bookmarks.`)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Re-index failed")
+      setStatusMsg(null)
+    } finally {
+      setReindexing(false)
+    }
+  }
+
   const selectedPreset = PROVIDERS.find((p) => p.id === provider)
   const isCloudSelected = selectedPreset?.isCloud ?? false
 
   return (
     <>
       <Topbar title="Admin">
-        <Button variant="outline" size="sm">
-          Re-index all
+        <Button variant="outline" size="sm" onClick={() => void handleReindex(false)} disabled={reindexing}>
+          {reindexing ? "Re-indexing…" : "Re-index all"}
         </Button>
         <Button size="sm" onClick={() => void handleSave()} disabled={saving}>
           {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
@@ -97,7 +120,13 @@ export function AdminView() {
         <div className="mx-auto max-w-2xl p-6">
           {errorMsg && (
             <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
-              <strong>Save Error:</strong> {errorMsg}
+              <strong>Error:</strong> {errorMsg}
+            </div>
+          )}
+
+          {statusMsg && (
+            <div className="mb-4 rounded-md border border-accent/40 bg-accent/10 p-3 text-xs text-accent">
+              {statusMsg}
             </div>
           )}
 
@@ -227,11 +256,23 @@ export function AdminView() {
                   <CardTitle className="text-sm">Danger zone</CardTitle>
                 </CardHeader>
                 <CardContent className="flex gap-2">
-                  <Button variant="outline" size="sm" className="border-destructive/40 text-destructive">
-                    Re-index everything
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                    onClick={() => void handleReindex(true)}
+                    disabled={reindexing}
+                  >
+                    {reindexing ? "Re-indexing…" : "Re-index everything"}
                   </Button>
-                  <Button variant="outline" size="sm" className="border-destructive/40 text-destructive">
-                    Clear memory
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled
+                    title="Available in Phase 2 (Mem0)"
+                    className="border-muted/40 text-muted-foreground opacity-50 cursor-not-allowed"
+                  >
+                    Clear memory <span className="ml-1 text-[10px] text-muted-foreground/60">(Phase 2)</span>
                   </Button>
                 </CardContent>
               </Card>
