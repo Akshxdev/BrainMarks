@@ -1,0 +1,92 @@
+import os
+from pathlib import Path
+from typing import Optional
+from fastapi import APIRouter, Request, HTTPException
+from pydantic import BaseModel, Field
+
+from brainmarks.config import Settings
+
+router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+class UpdateConfigRequest(BaseModel):
+    llm_provider: Optional[str] = None
+    llm_base_url: Optional[str] = None
+    llm_api_key: Optional[str] = None
+    llm_model: Optional[str] = None
+    embedding_model: Optional[str] = None
+    tagger_model: Optional[str] = None
+    tagger_base_url: Optional[str] = None
+    tagging_enabled: Optional[bool] = None
+    privacy_mode: Optional[str] = None
+
+
+@router.get("/config")
+async def get_config(request: Request):
+    """GET /api/admin/config — returns current backend settings."""
+    settings: Settings = request.app.state.settings
+    data = settings.model_dump()
+    data["data_dir"] = str(settings.data_dir)
+    # Mask API key if set and not default placeholder
+    if data.get("llm_api_key") and data["llm_api_key"] not in ("ollama", ""):
+        data["llm_api_key"] = "******"
+    return data
+
+
+@router.put("/config")
+async def update_config(request: Request, body: UpdateConfigRequest):
+    """PUT /api/admin/config — validates, updates app state, and persists settings."""
+    current_settings: Settings = request.app.state.settings
+
+    # Build updated dict overlaying non-None fields
+    current_dict = current_settings.model_dump()
+
+    patch_data = body.model_dump(exclude_unset=True)
+    for k, v in patch_data.items():
+        if v is not None:
+            # Handle api_key mask preservation
+            if k == "llm_api_key" and v == "******":
+                continue
+            current_dict[k] = v
+
+    # Validate updated settings through Settings Pydantic model
+    try:
+        new_settings = Settings(**current_dict)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    # Update app state
+    request.app.state.settings = new_settings
+
+    # Persist updated settings to .env in data_dir (0600 permissions)
+    try:
+        env_file = new_settings.data_dir / ".env"
+        new_settings.data_dir.mkdir(parents=True, exist_ok=True)
+        lines = [
+            f"PROVIDER={new_settings.llm_provider}\n",
+            f"LLM_BASE_URL={new_settings.llm_base_url}\n",
+            f"LLM_API_KEY={new_settings.llm_api_key}\n",
+            f"LLM_MODEL={new_settings.llm_model}\n",
+            f"EMBEDDING_MODEL={new_settings.embedding_model}\n",
+            f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
+            f"PRIVACY_MODE={new_settings.privacy_mode}\n",
+        ]
+        if new_settings.tagger_model:
+            lines.append(f"TAGGER_MODEL={new_settings.tagger_model}\n")
+        if new_settings.tagger_base_url:
+            lines.append(f"TAGGER_BASE_URL={new_settings.tagger_base_url}\n")
+
+        with open(env_file, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+
+        os.chmod(env_file, 0o600)
+    except Exception:
+        # Persistence warning/logging if file write fails, but don't fail in-memory update
+        pass
+
+    res = new_settings.model_dump()
+    res["data_dir"] = str(new_settings.data_dir)
+    if res.get("llm_api_key") and res["llm_api_key"] not in ("ollama", ""):
+        res["llm_api_key"] = "******"
+
+    return res
