@@ -1,6 +1,13 @@
 // BrainMarks API client — talks to the local backend (default :8008)
+import type { components } from "./api.generated"
+
 export const API_BASE =
   (import.meta.env.VITE_API_BASE as string | undefined) ?? "http://127.0.0.1:8008"
+
+export type Schemas = components["schemas"]
+export type CreateBookmarkPayload = Schemas["CreateBookmarkRequest"]
+export type UpdateConfigPayload = Schemas["UpdateConfigRequest"]
+export type SearchPayload = Schemas["SearchRequest"]
 
 export type Health = {
   status: string
@@ -67,7 +74,7 @@ export async function getAdminConfig(): Promise<AdminConfig> {
   return r.json()
 }
 
-export async function updateAdminConfig(patch: Partial<AdminConfig>): Promise<AdminConfig> {
+export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<AdminConfig> {
   const r = await fetch(`${API_BASE}/api/admin/config`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -99,10 +106,11 @@ export async function createBookmark(
   title?: string,
   sourceType = "bookmark",
 ): Promise<Bookmark> {
+  const payload: CreateBookmarkPayload = { url, title, source_type: sourceType }
   const r = await fetch(`${API_BASE}/api/bookmarks`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, title, source_type: sourceType }),
+    body: JSON.stringify(payload),
   })
   if (!r.ok) throw new Error(`create bookmark ${r.status}`)
   return r.json()
@@ -124,16 +132,18 @@ export async function getBookmarkDetail(id: string): Promise<Bookmark> {
 }
 
 export async function searchBookmarks(query: string, top_k = 10): Promise<SearchChunk[]> {
+  const payload: SearchPayload = { query, top_k, dedupe_by_parent: true }
   const r = await fetch(`${API_BASE}/api/search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, top_k, dedupe_by_parent: true }),
+    body: JSON.stringify(payload),
   })
   if (!r.ok) throw new Error(`search ${r.status}`)
   const data = await r.json()
   return data.results ?? []
 }
 
+// ChatEvent keeps its discriminated-union shape for SSE streaming (documented exemption)
 export type ChatEvent =
   | { type: "thread_id"; thread_id: string }
   | { type: "token"; content: string }
