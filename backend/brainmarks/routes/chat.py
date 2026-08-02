@@ -12,6 +12,7 @@ router = APIRouter(prefix="/api/chat", tags=["chat"])
 class ChatRequest(BaseModel):
     query: str
     stream: bool = False
+    thread_id: Optional[str] = None
 
 
 @router.post("", response_model=dict)
@@ -24,7 +25,12 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 
     if payload.stream:
         return StreamingResponse(
-            stream_agent_events(query=payload.query, settings=settings, retriever=retriever),
+            stream_agent_events(
+                query=payload.query,
+                settings=settings,
+                retriever=retriever,
+                thread_id=payload.thread_id
+            ),
             media_type="text/event-stream"
         )
     else:
@@ -32,7 +38,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
             result = await run_agent(
                 query=payload.query,
                 settings=settings,
-                retriever=retriever
+                retriever=retriever,
+                thread_id=payload.thread_id
             )
             return result
         except Exception as e:
