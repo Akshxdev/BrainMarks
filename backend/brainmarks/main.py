@@ -81,11 +81,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(admin.router)
 
-    # Mount static webapp if dist directory exists
-    webapp_dist = Path(__file__).parent.parent.parent / "webapp" / "dist"
-    if webapp_dist.exists() and webapp_dist.is_dir():
-        app.mount("/", StaticFiles(directory=str(webapp_dist), html=True), name="webapp")
+    # Mount static webapp: installed package static dir first, dev repo path as fallback
+    package_static = Path(__file__).parent / "static"
+    dev_static = Path(__file__).parent.parent.parent / "webapp" / "dist"
+
+    if package_static.exists() and package_static.is_dir() and (package_static / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(package_static), html=True), name="webapp")
+    elif dev_static.exists() and dev_static.is_dir() and (dev_static / "index.html").exists():
+        app.mount("/", StaticFiles(directory=str(dev_static), html=True), name="webapp")
     else:
+
         # Fallback root page when webapp is not yet built
         @app.get("/", response_class=HTMLResponse)
         async def root_fallback():
