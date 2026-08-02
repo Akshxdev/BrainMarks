@@ -30,7 +30,6 @@ def test_get_admin_config(temp_app):
 def test_put_admin_config_success(temp_app):
     client = TestClient(temp_app)
 
-    # Valid update
     put_res = client.put("/api/admin/config", json={
         "llm_model": "qwen2.5:7b",
         "tagging_enabled": False
@@ -40,7 +39,6 @@ def test_put_admin_config_success(temp_app):
     assert data["llm_model"] == "qwen2.5:7b"
     assert data["tagging_enabled"] is False
 
-    # Verify GET reflects update
     get_res = client.get("/api/admin/config")
     assert get_res.json()["llm_model"] == "qwen2.5:7b"
 
@@ -48,7 +46,6 @@ def test_put_admin_config_success(temp_app):
 def test_put_admin_config_cloud_strict_rejected(temp_app):
     client = TestClient(temp_app)
 
-    # Cloud provider with strict privacy must return 400
     res = client.put("/api/admin/config", json={
         "llm_provider": "openai",
         "privacy_mode": "strict"
@@ -65,3 +62,14 @@ def test_put_admin_config_unknown_provider_rejected(temp_app):
     })
     assert res.status_code == 400
     assert "Unknown provider" in res.json()["detail"]
+
+
+def test_post_admin_reindex(temp_app):
+    client = TestClient(temp_app)
+
+    with client:
+        res = client.post("/api/admin/reindex")
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "ok"
+        assert "reindexed_count" in data

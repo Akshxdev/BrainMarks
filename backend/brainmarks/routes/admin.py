@@ -90,3 +90,37 @@ async def update_config(request: Request, body: UpdateConfigRequest):
         res["llm_api_key"] = "******"
 
     return res
+
+
+@router.post("/reindex")
+async def reindex_all(request: Request):
+    """POST /api/admin/reindex — drops vector collection and re-indexes all active SQLite sources."""
+    sqlite_store = request.app.state.sqlite_store
+    vector_store = request.app.state.vector_store
+    pipeline = request.app.state.pipeline
+
+    # 1. Drop and recreate Chroma collection
+    vector_store.clear_all()
+
+    # 2. Re-index active bookmarks from SQLite
+    bookmarks = await sqlite_store.list_bookmarks(limit=10000)
+    reindexed_count = 0
+
+    for bm in bookmarks:
+        if bm.get("status") in ("active", "completed"):
+            source = await sqlite_store.get_source(bm["id"])
+            if source and source.get("extracted_text"):
+                chunks = pipeline.chunker.chunk_text(
+                    text=source["extracted_text"],
+                    title=bm.get("title") or "",
+                    url=bm.get("url") or ""
+                )
+                vector_store.add_chunks(bm["id"], chunks)
+                reindexed_count += 1
+
+    request.app.state.reindex_required = False
+
+    return {
+        "status": "ok",
+        "reindexed_count": reindexed_count
+    }
