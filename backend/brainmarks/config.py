@@ -93,9 +93,19 @@ class Settings(BaseModel):
 
 
 def load_settings(config_path: Optional[str] = None) -> Settings:
-    """Load settings from environment variables, optional .env file, and optional YAML file."""
+    """Load settings with precedence: Env vars > YAML file > CWD .env > data_dir/.env > Defaults."""
+    # 1. Determine data_dir location and load data_dir/.env if exists
+    data_dir_env = os.environ.get("DATA_DIR")
+    data_dir = Path(data_dir_env) if data_dir_env else Path.home() / ".brainmarks"
+    data_dir_env_file = data_dir / ".env"
+
+    if data_dir_env_file.exists() and data_dir_env_file.is_file():
+        load_dotenv(dotenv_path=data_dir_env_file, override=False)
+
+    # 2. Load CWD .env if present
     load_dotenv(override=False)
 
+    # 3. Load optional YAML configuration file
     yaml_data: Dict[str, Any] = {}
     if config_path:
         path = Path(config_path)
@@ -134,13 +144,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     else:
         tagging_enabled = bool(tagging_raw)
 
-    data_dir_raw = get_val("DATA_DIR", ["storage", "data_dir"], None)
-    data_dir = Path(data_dir_raw) if data_dir_raw else Path.home() / ".brainmarks"
-
     provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
-    custom_base_url_env = os.environ.get("LLM_BASE_URL")
-    
-    # If custom base url is explicitly supplied in env/yaml and PROVIDER is default, treat as custom or resolve
     base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
 
     settings = Settings(
