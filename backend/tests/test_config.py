@@ -1,7 +1,15 @@
 import os
 import tempfile
 import pytest
+from pathlib import Path
 from brainmarks.config import Settings, load_settings, is_localhost_url
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    """Ensure environment variables don't pollute settings tests."""
+    for key in ["PROVIDER", "LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "PRIVACY_MODE", "PORT", "HOST", "DATA_DIR"]:
+        monkeypatch.delenv(key, raising=False)
 
 
 def test_is_localhost_url():
@@ -109,3 +117,26 @@ privacy:
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+def test_load_settings_from_data_dir_env(monkeypatch, tmp_path):
+    """Verify that load_settings reads data_dir/.env on backend restart."""
+    data_dir = tmp_path / "brainmarks_data"
+    data_dir.mkdir()
+    env_file = data_dir / ".env"
+    env_file.write_text(
+        "PROVIDER=openrouter\n"
+        "LLM_BASE_URL=https://openrouter.ai/api/v1\n"
+        "LLM_API_KEY=sk-or-testkey-123\n"
+        "LLM_MODEL=anthropic/claude-3.5-sonnet\n"
+        "PRIVACY_MODE=disabled\n"
+    )
+
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    settings = load_settings()
+
+    assert settings.llm_provider == "openrouter"
+    assert settings.llm_base_url == "https://openrouter.ai/api/v1"
+    assert settings.llm_api_key == "sk-or-testkey-123"
+    assert settings.llm_model == "anthropic/claude-3.5-sonnet"
+    assert settings.privacy_mode == "disabled"
