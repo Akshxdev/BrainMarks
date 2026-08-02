@@ -22,6 +22,21 @@ export type Bookmark = {
   created_at?: string
 }
 
+export type AdminConfig = {
+  llm_provider: string
+  llm_base_url: string
+  llm_api_key: string
+  llm_model: string
+  embedding_model: string
+  tagger_model?: string | null
+  tagger_base_url?: string | null
+  tagging_enabled: boolean
+  privacy_mode: string
+  port?: number
+  host?: string
+  data_dir?: string
+}
+
 export type SearchChunk = {
   id: string
   text: string
@@ -35,6 +50,25 @@ export type SearchChunk = {
 export async function getHealth(): Promise<Health> {
   const r = await fetch(`${API_BASE}/health`)
   if (!r.ok) throw new Error(`health ${r.status}`)
+  return r.json()
+}
+
+export async function getAdminConfig(): Promise<AdminConfig> {
+  const r = await fetch(`${API_BASE}/api/admin/config`)
+  if (!r.ok) throw new Error(`admin config ${r.status}`)
+  return r.json()
+}
+
+export async function updateAdminConfig(patch: Partial<AdminConfig>): Promise<AdminConfig> {
+  const r = await fetch(`${API_BASE}/api/admin/config`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  })
+  if (!r.ok) {
+    const errData = await r.json().catch(() => null)
+    throw new Error(errData?.detail ?? `admin config update ${r.status}`)
+  }
   return r.json()
 }
 
