@@ -26,6 +26,8 @@ export function LibraryView() {
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
+  const [confirmingUrl, setConfirmingUrl] = useState<string | null>(null)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   async function loadData() {
     setLoading(true)
@@ -56,29 +58,30 @@ export function LibraryView() {
     const u = newUrl.trim()
     if (!u) return
     setAdding(true)
+    setErrorMsg(null)
     try {
       await createBookmark(u, undefined, "webpage")
       setNewUrl("")
       setShowAddModal(false)
       await loadData()
     } catch {
-      alert("Failed to add source URL")
+      setErrorMsg("Failed to add source URL")
     } finally {
       setAdding(false)
     }
   }
 
-  async function handleDelete(url: string, e: React.MouseEvent) {
-    e.stopPropagation()
-    if (!window.confirm(`Delete bookmark for URL: ${url}?`)) return
+  async function confirmDelete(url: string) {
+    setErrorMsg(null)
     try {
       await deleteBookmarkByUrl(url)
       if (selectedBookmark?.url === url) {
         setSelectedBookmark(null)
       }
+      setConfirmingUrl(null)
       await loadData()
     } catch {
-      alert("Failed to delete bookmark")
+      setErrorMsg("Failed to delete bookmark")
     }
   }
 
@@ -162,6 +165,13 @@ export function LibraryView() {
         )}
       </div>
 
+      {errorMsg && (
+        <div className="flex items-center justify-between border-b border-destructive/40 bg-destructive/10 px-5 py-2 text-xs text-destructive">
+          <span>{errorMsg}</span>
+          <button onClick={() => setErrorMsg(null)} className="hover:underline">✕</button>
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0">
         <ScrollArea className="flex-1">
           {loading ? (
@@ -209,13 +219,41 @@ export function LibraryView() {
                     {!isSearch && <StatusPill status={(b as Bookmark).status} />}
 
                     {bmUrl && (
-                      <button
-                        onClick={(e) => void handleDelete(bmUrl, e)}
-                        title="Delete bookmark"
-                        className="rounded p-1 text-xs text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive"
-                      >
-                        ✕
-                      </button>
+                      confirmingUrl === bmUrl ? (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1 text-xs"
+                        >
+                          <span className="text-[11px] text-destructive">Delete?</span>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-6 px-2 text-[10px]"
+                            onClick={() => void confirmDelete(bmUrl)}
+                          >
+                            Confirm
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-1.5 text-[10px]"
+                            onClick={() => setConfirmingUrl(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setConfirmingUrl(bmUrl)
+                          }}
+                          title="Delete bookmark"
+                          className="rounded p-1 text-xs text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          ✕
+                        </button>
+                      )
                     )}
                   </motion.div>
                 )
@@ -294,14 +332,38 @@ export function LibraryView() {
                   )}
 
                   <div className="pt-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full border-destructive/40 text-destructive"
-                      onClick={(e) => void handleDelete(selectedBookmark.url, e as any)}
-                    >
-                      Delete Bookmark
-                    </Button>
+                    {confirmingUrl === selectedBookmark.url ? (
+                      <div className="flex flex-col gap-2 rounded border border-destructive/40 bg-destructive/10 p-2 text-center">
+                        <span className="text-xs text-destructive font-medium">Delete this bookmark?</span>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => void confirmDelete(selectedBookmark.url)}
+                          >
+                            Delete
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => setConfirmingUrl(null)}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full border-destructive/40 text-destructive hover:bg-destructive/10"
+                        onClick={() => setConfirmingUrl(selectedBookmark.url)}
+                      >
+                        Delete Bookmark
+                      </Button>
+                    )}
                   </div>
                 </div>
               )}
