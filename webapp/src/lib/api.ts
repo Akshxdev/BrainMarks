@@ -6,6 +6,7 @@ export type Health = {
   status: string
   version: string
   privacy_mode: string
+  provider?: string
   llm_model: string
   embedding_model: string
   llm_base_url: string
