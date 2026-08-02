@@ -714,6 +714,17 @@
             ],
             "title": "Llm Model"
           },
+          "embedding_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Provider"
+          },
           "embedding_model": {
             "anyOf": [
               {

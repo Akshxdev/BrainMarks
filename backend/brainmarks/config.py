@@ -52,6 +52,7 @@ class Settings(BaseModel):
     llm_base_url: str = Field(default="http://localhost:11434/v1")
     llm_api_key: str = Field(default="ollama")
     llm_model: str = Field(default="llama3.2:3b")
+    embedding_provider: str = Field(default="local")
     embedding_model: str = Field(default="all-MiniLM-L6-v2")
 
     # Tagger config
@@ -72,6 +73,10 @@ class Settings(BaseModel):
             valid_list = ", ".join(list(PROVIDER_BASE_URLS.keys()) + ["custom"])
             raise ValueError(f"Unknown provider '{self.llm_provider}'. Must be one of: {valid_list}")
 
+        emb_provider = self.embedding_provider.lower()
+        if emb_provider not in ("local", "openai", "voyage", "custom"):
+            raise ValueError(f"Unknown embedding provider '{self.embedding_provider}'. Must be one of: local, openai, voyage, custom")
+
         # Resolve base URL from provider map if default/unspecified
         if provider_key in PROVIDER_BASE_URLS:
             # If base_url was not custom-modified away from default, resolve from provider
@@ -84,6 +89,10 @@ class Settings(BaseModel):
             if is_cloud or (self.llm_base_url and not is_localhost_url(self.llm_base_url)):
                 raise ValueError(
                     f"PRIVACY_MODE=strict blocks non-localhost LLM provider '{self.llm_provider}' ({self.llm_base_url}). Requires PRIVACY_MODE=disabled."
+                )
+            if emb_provider in ("openai", "voyage"):
+                raise ValueError(
+                    f"PRIVACY_MODE=strict blocks non-localhost Embedding provider '{self.embedding_provider}'. Requires PRIVACY_MODE=disabled."
                 )
             if self.tagger_base_url and not is_localhost_url(self.tagger_base_url):
                 raise ValueError(
@@ -155,6 +164,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         llm_base_url=base_url,
         llm_api_key=str(get_val("LLM_API_KEY", ["llm", "api_key"], "ollama")),
         llm_model=str(get_val("LLM_MODEL", ["llm", "model"], "llama3.2:3b")),
+        embedding_provider=str(get_val("EMBEDDING_PROVIDER", ["embedding", "provider"], "local")),
         embedding_model=str(get_val("EMBEDDING_MODEL", ["embedding", "model"], "all-MiniLM-L6-v2")),
         tagger_model=get_val("TAGGER_MODEL", ["tagger", "model"], None) or None,
         tagger_base_url=get_val("TAGGER_BASE_URL", ["tagger", "base_url"], None) or None,
