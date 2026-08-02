@@ -149,7 +149,7 @@ export function LibraryView() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void runSearch()}
-          placeholder="Search bookmarks, tags, domains…"
+          placeholder="Search bookmarks, text, domains…"
           className="max-w-md bg-muted/30 text-xs"
         />
         <Button variant="outline" size="sm" onClick={() => void runSearch()}>
