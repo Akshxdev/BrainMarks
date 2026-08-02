@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import HTMLResponse
 
@@ -12,7 +13,6 @@ from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
 from brainmarks.retrieval.hybrid import HybridRetriever
-
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -51,6 +51,20 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         version=__version__,
         description="Local-first agentic bookmark RAG and knowledge base backend",
         lifespan=lifespan
+    )
+
+    # Scoped CORS for local development (Vite dev server :5173 & same-origin :8008)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:8008",
+            "http://127.0.0.1:8008"
+        ],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     app.state.settings = settings
@@ -105,4 +119,3 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("brainmarks.main:app", host="127.0.0.1", port=8008, reload=True)
-
