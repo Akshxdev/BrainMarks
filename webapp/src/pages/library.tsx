@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { motion } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -66,11 +67,17 @@ export function LibraryView() {
           </p>
         ) : (
           <div className="p-2">
-            {rows.map((b) => {
+            {rows.map((b, idx) => {
               const isSearch = "text" in b
               const bm = isSearch ? (b as unknown as SearchChunk) : (b as Bookmark)
               return (
-                <div key={bm.id ?? b.id} className="flex items-center gap-3 rounded-md px-3 py-2.5 hover:bg-muted/40">
+                <motion.div
+                  key={bm.id ?? b.id}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.3) }}
+                  className="flex items-center gap-3 rounded-sm px-3 py-2.5 hover:bg-muted/40"
+                >
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-medium text-foreground">
                       {bm.title ?? b.url}
@@ -81,7 +88,7 @@ export function LibraryView() {
                     </div>
                   </div>
                   {!isSearch && <StatusPill status={(b as Bookmark).status} />}
-                </div>
+                </motion.div>
               )
             })}
           </div>
