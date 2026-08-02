@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
+import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { PipelineViz, type Stage } from "@/components/pipeline"
 import { streamChat, type ChatEvent } from "@/lib/api"
 
 type Entry =
@@ -13,6 +15,7 @@ export function ChatView() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
+  const [stage, setStage] = useState<Stage>("idle")
   const [topic, setTopic] = useState("all")
   const [threadId, setThreadId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -20,7 +23,7 @@ export function ChatView() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [entries])
+  }, [entries, stage])
 
   async function send() {
     const q = input.trim()
@@ -29,6 +32,7 @@ export function ChatView() {
     setEntries((e) => [...e, { kind: "user", text: q }])
     setEntries((e) => [...e, { kind: "assistant", text: "", tools: [] }])
     setBusy(true)
+    setStage("retrieve")
     const abort = new AbortController()
     abortRef.current = abort
     const tools: string[] = []
@@ -39,6 +43,7 @@ export function ChatView() {
           if (ev.type === "thread_id") {
             setThreadId(ev.thread_id)
           } else if (ev.type === "token") {
+            setStage("synthesize")
             setEntries((e) => {
               const next = [...e]
               const last = next[next.length - 1]
@@ -46,13 +51,14 @@ export function ChatView() {
                 last.kind === "assistant" ? { ...last, text: last.text + ev.content } : last
               return next
             })
-          } else if (ev.type === "tool_start" && !tools.includes(ev.tool)) {
-            tools.push(ev.tool)
-            setEntries((e) => [
-              ...e,
-              { kind: "tool", text: `[tool] ${ev.tool}…` },
-            ])
+          } else if (ev.type === "tool_start") {
+            setStage("retrieve")
+            if (!tools.includes(ev.tool)) {
+              tools.push(ev.tool)
+              setEntries((e) => [...e, { kind: "tool", text: `[tool] ${ev.tool}…` }])
+            }
           } else if (ev.type === "tool_end") {
+            setStage("fuse")
             setEntries((e) => [...e, { kind: "tool", text: `[done] ${ev.tool}` }])
           }
         },
@@ -63,6 +69,7 @@ export function ChatView() {
       setEntries((e) => [...e, { kind: "tool", text: "[error] backend unreachable" }])
     } finally {
       setBusy(false)
+      setStage("idle")
       abortRef.current = null
     }
   }
@@ -76,9 +83,7 @@ export function ChatView() {
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
         </div>
-        <span className="text-xs text-muted-foreground">
-          brainmarks@local:~ — agent chat
-        </span>
+        <span className="text-xs text-muted-foreground">brainmarks@local:~ — agent chat</span>
         <div className="flex-1" />
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <span className={busy ? "text-accent" : ""}>{busy ? "▮ running" : "idle"}</span>
@@ -103,54 +108,86 @@ export function ChatView() {
         <span className="ml-auto text-muted-foreground/50">ctrl+k search</span>
       </div>
 
+      {/* Live RAG pipeline */}
+      <div className="border-b border-border/40 bg-card/60">
+        <PipelineViz stage={stage} />
+      </div>
+
       {/* Conversation as terminal output */}
       <ScrollArea className="flex-1" ref={scrollRef}>
         <div className="mx-auto max-w-3xl px-5 py-4">
           {entries.length === 0 && (
-            <div className="mt-12 space-y-1 text-[13px] leading-relaxed">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.4 }}
+              className="mt-12 space-y-1 text-[13px] leading-relaxed"
+            >
               <p className="text-muted-foreground">
                 <span className="text-accent">#</span> brainmarks — agentic bookmark RAG
               </p>
               <p className="text-muted-foreground/70">
                 $ ask about your bookmarks. retrieval: llamaindex · agent: langgraph · llm: litellm
               </p>
-              <p className="text-muted-foreground/50">$ e.g. "what was that article about local-first architecture?"</p>
-            </div>
+              <p className="text-muted-foreground/50">
+                $ e.g. "what was that article about local-first architecture?"
+              </p>
+            </motion.div>
           )}
-          {entries.map((entry, i) => {
-            if (entry.kind === "user") {
+          <AnimatePresence initial={false}>
+            {entries.map((entry, i) => {
+              if (entry.kind === "user") {
+                return (
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="my-2 text-[13px] leading-relaxed"
+                  >
+                    <span className="text-accent">❯ </span>
+                    <span className="text-foreground">{entry.text}</span>
+                  </motion.div>
+                )
+              }
+              if (entry.kind === "tool") {
+                return (
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.15 }}
+                    className="my-0.5 text-[11px] text-muted-foreground/70"
+                  >
+                    {entry.text}
+                  </motion.div>
+                )
+              }
               return (
-                <div key={i} className="my-2 text-[13px] leading-relaxed">
-                  <span className="text-accent">❯ </span>
-                  <span className="text-foreground">{entry.text}</span>
-                </div>
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.3 }}
+                  className="my-2 whitespace-pre-wrap text-[13px] leading-relaxed text-secondary-foreground"
+                >
+                  {entry.text ||
+                    (busy && i === entries.length - 1 ? (
+                      <motion.span
+                        animate={{ opacity: [1, 0.2, 1] }}
+                        transition={{ duration: 0.8, repeat: Infinity }}
+                        className="inline-block h-3.5 w-2 bg-accent align-middle"
+                      />
+                    ) : null)}
+                  {entry.tools.length > 0 && (
+                    <span className="ml-2 text-[10px] text-accent/80">
+                      [{entry.tools.join(", ")}]
+                    </span>
+                  )}
+                </motion.div>
               )
-            }
-            if (entry.kind === "tool") {
-              return (
-                <div key={i} className="my-0.5 text-[11px] text-muted-foreground/70">
-                  {entry.text}
-                </div>
-              )
-            }
-            // assistant
-            return (
-              <div key={i} className="my-2 whitespace-pre-wrap text-[13px] leading-relaxed text-secondary-foreground">
-                {entry.text ||
-                  (busy && i === entries.length - 1 ? (
-                    <span className="inline-block h-3.5 w-2 animate-pulse bg-accent align-middle" />
-                  ) : null)}
-                {entry.tools.length > 0 && (
-                  <span className="ml-2 text-[10px] text-accent/80">
-                    [{entry.tools.join(", ")}]
-                  </span>
-                )}
-              </div>
-            )
-          })}
-          {busy && entries[entries.length - 1]?.kind === "assistant" && (
-            <div className="h-3.5 w-2 animate-pulse bg-accent" />
-          )}
+            })}
+          </AnimatePresence>
         </div>
       </ScrollArea>
 

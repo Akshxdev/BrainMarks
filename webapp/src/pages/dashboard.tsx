@@ -1,9 +1,23 @@
 import { useEffect, useState } from "react"
+import { animate, motion } from "motion/react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
 import { getHealth, listBookmarks, type Health } from "@/lib/api"
+
+function CountUp({ value }: { value: number }) {
+  const [display, setDisplay] = useState(0)
+  useEffect(() => {
+    const controls = animate(0, value, {
+      duration: 0.8,
+      ease: "easeOut",
+      onUpdate: (v) => setDisplay(Math.round(v)),
+    })
+    return () => controls.stop()
+  }, [value])
+  return <>{display}</>
+}
 
 export function DashboardView() {
   const [health, setHealth] = useState<Health | null>(null)
@@ -39,46 +53,78 @@ export function DashboardView() {
       <ScrollArea className="flex-1">
         <div className="mx-auto max-w-4xl p-6">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Card>
-              <CardContent className="pt-5">
-                <div className="text-3xl font-medium tracking-tight">{bookmarks.total}</div>
-                <div className="text-xs text-muted-foreground">Bookmarks</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-5">
-                <div className="text-3xl font-medium tracking-tight">{indexed}</div>
-                <div className="text-xs text-muted-foreground">Indexed</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-5">
-                <div className="text-3xl font-medium tracking-tight">{bookmarks.dead}</div>
-                <div className="text-xs text-muted-foreground">Dead links</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-5">
-                <div className="text-3xl font-medium tracking-tight">
-                  {health?.version ?? "—"}
-                </div>
-                <div className="text-xs text-muted-foreground">Backend version</div>
-              </CardContent>
-            </Card>
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+              <Card>
+                <CardContent className="pt-5">
+                  <div className="text-3xl font-medium tracking-tight">
+                    <CountUp value={bookmarks.total} />
+                  </div>
+                  <div className="text-xs text-muted-foreground">Bookmarks</div>
+                </CardContent>
+              </Card>
+            </motion.div>
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.05 }}>
+              <Card>
+                <CardContent className="pt-5">
+                  <div className="text-3xl font-medium tracking-tight text-accent">
+                    <CountUp value={indexed} />
+                  </div>
+                  <div className="text-xs text-muted-foreground">Indexed</div>
+                </CardContent>
+              </Card>
+            </motion.div>
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.1 }}>
+              <Card>
+                <CardContent className="pt-5">
+                  <div className="text-3xl font-medium tracking-tight text-destructive">
+                    <CountUp value={bookmarks.dead} />
+                  </div>
+                  <div className="text-xs text-muted-foreground">Dead links</div>
+                </CardContent>
+              </Card>
+            </motion.div>
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.15 }}>
+              <Card>
+                <CardContent className="pt-5">
+                  <div className="text-3xl font-medium tracking-tight">
+                    {health?.version ?? "—"}
+                  </div>
+                  <div className="text-xs text-muted-foreground">Backend version</div>
+                </CardContent>
+              </Card>
+            </motion.div>
           </div>
-          <Card className="mt-4">
-            <CardHeader>
-              <CardTitle className="text-sm">Indexing progress</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Progress value={pct} className="h-1.5" />
-              <p className="mt-2 text-xs text-muted-foreground">
-                {health
-                  ? `${health.privacy_mode === "strict" ? "Strict privacy" : "Privacy off"} · ${health.llm_model} · ${health.embedding_model}`
-                  : "Backend offline"}
-              </p>
-            </CardContent>
-          </Card>
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.2 }}
+          >
+            <Card className="mt-4">
+              <CardHeader>
+                <CardTitle className="text-sm">Indexing progress</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="relative">
+                  <Progress value={pct} className="h-1.5" />
+                  <motion.div
+                    className="pointer-events-none absolute inset-0"
+                    animate={{ opacity: [0, 0.6, 0] }}
+                    transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <div
+                      className="h-full w-1/3 bg-gradient-to-r from-transparent via-accent/60 to-transparent"
+                      style={{ borderRadius: 4 }}
+                    />
+                  </motion.div>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {health
+                    ? `${health.privacy_mode === "strict" ? "strict" : "privacy off"} · ${health.llm_model} · ${health.embedding_model}`
+                    : "backend offline"}
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
         </div>
       </ScrollArea>
     </>
