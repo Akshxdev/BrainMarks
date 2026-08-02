@@ -2,6 +2,7 @@ from typing import List, Dict, Any, Optional, AsyncGenerator
 import json
 import uuid
 import litellm
+from pydantic import Field
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
     BaseMessage, AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -35,10 +36,14 @@ CRITICAL INSTRUCTIONS:
 class ChatLiteLLM(BaseChatModel):
     """LiteLLM Chat Model router supporting multi-provider LLM completions."""
 
-    model: str = "llama3.2:3b"
-    api_key: Optional[str] = "ollama"
-    api_base: Optional[str] = "http://localhost:11434/v1"
-    temperature: float = 0.0
+    model_name: str = Field(default="llama3.2:3b", alias="model")
+    api_key: Optional[str] = Field(default="ollama")
+    api_base: Optional[str] = Field(default="http://localhost:11434/v1")
+    temperature: float = Field(default=0.0)
+
+    @property
+    def model(self) -> str:
+        return self.model_name
 
     @property
     def _llm_type(self) -> str:
@@ -107,7 +112,7 @@ class ChatLiteLLM(BaseChatModel):
             extra_kwargs["tools"] = [convert_to_openai_tool(t) for t in kwargs["tools"]]
 
         res = litellm.completion(
-            model=self.model,
+            model=self.model_name,
             messages=payload_messages,
             api_base=self.api_base,
             api_key=self.api_key,
@@ -129,7 +134,7 @@ class ChatLiteLLM(BaseChatModel):
             extra_kwargs["tools"] = [convert_to_openai_tool(t) for t in kwargs["tools"]]
 
         res = await litellm.acompletion(
-            model=self.model,
+            model=self.model_name,
             messages=payload_messages,
             api_base=self.api_base,
             api_key=self.api_key,
@@ -227,7 +232,7 @@ async def run_agent(
         "thread_id": thread_id,
         "query": query,
         "answer": answer,
-        "messages": [m.model_dump() if hasattr(m, "model_dump") else (m.dict() if hasattr(m, "dict") else str(m)) for m in messages],
+        "messages": [m.model_dump() if hasattr(m, "model_dump") else str(m) for m in messages],
         "tool_calls": tool_calls_executed
     }
 
