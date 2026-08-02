@@ -5,7 +5,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, System
 
 from brainmarks.agent.tools import format_untrusted_source, extract_page_text, create_agent_tools
 from brainmarks.agent.state import AgentState
-from brainmarks.agent.graph import build_agent_graph, run_agent, SYSTEM_PROMPT
+from brainmarks.agent.graph import build_agent_graph, run_agent, ChatLiteLLM, SYSTEM_PROMPT
 from brainmarks.config import Settings
 from brainmarks.main import create_app
 from brainmarks.db.sqlite import SQLiteStore
@@ -114,6 +114,24 @@ def test_prompt_injection_defense_delimiter():
 
 
 @pytest.mark.asyncio
+async def test_litellm_router_execution():
+    chat_llm = ChatLiteLLM(model="ollama/llama3.2:3b", api_base="http://localhost:11434/v1")
+    assert chat_llm._llm_type == "litellm-chat"
+
+    mock_resp = MagicMock()
+    mock_choice = MagicMock()
+    mock_choice.message.content = "LiteLLM Answer"
+    mock_choice.message.tool_calls = None
+    mock_resp.choices = [mock_choice]
+
+    with patch("litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
+        mock_acompletion.return_value = mock_resp
+        res = await chat_llm._agenerate([HumanMessage(content="Hello")])
+        assert res.generations[0].message.content == "LiteLLM Answer"
+        mock_acompletion.assert_called_once()
+
+
+@pytest.mark.asyncio
 async def test_agent_graph_execution_loop():
     settings = Settings(privacy_mode="strict")
 
@@ -140,6 +158,58 @@ async def test_agent_graph_execution_loop():
 
     assert "FastAPI Docs" in res["answer"]
     assert "search_bookmarks" in res["tool_calls"]
+    assert "thread_id" in res
+
+
+@pytest.mark.asyncio
+async def test_langgraph_checkpointer_thread_resume_and_isolation():
+    settings = Settings(privacy_mode="strict")
+
+    # Thread 1 turn 1
+    mock_llm1 = MagicMock()
+    mock_llm1.bind_tools.return_value = mock_llm1
+    mock_llm1.ainvoke = AsyncMock(return_value=AIMessage(content="Hello user!"))
+
+    res1 = await run_agent(
+        query="My name is Alice.",
+        settings=settings,
+        retriever=None,
+        llm_override=mock_llm1,
+        thread_id="thread_alice"
+    )
+    assert res1["thread_id"] == "thread_alice"
+    assert res1["answer"] == "Hello user!"
+
+    # Thread 1 turn 2 (resuming thread_alice)
+    mock_llm2 = MagicMock()
+    mock_llm2.bind_tools.return_value = mock_llm2
+    mock_llm2.ainvoke = AsyncMock(return_value=AIMessage(content="Your name is Alice."))
+
+    res2 = await run_agent(
+        query="What is my name?",
+        settings=settings,
+        retriever=None,
+        llm_override=mock_llm2,
+        thread_id="thread_alice"
+    )
+    assert res2["thread_id"] == "thread_alice"
+    # Thread alice should accumulate messages across turns
+    assert len(res2["messages"]) > len(res1["messages"])
+
+    # Thread 2 (isolated thread_bob)
+    mock_llm3 = MagicMock()
+    mock_llm3.bind_tools.return_value = mock_llm3
+    mock_llm3.ainvoke = AsyncMock(return_value=AIMessage(content="Hello Bob!"))
+
+    res3 = await run_agent(
+        query="I am Bob.",
+        settings=settings,
+        retriever=None,
+        llm_override=mock_llm3,
+        thread_id="thread_bob"
+    )
+    assert res3["thread_id"] == "thread_bob"
+    assert len(res3["messages"]) < len(res2["messages"])
 
 
 def test_chat_api_route(tmp_path):
@@ -148,6 +218,7 @@ def test_chat_api_route(tmp_path):
     client = TestClient(app)
 
     mock_agent_result = {
+        "thread_id": "thread_123",
         "query": "What is Python?",
         "answer": "Python is a programming language.",
         "messages": [],
@@ -157,11 +228,12 @@ def test_chat_api_route(tmp_path):
     with patch("brainmarks.routes.chat.run_agent", new_callable=AsyncMock) as mock_run:
         mock_run.return_value = mock_agent_result
 
-        # 1. Non-streaming JSON request
-        res = client.post("/api/chat", json={"query": "What is Python?", "stream": False})
+        # 1. Non-streaming JSON request with thread_id
+        res = client.post("/api/chat", json={"query": "What is Python?", "stream": False, "thread_id": "thread_123"})
         assert res.status_code == 200
         data = res.json()
         assert data["answer"] == "Python is a programming language."
+        assert data["thread_id"] == "thread_123"
 
         # 2. Empty query validation
         err_res = client.post("/api/chat", json={"query": "", "stream": False})
@@ -169,11 +241,12 @@ def test_chat_api_route(tmp_path):
 
     # 3. Streaming SSE request
     async def mock_stream_gen(*args, **kwargs):
+        yield 'data: {"type": "thread_id", "thread_id": "thread_123"}\n\n'
         yield 'data: {"type": "token", "content": "Hello"}\n\n'
         yield 'data: {"type": "end"}\n\n'
 
     with patch("brainmarks.routes.chat.stream_agent_events", side_effect=mock_stream_gen):
-        stream_res = client.post("/api/chat", json={"query": "Stream test", "stream": True})
+        stream_res = client.post("/api/chat", json={"query": "Stream test", "stream": True, "thread_id": "thread_123"})
         assert stream_res.status_code == 200
         assert "text/event-stream" in stream_res.headers["content-type"]
         assert 'data: {"type": "token", "content": "Hello"}' in stream_res.text
