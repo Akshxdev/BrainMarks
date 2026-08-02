@@ -27,8 +27,8 @@ async def get_config(request: Request):
     settings: Settings = request.app.state.settings
     data = settings.model_dump()
     data["data_dir"] = str(settings.data_dir)
-    # Mask API key if set and not default placeholder
-    if data.get("llm_api_key") and data["llm_api_key"] not in ("ollama", ""):
+    # Mask API key unconditionally if non-empty
+    if data.get("llm_api_key"):
         data["llm_api_key"] = "******"
     return data
 
@@ -44,8 +44,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
     patch_data = body.model_dump(exclude_unset=True)
     for k, v in patch_data.items():
         if v is not None:
-            # Handle api_key mask preservation
-            if k == "llm_api_key" and v == "******":
+            # Handle api_key mask/blank preservation
+            if k == "llm_api_key" and (v == "******" or v.strip() == ""):
                 continue
             current_dict[k] = v
 
@@ -86,7 +86,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
 
     res = new_settings.model_dump()
     res["data_dir"] = str(new_settings.data_dir)
-    if res.get("llm_api_key") and res["llm_api_key"] not in ("ollama", ""):
+    if res.get("llm_api_key"):
         res["llm_api_key"] = "******"
 
     return res
