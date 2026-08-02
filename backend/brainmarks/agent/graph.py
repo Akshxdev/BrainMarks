@@ -5,9 +5,9 @@ import litellm
 from pydantic import Field
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import (
-    BaseMessage, AIMessage, HumanMessage, SystemMessage, ToolMessage
+    BaseMessage, AIMessage, HumanMessage, SystemMessage, ToolMessage, AIMessageChunk
 )
-from langchain_core.outputs import ChatResult, ChatGeneration
+from langchain_core.outputs import ChatResult, ChatGeneration, ChatGenerationChunk
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
@@ -42,12 +42,15 @@ class ChatLiteLLM(BaseChatModel):
     temperature: float = Field(default=0.0)
 
     @property
-    def model(self) -> str:
-        return self.model_name
-
-    @property
     def _llm_type(self) -> str:
         return "litellm-chat"
+
+    def bind_tools(
+        self,
+        tools: Any,
+        **kwargs: Any,
+    ) -> Any:
+        return self.bind(tools=tools, **kwargs)
 
     def _convert_message_to_dict(self, message: BaseMessage) -> Dict[str, Any]:
         if isinstance(message, HumanMessage):
@@ -143,6 +146,36 @@ class ChatLiteLLM(BaseChatModel):
         )
         return self._convert_litellm_response(res)
 
+    async def _astream(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[Any] = None,
+        **kwargs: Any
+    ) -> AsyncGenerator[ChatGenerationChunk, None]:
+        payload_messages = [self._convert_message_to_dict(m) for m in messages]
+        extra_kwargs: Dict[str, Any] = {}
+        if "tools" in kwargs and kwargs["tools"]:
+            extra_kwargs["tools"] = [convert_to_openai_tool(t) for t in kwargs["tools"]]
+
+        res = await litellm.acompletion(
+            model=self.model_name,
+            messages=payload_messages,
+            api_base=self.api_base,
+            api_key=self.api_key,
+            temperature=self.temperature,
+            stream=True,
+            **extra_kwargs
+        )
+        async for chunk in res:
+            if chunk.choices and chunk.choices[0].delta:
+                content = getattr(chunk.choices[0].delta, "content", "") or ""
+                if content:
+                    cg_chunk = ChatGenerationChunk(message=AIMessageChunk(content=content))
+                    if run_manager:
+                        await run_manager.on_llm_new_token(content, chunk=cg_chunk)
+                    yield cg_chunk
+
 
 # Global checkpointer instance
 agent_checkpointer = MemorySaver()
@@ -163,8 +196,17 @@ def build_agent_graph(
     if llm_override is not None:
         llm = llm_override
     else:
+        # LiteLLM requires provider-prefixed model strings (e.g. "openrouter/google/gemma...").
+        # Prefix when provider is not ollama/custom and the model doesn't already have a prefix.
+        provider = (settings.llm_provider or "").lower()
+        raw_model = settings.llm_model or ""
+        needs_prefix = (
+            provider not in ("ollama", "custom", "")
+            and not raw_model.startswith(f"{provider}/")
+        )
+        litellm_model = f"{provider}/{raw_model}" if needs_prefix else raw_model
         llm = ChatLiteLLM(
-            model=settings.llm_model,
+            model=litellm_model,
             api_key=settings.llm_api_key,
             api_base=settings.llm_base_url,
             temperature=0.0
@@ -260,6 +302,7 @@ async def stream_agent_events(
 
     try:
         yield f"data: {json.dumps({'type': 'thread_id', 'thread_id': thread_id})}\n\n"
+        tokens_emitted = False
 
         async for event in graph.astream_events(input=initial_state, config=config, version="v2"):
             kind = event.get("event")
@@ -268,6 +311,15 @@ async def stream_agent_events(
                 if chunk and getattr(chunk, "content", None):
                     content = chunk.content
                     if isinstance(content, str) and content:
+                        tokens_emitted = True
+                        yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
+            elif kind == "on_chat_model_end" and not tokens_emitted:
+                output = event.get("data", {}).get("output")
+                if output and hasattr(output, "generations") and output.generations:
+                    msg = output.generations[0].message
+                    content = getattr(msg, "content", "") or ""
+                    if isinstance(content, str) and content:
+                        tokens_emitted = True
                         yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
             elif kind == "on_tool_start":
                 tool_name = event.get("name", "tool")
