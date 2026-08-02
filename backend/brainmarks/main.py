@@ -7,11 +7,12 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search
+from brainmarks.routes import health, bookmarks, search, chat
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
 from brainmarks.retrieval.hybrid import HybridRetriever
+
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -63,6 +64,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(bookmarks.router)
     app.include_router(search.router)
+    app.include_router(chat.router)
 
     # Mount static webapp if dist directory exists
     webapp_dist = Path(__file__).parent.parent.parent / "webapp" / "dist"
