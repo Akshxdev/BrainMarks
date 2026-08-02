@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { PipelineViz, type Stage } from "@/components/pipeline"
-import { streamChat, type ChatEvent } from "@/lib/api"
+import { streamChat, getHealth, type ChatEvent, type Health } from "@/lib/api"
 
 type Entry =
   | { kind: "user"; text: string }
@@ -18,16 +18,31 @@ export function ChatView() {
   const [stage, setStage] = useState<Stage>("idle")
   const [topic, setTopic] = useState("all")
   const [threadId, setThreadId] = useState<string | null>(null)
+  const [health, setHealth] = useState<Health | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    getHealth().then(setHealth).catch(() => setHealth(null))
+  }, [])
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
   }, [entries, stage])
 
+  function resetSession() {
+    setThreadId(null)
+    setEntries([])
+    setStage("idle")
+  }
+
   async function send() {
-    const q = input.trim()
+    let q = input.trim()
     if (!q || busy) return
+    if (topic !== "all") {
+      q = `[topic:${topic}] ${q}`
+    }
+
     setInput("")
     setEntries((e) => [...e, { kind: "user", text: q }])
     setEntries((e) => [...e, { kind: "assistant", text: "", tools: [] }])
@@ -36,6 +51,7 @@ export function ChatView() {
     const abort = new AbortController()
     abortRef.current = abort
     const tools: string[] = []
+
     try {
       await streamChat(
         q,
@@ -74,6 +90,40 @@ export function ChatView() {
     }
   }
 
+  // Helper to render text with clickable links for markdown citations [Title](url)
+  function renderFormattedText(text: string) {
+    const markdownLinkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g
+    const parts = []
+    let lastIdx = 0
+    let match: RegExpExecArray | null
+
+    while ((match = markdownLinkRegex.exec(text)) !== null) {
+      if (match.index > lastIdx) {
+        parts.push(text.substring(lastIdx, match.index))
+      }
+      const label = match[1]
+      const url = match[2]
+      parts.push(
+        <a
+          key={match.index}
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-accent underline hover:text-accent/80"
+        >
+          {label}
+        </a>,
+      )
+      lastIdx = markdownLinkRegex.lastIndex
+    }
+
+    if (lastIdx < text.length) {
+      parts.push(text.substring(lastIdx))
+    }
+
+    return parts
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Terminal window chrome */}
@@ -85,9 +135,23 @@ export function ChatView() {
         </div>
         <span className="text-xs text-muted-foreground">brainmarks@local:~ — agent chat</span>
         <div className="flex-1" />
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+          {health && (
+            <span className="flex items-center gap-1 rounded bg-muted/40 px-1.5 py-0.5 text-accent">
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+              {health.llm_model}
+            </span>
+          )}
           <span className={busy ? "text-accent" : ""}>{busy ? "▮ running" : "idle"}</span>
-          {threadId && <span className="text-muted-foreground/60">· {threadId.slice(0, 8)}</span>}
+          {threadId && (
+            <span className="text-muted-foreground/60">· session {threadId.slice(0, 8)}</span>
+          )}
+          <button
+            onClick={resetSession}
+            className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            + new session
+          </button>
         </div>
       </header>
 
@@ -105,7 +169,7 @@ export function ChatView() {
             {t}
           </button>
         ))}
-        <span className="ml-auto text-muted-foreground/50">ctrl+k search</span>
+        <span className="ml-auto text-muted-foreground/50">Enter to send · ^C to abort</span>
       </div>
 
       {/* Live RAG pipeline */}
@@ -127,7 +191,8 @@ export function ChatView() {
                 <span className="text-accent">#</span> brainmarks — agentic bookmark RAG
               </p>
               <p className="text-muted-foreground/70">
-                $ ask about your bookmarks. retrieval: llamaindex · agent: langgraph · llm: litellm
+                $ ask about your bookmarks. retrieval: llamaindex · agent: langgraph · llm:{" "}
+                {health?.llm_model ?? "litellm"}
               </p>
               <p className="text-muted-foreground/50">
                 $ e.g. "what was that article about local-first architecture?"
@@ -171,14 +236,14 @@ export function ChatView() {
                   transition={{ duration: 0.3 }}
                   className="my-2 whitespace-pre-wrap text-[13px] leading-relaxed text-secondary-foreground"
                 >
-                  {entry.text ||
-                    (busy && i === entries.length - 1 ? (
-                      <motion.span
-                        animate={{ opacity: [1, 0.2, 1] }}
-                        transition={{ duration: 0.8, repeat: Infinity }}
-                        className="inline-block h-3.5 w-2 bg-accent align-middle"
-                      />
-                    ) : null)}
+                  {renderFormattedText(entry.text)}
+                  {busy && i === entries.length - 1 && (
+                    <motion.span
+                      animate={{ opacity: [1, 0.2, 1] }}
+                      transition={{ duration: 0.8, repeat: Infinity }}
+                      className="inline-block h-3.5 w-2 bg-accent align-middle"
+                    />
+                  )}
                   {entry.tools.length > 0 && (
                     <span className="ml-2 text-[10px] text-accent/80">
                       [{entry.tools.join(", ")}]

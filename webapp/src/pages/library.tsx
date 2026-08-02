@@ -4,19 +4,32 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { StatusPill, Topbar } from "@/components/layout"
-import { listBookmarks, searchBookmarks, type Bookmark, type SearchChunk } from "@/lib/api"
+import { listBookmarks, searchBookmarks, createBookmark, type Bookmark, type SearchChunk } from "@/lib/api"
 
 export function LibraryView() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchChunk[] | null>(null)
   const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<"bookmarks" | "sources">("bookmarks")
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [newUrl, setNewUrl] = useState("")
+  const [adding, setAdding] = useState(false)
+
+  async function loadData() {
+    setLoading(true)
+    try {
+      const data = await listBookmarks(200)
+      setBookmarks(data)
+    } catch {
+      setBookmarks([])
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-    listBookmarks(200)
-      .then(setBookmarks)
-      .catch(() => setBookmarks([]))
-      .finally(() => setLoading(false))
+    void loadData()
   }, [])
 
   async function runSearch() {
@@ -28,26 +41,78 @@ export function LibraryView() {
     setResults(await searchBookmarks(q, 10))
   }
 
-  const rows = results ? results : bookmarks
+  async function handleAddSource() {
+    const u = newUrl.trim()
+    if (!u) return
+    setAdding(true)
+    try {
+      await createBookmark(u)
+      setNewUrl("")
+      setShowAddModal(false)
+      await loadData()
+    } catch (e) {
+      alert("Failed to add source URL")
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  const rawRows = results ? results : bookmarks
+  const rows = activeTab === "sources" 
+    ? rawRows.filter(b => ("status" in b ? b.status === "active" : true))
+    : rawRows
 
   return (
     <>
       <Topbar title="Library">
-        <Button variant="outline" size="sm" className="bg-muted/30">
+        <Button
+          variant={activeTab === "bookmarks" ? "outline" : "ghost"}
+          size="sm"
+          className={activeTab === "bookmarks" ? "bg-muted/30" : ""}
+          onClick={() => setActiveTab("bookmarks")}
+        >
           Bookmarks
         </Button>
-        <Button variant="ghost" size="sm">
+        <Button
+          variant={activeTab === "sources" ? "outline" : "ghost"}
+          size="sm"
+          className={activeTab === "sources" ? "bg-muted/30" : ""}
+          onClick={() => setActiveTab("sources")}
+        >
           Web sources
         </Button>
-        <Button size="sm">+ Add source</Button>
+        <Button size="sm" onClick={() => setShowAddModal(!showAddModal)}>
+          {showAddModal ? "Cancel" : "+ Add source"}
+        </Button>
       </Topbar>
+
+      {showAddModal && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-center gap-2 border-b border-border/80 bg-card px-5 py-3"
+        >
+          <Input
+            value={newUrl}
+            onChange={(e) => setNewUrl(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && void handleAddSource()}
+            placeholder="Enter web page URL to ingest (e.g. https://example.com)…"
+            className="flex-1 bg-muted/30 text-xs"
+            autoFocus
+          />
+          <Button size="sm" onClick={() => void handleAddSource()} disabled={adding}>
+            {adding ? "Ingesting…" : "Add URL"}
+          </Button>
+        </motion.div>
+      )}
+
       <div className="flex items-center gap-2 border-b border-border/50 px-5 py-2">
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void runSearch()}
           placeholder="Search bookmarks, tags, domains…"
-          className="max-w-md bg-muted/30"
+          className="max-w-md bg-muted/30 text-xs"
         />
         <Button variant="outline" size="sm" onClick={() => void runSearch()}>
           Search
@@ -58,12 +123,13 @@ export function LibraryView() {
           </Button>
         )}
       </div>
+
       <ScrollArea className="flex-1">
         {loading ? (
           <p className="p-8 text-sm text-muted-foreground">Loading…</p>
         ) : rows.length === 0 ? (
           <p className="p-8 text-sm text-muted-foreground">
-            No bookmarks yet — import from the extension.
+            No items in {activeTab} yet — import from the extension or click + Add source.
           </p>
         ) : (
           <div className="p-2">
