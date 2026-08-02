@@ -1,6 +1,7 @@
+import asyncio
 from typing import Optional, List
 from fastapi import APIRouter, Request, HTTPException
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel
 
 from brainmarks.pipeline.ingest import IngestionPipeline
 
@@ -14,13 +15,19 @@ class CreateBookmarkRequest(BaseModel):
     description: Optional[str] = None
 
 
+class BatchBookmarkRequest(BaseModel):
+    items: List[CreateBookmarkRequest]
+
+
+class DeleteBookmarkByUrlRequest(BaseModel):
+    url: str
+
+
 @router.post("", response_model=dict)
 async def create_bookmark(payload: CreateBookmarkRequest, request: Request):
     pipeline = getattr(request.app.state, "pipeline", None)
     if not isinstance(pipeline, IngestionPipeline):
         raise HTTPException(status_code=500, detail="Ingestion pipeline not initialized")
-
-
 
     try:
         bookmark = await pipeline.ingest_url(
@@ -33,6 +40,34 @@ async def create_bookmark(payload: CreateBookmarkRequest, request: Request):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.post("/batch", response_model=dict)
+async def batch_create_bookmarks(payload: BatchBookmarkRequest, request: Request):
+    pipeline = getattr(request.app.state, "pipeline", None)
+    if not isinstance(pipeline, IngestionPipeline):
+        raise HTTPException(status_code=500, detail="Ingestion pipeline not initialized")
+
+    results = []
+    errors = []
+
+    for item in payload.items:
+        try:
+            bm = await pipeline.ingest_url(
+                url=item.url,
+                title=item.title,
+                description=item.description
+            )
+            results.append(bm)
+        except Exception as e:
+            errors.append({"url": item.url, "error": str(e)})
+
+    return {
+        "imported_count": len(results),
+        "error_count": len(errors),
+        "bookmarks": results,
+        "errors": errors
+    }
+
+
 @router.get("", response_model=List[dict])
 async def list_bookmarks(request: Request, limit: int = 100, offset: int = 0):
     sqlite_store = getattr(request.app.state, "sqlite_store", None)
@@ -40,6 +75,26 @@ async def list_bookmarks(request: Request, limit: int = 100, offset: int = 0):
         raise HTTPException(status_code=500, detail="Database store not initialized")
 
     return await sqlite_store.list_bookmarks(limit=limit, offset=offset)
+
+
+@router.delete("/by-url", response_model=dict)
+async def delete_bookmark_by_url(payload: DeleteBookmarkByUrlRequest, request: Request):
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    vector_store = getattr(request.app.state, "vector_store", None)
+
+    if not sqlite_store:
+        raise HTTPException(status_code=500, detail="Database store not initialized")
+
+    bm = await sqlite_store.get_bookmark_by_url(payload.url)
+    if not bm:
+        return {"status": "not_found", "url": payload.url}
+
+    bm_id = bm["id"]
+    if vector_store:
+        vector_store.delete_bookmark_chunks(bm_id)
+
+    deleted = await sqlite_store.delete_bookmark_by_url(payload.url)
+    return {"status": "deleted" if deleted else "failed", "id": bm_id, "url": payload.url}
 
 
 @router.get("/{bookmark_id}", response_model=dict)
@@ -55,3 +110,21 @@ async def get_bookmark_detail(bookmark_id: str, request: Request):
     source = await sqlite_store.get_source(bookmark_id)
     bookmark["source"] = source
     return bookmark
+
+
+@router.delete("/{bookmark_id}", response_model=dict)
+async def delete_bookmark(bookmark_id: str, request: Request):
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    vector_store = getattr(request.app.state, "vector_store", None)
+
+    if not sqlite_store:
+        raise HTTPException(status_code=500, detail="Database store not initialized")
+
+    if vector_store:
+        vector_store.delete_bookmark_chunks(bookmark_id)
+
+    deleted = await sqlite_store.delete_bookmark(bookmark_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+
+    return {"status": "deleted", "id": bookmark_id}

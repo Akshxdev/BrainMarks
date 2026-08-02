@@ -165,6 +165,19 @@ class SQLiteStore:
             rows = await cursor.fetchall()
             return [dict(r) for r in rows]
 
+    async def delete_bookmark(self, bookmark_id: str) -> bool:
+        conn = await self.get_connection()
+        cursor = await conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
+        await conn.commit()
+        return cursor.rowcount > 0
+
+    async def delete_bookmark_by_url(self, url: str) -> bool:
+        conn = await self.get_connection()
+        cursor = await conn.execute("DELETE FROM bookmarks WHERE url = ?", (url,))
+        await conn.commit()
+        return cursor.rowcount > 0
+
+
     async def get_system_metadata(self, key: str) -> Optional[str]:
         conn = await self.get_connection()
         async with conn.execute("SELECT value FROM system_metadata WHERE key = ?", (key,)) as cursor:
