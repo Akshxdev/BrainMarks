@@ -38,9 +38,9 @@ function BackendStatus() {
       </div>
     )
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span className="h-2 w-2 rounded-full bg-success shadow-[0_0_8px_rgba(48,209,88,0.6)]" />
-      {health.llm_model}
+    <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0" title={health.llm_model}>
+      <span className="h-2 w-2 shrink-0 rounded-full bg-success shadow-[0_0_8px_rgba(48,209,88,0.6)]" />
+      <span className="truncate max-w-[140px]">{health.llm_model}</span>
     </div>
   )
 }
