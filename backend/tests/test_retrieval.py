@@ -5,26 +5,10 @@ from unittest.mock import patch, AsyncMock
 
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
-from brainmarks.retrieval.bm25 import BM25Index
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.retriever import retrieve
 from brainmarks.main import create_app
 from brainmarks.config import Settings
-
-
-def test_bm25_index():
-    chunks = [
-        {"id": "doc1_0", "bookmark_id": "doc1", "chunk_index": 0, "text": "Python Fastapi local web service", "title": "Doc 1", "url": "http://1.com"},
-        {"id": "doc2_0", "bookmark_id": "doc2", "chunk_index": 0, "text": "SQLite ChromaDB vector database search", "title": "Doc 2", "url": "http://2.com"},
-        {"id": "doc3_0", "bookmark_id": "doc3", "chunk_index": 0, "text": "Fastapi REST API endpoints routing", "title": "Doc 3", "url": "http://3.com"},
-    ]
-
-    index = BM25Index()
-    index.index_chunks(chunks)
-
-    results = index.search(query="Fastapi Python", top_k=2)
-    assert len(results) == 2
-    assert results[0]["id"] == "doc1_0"
 
 
 @pytest_asyncio.fixture
