@@ -43,6 +43,17 @@ export async function listBookmarks(limit = 100, offset = 0): Promise<Bookmark[]
   return r.json()
 }
 
+export async function createBookmark(url: string, title?: string): Promise<Bookmark> {
+  const r = await fetch(`${API_BASE}/api/bookmarks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url, title }),
+  })
+  if (!r.ok) throw new Error(`create bookmark ${r.status}`)
+  return r.json()
+}
+
+
 export async function searchBookmarks(query: string, top_k = 10): Promise<SearchChunk[]> {
   const r = await fetch(`${API_BASE}/api/search`, {
     method: "POST",
