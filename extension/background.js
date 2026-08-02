@@ -1,19 +1,43 @@
-// BrainMarks Extension Service Worker — Opt-in Background Sync Watcher
+// BrainMarks Extension Service Worker — Opt-in Background Sync & Folder Path Watcher
 
 const API_BASE = "http://127.0.0.1:8008";
 
+// 1. Sync must be OPT-IN: Default sync_enabled to false (absent = OFF)
 async function isSyncEnabled() {
   return new Promise((resolve) => {
     chrome.storage.local.get(["sync_enabled"], (res) => {
-      resolve(res.sync_enabled !== false);
+      resolve(res.sync_enabled === true);
     });
   });
 }
 
-// 1. On Bookmark Created
+// Helper to construct full folder path from Chrome bookmark tree
+async function getFolderPath(parentId) {
+  if (!parentId) return "";
+  const pathParts = [];
+  let currentId = parentId;
+
+  while (currentId) {
+    try {
+      const [node] = await chrome.bookmarks.get(currentId);
+      if (!node) break;
+      if (node.title && node.id !== "0") {
+        pathParts.unshift(node.title);
+      }
+      currentId = node.parentId;
+    } catch {
+      break;
+    }
+  }
+  return pathParts.join("/");
+}
+
+// 2. On Bookmark Created
 chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
   if (!await isSyncEnabled()) return;
-  if (!bookmark.url) return; // Ignore folders
+  if (!bookmark.url) return;
+
+  const folderPath = await getFolderPath(bookmark.parentId);
 
   try {
     await fetch(`${API_BASE}/api/bookmarks`, {
@@ -21,7 +45,8 @@ chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: bookmark.url,
-        title: bookmark.title || bookmark.url
+        title: bookmark.title || bookmark.url,
+        folder_path: folderPath
       })
     });
   } catch (err) {
@@ -29,10 +54,13 @@ chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
   }
 });
 
-// 2. On Bookmark Changed
+// 3. On Bookmark Changed
 chrome.bookmarks.onChanged.addListener(async (id, changeInfo) => {
   if (!await isSyncEnabled()) return;
   if (!changeInfo.url) return;
+
+  const [node] = await chrome.bookmarks.get(id);
+  const folderPath = node ? await getFolderPath(node.parentId) : "";
 
   try {
     await fetch(`${API_BASE}/api/bookmarks`, {
@@ -40,7 +68,8 @@ chrome.bookmarks.onChanged.addListener(async (id, changeInfo) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         url: changeInfo.url,
-        title: changeInfo.title || changeInfo.url
+        title: changeInfo.title || changeInfo.url,
+        folder_path: folderPath
       })
     });
   } catch (err) {
@@ -48,7 +77,53 @@ chrome.bookmarks.onChanged.addListener(async (id, changeInfo) => {
   }
 });
 
-// 3. On Bookmark Removed
+// 4. On Bookmark Moved (folder path update WITHOUT re-indexing content)
+chrome.bookmarks.onMoved.addListener(async (id, moveInfo) => {
+  if (!await isSyncEnabled()) return;
+
+  try {
+    const [node] = await chrome.bookmarks.get(id);
+    if (!node) return;
+
+    const newFolderPath = await getFolderPath(moveInfo.parentId);
+
+    if (node.url) {
+      await fetch(`${API_BASE}/api/bookmarks/folder-path`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: node.url,
+          folder_path: newFolderPath
+        })
+      });
+    } else if (node.children) {
+      // Recursively update descendants if a folder was moved
+      async function updateDescendants(folderNode, currentPath) {
+        const fullPath = currentPath ? `${currentPath}/${folderNode.title}` : folderNode.title;
+        const children = await chrome.bookmarks.getChildren(folderNode.id);
+        for (const child of children) {
+          if (child.url) {
+            await fetch(`${API_BASE}/api/bookmarks/folder-path`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                url: child.url,
+                folder_path: fullPath
+              })
+            });
+          } else {
+            await updateDescendants(child, fullPath);
+          }
+        }
+      }
+      await updateDescendants(node, newFolderPath);
+    }
+  } catch (err) {
+    console.error("[BrainMarks Sync] Failed to sync moved bookmark:", err);
+  }
+});
+
+// 5. On Bookmark Removed
 chrome.bookmarks.onRemoved.addListener(async (id, removeInfo) => {
   if (!await isSyncEnabled()) return;
   const nodeUrl = removeInfo.node?.url;
