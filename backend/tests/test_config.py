@@ -6,10 +6,12 @@ from brainmarks.config import Settings, load_settings, is_localhost_url
 
 
 @pytest.fixture(autouse=True)
-def clean_env(monkeypatch):
-    """Ensure environment variables don't pollute settings tests."""
-    for key in ["PROVIDER", "LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "PRIVACY_MODE", "PORT", "HOST", "DATA_DIR"]:
+def clean_env(monkeypatch, tmp_path):
+    """Ensure environment variables and local .env files don't pollute settings tests."""
+    for key in ["PROVIDER", "LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "EMBEDDING_PROVIDER", "EMBEDDING_MODEL", "PRIVACY_MODE", "PORT", "HOST", "DATA_DIR"]:
         monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "empty_data_dir"))
+    monkeypatch.chdir(tmp_path)
 
 
 def test_is_localhost_url():

@@ -4,7 +4,7 @@ from urllib.parse import urlparse
 from typing import Optional, Dict, Any
 from pathlib import Path
 from pydantic import BaseModel, Field, model_validator
-from dotenv import load_dotenv
+from dotenv import load_dotenv, dotenv_values
 import yaml
 
 
@@ -102,19 +102,25 @@ class Settings(BaseModel):
 
 
 def load_settings(config_path: Optional[str] = None) -> Settings:
-    """Load settings with precedence: Env vars > YAML file > CWD .env > data_dir/.env > Defaults."""
-    # 1. Determine data_dir location and load data_dir/.env if exists
-    data_dir_env = os.environ.get("DATA_DIR")
+    """Load settings with precedence: Environment Vars > YAML config > CWD .env > data_dir/.env > Defaults."""
+    initial_env = dict(os.environ)
+
+    # 1. Determine data_dir location
+    data_dir_env = initial_env.get("DATA_DIR")
     data_dir = Path(data_dir_env) if data_dir_env else Path.home() / ".brainmarks"
     data_dir_env_file = data_dir / ".env"
 
+    data_dir_dotenv: Dict[str, Optional[str]] = {}
     if data_dir_env_file.exists() and data_dir_env_file.is_file():
-        load_dotenv(dotenv_path=data_dir_env_file, override=False)
+        data_dir_dotenv = dotenv_values(dotenv_path=data_dir_env_file)
 
-    # 2. Load CWD .env if present
-    load_dotenv(override=False)
+    # 2. CWD .env file
+    cwd_env_file = Path.cwd() / ".env"
+    cwd_dotenv: Dict[str, Optional[str]] = {}
+    if cwd_env_file.exists() and cwd_env_file.is_file():
+        cwd_dotenv = dotenv_values(dotenv_path=cwd_env_file)
 
-    # 3. Load optional YAML configuration file
+    # 3. Optional YAML configuration file
     yaml_data: Dict[str, Any] = {}
     if config_path:
         path = Path(config_path)
@@ -125,10 +131,11 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
                     yaml_data = loaded
 
     def get_val(env_name: str, yaml_keys: list[str], default: Any) -> Any:
-        env_val = os.environ.get(env_name)
-        if env_val is not None and env_val != "":
-            return env_val
+        # Precedence 1: Shell environment variables
+        if env_name in initial_env and initial_env[env_name] != "":
+            return initial_env[env_name]
 
+        # Precedence 2: YAML configuration file
         curr = yaml_data
         for k in yaml_keys:
             if isinstance(curr, dict) and k in curr:
@@ -139,6 +146,15 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         if curr is not None:
             return curr
 
+        # Precedence 3: CWD .env file
+        if env_name in cwd_dotenv and cwd_dotenv[env_name] is not None and cwd_dotenv[env_name] != "":
+            return cwd_dotenv[env_name]
+
+        # Precedence 4: data_dir/.env (~/.brainmarks/.env)
+        if env_name in data_dir_dotenv and data_dir_dotenv[env_name] is not None and data_dir_dotenv[env_name] != "":
+            return data_dir_dotenv[env_name]
+
+        # Precedence 5: Default value
         return default
 
     port_raw = get_val("PORT", ["server", "port"], 8008)
