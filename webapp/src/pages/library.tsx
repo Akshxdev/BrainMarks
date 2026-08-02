@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react"
-import { motion } from "motion/react"
+import { motion, AnimatePresence } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { StatusPill, Topbar } from "@/components/layout"
-import { listBookmarks, searchBookmarks, createBookmark, type Bookmark, type SearchChunk } from "@/lib/api"
+import {
+  listBookmarks,
+  searchBookmarks,
+  createBookmark,
+  deleteBookmarkByUrl,
+  getBookmarkDetail,
+  type Bookmark,
+  type SearchChunk,
+} from "@/lib/api"
 
 export function LibraryView() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
@@ -15,6 +23,9 @@ export function LibraryView() {
   const [showAddModal, setShowAddModal] = useState(false)
   const [newUrl, setNewUrl] = useState("")
   const [adding, setAdding] = useState(false)
+
+  const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
 
   async function loadData() {
     setLoading(true)
@@ -46,21 +57,48 @@ export function LibraryView() {
     if (!u) return
     setAdding(true)
     try {
-      await createBookmark(u)
+      await createBookmark(u, undefined, "webpage")
       setNewUrl("")
       setShowAddModal(false)
       await loadData()
-    } catch (e) {
+    } catch {
       alert("Failed to add source URL")
     } finally {
       setAdding(false)
     }
   }
 
+  async function handleDelete(url: string, e: React.MouseEvent) {
+    e.stopPropagation()
+    if (!window.confirm(`Delete bookmark for URL: ${url}?`)) return
+    try {
+      await deleteBookmarkByUrl(url)
+      if (selectedBookmark?.url === url) {
+        setSelectedBookmark(null)
+      }
+      await loadData()
+    } catch {
+      alert("Failed to delete bookmark")
+    }
+  }
+
+  async function handleSelectRow(bm: Bookmark) {
+    if (!bm.id) return
+    setLoadingDetail(true)
+    try {
+      const detail = await getBookmarkDetail(bm.id)
+      setSelectedBookmark(detail)
+    } catch {
+      setSelectedBookmark(bm)
+    } finally {
+      setLoadingDetail(false)
+    }
+  }
+
   const rawRows = results ? results : bookmarks
-  const rows = activeTab === "sources" 
-    ? rawRows.filter(b => ("status" in b ? b.status === "active" : true))
-    : rawRows
+  const rows = activeTab === "sources"
+    ? rawRows.filter((b) => ("source_type" in b ? b.source_type === "webpage" : false))
+    : rawRows.filter((b) => ("source_type" in b ? b.source_type !== "webpage" : true))
 
   return (
     <>
@@ -124,42 +162,145 @@ export function LibraryView() {
         )}
       </div>
 
-      <ScrollArea className="flex-1">
-        {loading ? (
-          <p className="p-8 text-sm text-muted-foreground">Loading…</p>
-        ) : rows.length === 0 ? (
-          <p className="p-8 text-sm text-muted-foreground">
-            No items in {activeTab} yet — import from the extension or click + Add source.
-          </p>
-        ) : (
-          <div className="p-2">
-            {rows.map((b, idx) => {
-              const isSearch = "text" in b
-              const bm = isSearch ? (b as unknown as SearchChunk) : (b as Bookmark)
-              return (
-                <motion.div
-                  key={bm.id ?? b.id}
-                  initial={{ opacity: 0, x: -8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.3) }}
-                  className="flex items-center gap-3 rounded-sm px-3 py-2.5 hover:bg-muted/40"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium text-foreground">
-                      {bm.title ?? b.url}
+      <div className="flex flex-1 min-h-0">
+        <ScrollArea className="flex-1">
+          {loading ? (
+            <p className="p-8 text-sm text-muted-foreground">Loading…</p>
+          ) : rows.length === 0 ? (
+            <p className="p-8 text-sm text-muted-foreground">
+              No items in {activeTab} yet — import from extension or click + Add source.
+            </p>
+          ) : (
+            <div className="p-2">
+              {rows.map((b, idx) => {
+                const isSearch = "text" in b
+                const bm = isSearch ? (b as unknown as SearchChunk) : (b as Bookmark)
+                const bmUrl = isSearch ? (bm as SearchChunk).url : (b as Bookmark).url
+
+                return (
+                  <motion.div
+                    key={bm.id ?? b.id}
+                    initial={{ opacity: 0, x: -8 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.3) }}
+                    onClick={() => !isSearch && void handleSelectRow(b as Bookmark)}
+                    className="flex cursor-pointer items-center gap-3 rounded-sm px-3 py-2.5 hover:bg-muted/40"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-foreground">
+                        {bm.title ?? bmUrl}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {bmUrl} ·{" "}
+                        {isSearch
+                          ? `score ${((bm as SearchChunk).score ?? 0).toFixed(3)}`
+                          : (b as Bookmark).status}
+                      </div>
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {isSearch ? (bm as SearchChunk).url : (b as Bookmark).url} ·{" "}
-                      {isSearch ? `score ${((bm as SearchChunk).score ?? 0).toFixed(3)}` : (b as Bookmark).status}
+
+                    {!isSearch && <StatusPill status={(b as Bookmark).status} />}
+
+                    {bmUrl && (
+                      <button
+                        onClick={(e) => void handleDelete(bmUrl, e)}
+                        title="Delete bookmark"
+                        className="rounded p-1 text-xs text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </motion.div>
+                )
+              })}
+            </div>
+          )}
+        </ScrollArea>
+
+        {/* Detail view drawer */}
+        <AnimatePresence>
+          {selectedBookmark && (
+            <motion.div
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              className="w-80 shrink-0 border-l border-border bg-card/60 p-4 text-xs overflow-y-auto"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="font-semibold text-foreground">Bookmark Detail</span>
+                <button
+                  onClick={() => setSelectedBookmark(null)}
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {loadingDetail ? (
+                <p className="text-muted-foreground py-4">Loading details…</p>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Title</label>
+                    <div className="font-medium text-foreground">{selectedBookmark.title ?? "Untitled"}</div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] text-muted-foreground uppercase tracking-wider">URL</label>
+                    <a
+                      href={selectedBookmark.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block truncate text-accent hover:underline"
+                    >
+                      {selectedBookmark.url}
+                    </a>
+                  </div>
+
+                  <div className="flex gap-4">
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Status</label>
+                      <div>
+                        <StatusPill status={selectedBookmark.status} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Type</label>
+                      <div className="text-foreground">{selectedBookmark.source_type ?? "bookmark"}</div>
                     </div>
                   </div>
-                  {!isSearch && <StatusPill status={(b as Bookmark).status} />}
-                </motion.div>
-              )
-            })}
-          </div>
-        )}
-      </ScrollArea>
+
+                  {selectedBookmark.folder_path && (
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Folder Path</label>
+                      <div className="text-foreground">{selectedBookmark.folder_path}</div>
+                    </div>
+                  )}
+
+                  {selectedBookmark.source && (
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Extracted Text ({selectedBookmark.source.char_count ?? 0} chars)</label>
+                      <div className="mt-1 max-h-48 overflow-y-auto rounded bg-muted/30 p-2 font-mono text-[11px] text-muted-foreground whitespace-pre-wrap">
+                        {selectedBookmark.source.extracted_text || "(Empty content)"}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full border-destructive/40 text-destructive"
+                      onClick={(e) => void handleDelete(selectedBookmark.url, e as any)}
+                    >
+                      Delete Bookmark
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </>
   )
 }

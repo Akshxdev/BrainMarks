@@ -17,9 +17,17 @@ export type Bookmark = {
   url: string
   title?: string | null
   description?: string | null
+  folder_path?: string | null
+  source_type?: string | null
   status: string
   http_status?: number | null
   created_at?: string
+  source?: {
+    raw_html?: string
+    extracted_text?: string
+    char_count?: number
+    is_truncated?: boolean
+  } | null
 }
 
 export type AdminConfig = {
@@ -86,16 +94,34 @@ export async function listBookmarks(limit = 100, offset = 0): Promise<Bookmark[]
   return r.json()
 }
 
-export async function createBookmark(url: string, title?: string): Promise<Bookmark> {
+export async function createBookmark(
+  url: string,
+  title?: string,
+  sourceType = "bookmark",
+): Promise<Bookmark> {
   const r = await fetch(`${API_BASE}/api/bookmarks`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url, title }),
+    body: JSON.stringify({ url, title, source_type: sourceType }),
   })
   if (!r.ok) throw new Error(`create bookmark ${r.status}`)
   return r.json()
 }
 
+export async function deleteBookmarkByUrl(url: string): Promise<void> {
+  const r = await fetch(`${API_BASE}/api/bookmarks/by-url`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  })
+  if (!r.ok) throw new Error(`delete bookmark ${r.status}`)
+}
+
+export async function getBookmarkDetail(id: string): Promise<Bookmark> {
+  const r = await fetch(`${API_BASE}/api/bookmarks/${id}`)
+  if (!r.ok) throw new Error(`bookmark detail ${r.status}`)
+  return r.json()
+}
 
 export async function searchBookmarks(query: string, top_k = 10): Promise<SearchChunk[]> {
   const r = await fetch(`${API_BASE}/api/search`, {

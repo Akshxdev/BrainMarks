@@ -291,4 +291,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     treeCard.style.display = "none";
     await runBatchImport(selectedItems, "Importing selected bookmarks…");
   });
+
+  // Open Admin Link Handler (Spec §9)
+  document.getElementById("btn-open-admin")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (chrome.tabs && chrome.tabs.create) {
+      chrome.tabs.create({ url: "http://127.0.0.1:8008/#/admin" });
+    } else {
+      window.open("http://127.0.0.1:8008/#/admin", "_blank");
+    }
+  });
 });
