@@ -1,0 +1,110 @@
+import { useEffect, useState } from "react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { getHealth, type Health } from "@/lib/api"
+
+export type View = "chat" | "library" | "dashboard" | "admin"
+
+const NAV: { view: View; label: string }[] = [
+  { view: "chat", label: "Chat" },
+  { view: "library", label: "Library" },
+  { view: "dashboard", label: "Dashboard" },
+  { view: "admin", label: "Admin" },
+]
+
+function BrandMark() {
+  return (
+    <div className="flex h-[22px] w-[22px] items-center justify-center rounded-md bg-gradient-to-br from-primary to-accent text-[12px] font-semibold text-white">
+      B
+    </div>
+  )
+}
+
+function BackendStatus() {
+  const [health, setHealth] = useState<Health | null>(null)
+  useEffect(() => {
+    let alive = true
+    getHealth()
+      .then((h) => alive && setHealth(h))
+      .catch(() => alive && setHealth(null))
+    return () => {
+      alive = false
+    }
+  }, [])
+  if (!health)
+    return (
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span className="h-2 w-2 rounded-full bg-destructive" /> Backend offline
+      </div>
+    )
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="h-2 w-2 rounded-full bg-success" /> Local · {health.llm_model}
+    </div>
+  )
+}
+
+export function Shell({
+  view,
+  onNavigate,
+  children,
+}: {
+  view: View
+  onNavigate: (v: View) => void
+  children: React.ReactNode
+}) {
+  return (
+    <div className="flex h-screen bg-background text-foreground">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-border/50 bg-card p-3">
+        <div className="flex items-center gap-2 px-2 pb-4">
+          <BrandMark />
+          <span className="text-[13px] font-medium">BrainMarks</span>
+        </div>
+        <nav className="flex flex-col gap-0.5">
+          {NAV.map((item) => (
+            <button
+              key={item.view}
+              onClick={() => onNavigate(item.view)}
+              className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
+                view === item.view
+                  ? "border border-accent/15 bg-accent/10 text-foreground"
+                  : "border border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="flex-1" />
+        <BackendStatus />
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+    </div>
+  )
+}
+
+export function Topbar({ title, children }: { title: string; children?: React.ReactNode }) {
+  return (
+    <header className="flex h-13 shrink-0 items-center gap-3 border-b border-border/50 bg-card px-5">
+      <h1 className="text-sm font-medium">{title}</h1>
+      <div className="flex-1" />
+      {children}
+    </header>
+  )
+}
+
+export function StatusPill({ status }: { status: string }) {
+  const map: Record<string, string> = {
+    active: "bg-success/10 text-success",
+    dead: "bg-destructive/10 text-destructive",
+    failed: "bg-warning/10 text-warning",
+    pending: "bg-muted text-muted-foreground",
+  }
+  return (
+    <Badge variant="outline" className={`border-transparent ${map[status] ?? "bg-muted text-muted-foreground"}`}>
+      {status}
+    </Badge>
+  )
+}
+
+export { Button }
