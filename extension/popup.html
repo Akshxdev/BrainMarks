@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BrainMarks — Extension Popup</title>
+<link rel="stylesheet" href="design.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body class="popup">
+  <!-- Header -->
+  <div style="display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border-subtle);">
+    <div class="brand-mark">B</div>
+    <div style="flex:1">
+      <div style="font-size:13px; font-weight:600;">BrainMarks</div>
+      <div id="backend-status" style="font-size:11px; color:var(--text-tertiary);" class="pill green">
+        <span id="status-dot">●</span> <span id="status-text">Backend online</span>
+      </div>
+    </div>
+    <div style="display:flex; align-items:center; gap:6px;">
+      <span style="font-size:10px; color:var(--text-tertiary);">Auto-sync</span>
+      <label class="switch">
+        <input type="checkbox" id="sync-toggle" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Body Content -->
+  <div style="padding:12px 14px; display:flex; flex-direction:column; gap:10px; flex:1; overflow-y:auto;">
+    <button id="btn-save-current" class="btn primary" style="width:100%; justify-content:center;">
+      Save current page
+    </button>
+
+    <div style="display:flex; gap:8px;">
+      <button id="btn-full-import" class="btn" style="flex:1; justify-content:center;">
+        One-click import
+      </button>
+      <button id="btn-toggle-tree" class="btn" style="flex:1; justify-content:center;">
+        Selective tree
+      </button>
+    </div>
+
+    <!-- Progress Container -->
+    <div id="progress-wrapper" style="display:none;" class="card">
+      <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-secondary); margin-bottom:4px;">
+        <span id="progress-label">Importing bookmarks…</span>
+        <span id="progress-count">0 / 0</span>
+      </div>
+      <div class="progress-container">
+        <div id="progress-bar" class="progress-bar"></div>
+      </div>
+    </div>
+
+    <!-- Selective Tree Picker Card -->
+    <div id="tree-card" style="display:none;" class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div style="font-size:11px; color:var(--text-tertiary); text-transform:uppercase; letter-spacing:.04em;">Select Folders & Pages</div>
+        <div style="display:flex; gap:8px; font-size:10.5px;">
+          <a href="#" id="select-all" style="color:var(--accent-emerald); text-decoration:none;">All</a>
+          <a href="#" id="select-none" style="color:var(--text-tertiary); text-decoration:none;">None</a>
+        </div>
+      </div>
+      <div id="tree-container" class="tree"></div>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button id="btn-cancel-tree" class="btn" style="flex:1; justify-content:center;">Cancel</button>
+        <button id="btn-import-selected" class="btn primary" style="flex:1; justify-content:center;">Import selected</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <div style="border-top:1px solid var(--border-subtle); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-quaternary);">
+    <span id="indexed-count-label">0 bookmarks indexed</span>
+    <a href="http://127.0.0.1:8008" target="_blank" style="color:var(--accent-emerald); text-decoration:none;">Open Webapp →</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
