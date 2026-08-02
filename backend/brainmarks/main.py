@@ -98,3 +98,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("brainmarks.main:app", host="127.0.0.1", port=8008, reload=True)
+
