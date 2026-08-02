@@ -13,6 +13,7 @@ class CreateBookmarkRequest(BaseModel):
     url: str
     title: Optional[str] = None
     description: Optional[str] = None
+    folder_path: Optional[str] = None
 
 
 class BatchBookmarkRequest(BaseModel):
@@ -21,6 +22,11 @@ class BatchBookmarkRequest(BaseModel):
 
 class DeleteBookmarkByUrlRequest(BaseModel):
     url: str
+
+
+class UpdateFolderPathRequest(BaseModel):
+    url: str
+    folder_path: str
 
 
 @router.post("", response_model=dict)
@@ -33,7 +39,8 @@ async def create_bookmark(payload: CreateBookmarkRequest, request: Request):
         bookmark = await pipeline.ingest_url(
             url=payload.url,
             title=payload.title,
-            description=payload.description
+            description=payload.description,
+            folder_path=payload.folder_path
         )
         return bookmark
     except Exception as e:
@@ -54,7 +61,8 @@ async def batch_create_bookmarks(payload: BatchBookmarkRequest, request: Request
             bm = await pipeline.ingest_url(
                 url=item.url,
                 title=item.title,
-                description=item.description
+                description=item.description,
+                folder_path=item.folder_path
             )
             results.append(bm)
         except Exception as e:
@@ -65,6 +73,20 @@ async def batch_create_bookmarks(payload: BatchBookmarkRequest, request: Request
         "error_count": len(errors),
         "bookmarks": results,
         "errors": errors
+    }
+
+
+@router.patch("/folder-path", response_model=dict)
+async def update_bookmark_folder_path(payload: UpdateFolderPathRequest, request: Request):
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    if not sqlite_store:
+        raise HTTPException(status_code=500, detail="Database store not initialized")
+
+    updated = await sqlite_store.update_folder_path(url=payload.url, folder_path=payload.folder_path)
+    return {
+        "status": "updated" if updated else "not_found",
+        "url": payload.url,
+        "folder_path": payload.folder_path
     }
 
 

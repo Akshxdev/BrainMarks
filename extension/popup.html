@@ -18,9 +18,9 @@
       </div>
     </div>
     <div style="display:flex; align-items:center; gap:6px;">
-      <span style="font-size:10px; color:var(--text-tertiary);">Auto-sync</span>
+      <span id="sync-status-label" style="font-size:10px; color:var(--text-tertiary);">Auto-sync: OFF</span>
       <label class="switch">
-        <input type="checkbox" id="sync-toggle" checked>
+        <input type="checkbox" id="sync-toggle">
         <span class="slider"></span>
       </label>
     </div>
@@ -28,6 +28,12 @@
 
   <!-- Body Content -->
   <div style="padding:12px 14px; display:flex; flex-direction:column; gap:10px; flex:1; overflow-y:auto;">
+    <!-- Opt-in Banner if sync is OFF -->
+    <div id="optin-banner" class="card" style="display:none; background:rgba(0, 217, 146, 0.05); border-color:rgba(0, 217, 146, 0.2); padding:10px;">
+      <div style="font-size:11px; color:var(--accent-emerald); font-weight:600; margin-bottom:2px;">🔒 Opt-in Background Sync</div>
+      <div style="font-size:10.5px; color:var(--text-secondary);">Enable auto-sync above to keep browser bookmark additions, moves, and removals automatically updated with the local backend.</div>
+    </div>
+
     <button id="btn-save-current" class="btn primary" style="width:100%; justify-content:center;">
       Save current page
     </button>

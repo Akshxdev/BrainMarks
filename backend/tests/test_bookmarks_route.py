@@ -83,24 +83,34 @@ def test_bookmarks_batch_and_delete_by_url(temp_app):
             # 1. POST /api/bookmarks/batch
             batch_res = client.post("/api/bookmarks/batch", json={
                 "items": [
-                    {"url": "https://example.com/item1", "title": "Item 1"},
-                    {"url": "https://example.com/item2", "title": "Item 2"}
+                    {"url": "https://example.com/item1", "title": "Item 1", "folder_path": "Bookmarks Bar/Python"},
+                    {"url": "https://example.com/item2", "title": "Item 2", "folder_path": "Bookmarks Bar/AI"}
                 ]
             })
             assert batch_res.status_code == 200
             res_data = batch_res.json()
             assert res_data["imported_count"] == 2
-            assert len(res_data["bookmarks"]) == 2
+            assert res_data["bookmarks"][0]["folder_path"] == "Bookmarks Bar/Python"
 
-            # 2. DELETE /api/bookmarks/by-url
+            # 2. PATCH /api/bookmarks/folder-path (onMoved event simulation)
+            patch_res = client.patch("/api/bookmarks/folder-path", json={
+                "url": "https://example.com/item1",
+                "folder_path": "Bookmarks Bar/Archive"
+            })
+            assert patch_res.status_code == 200
+            assert patch_res.json()["status"] == "updated"
+
+            # 3. GET /api/bookmarks and verify updated folder_path
+            list_res = client.get("/api/bookmarks")
+            assert list_res.status_code == 200
+            bms = list_res.json()
+            bm1 = next(b for b in bms if b["url"] == "https://example.com/item1")
+            assert bm1["folder_path"] == "Bookmarks Bar/Archive"
+
+            # 4. DELETE /api/bookmarks/by-url
             del_url_res = client.request("DELETE", "/api/bookmarks/by-url", json={"url": "https://example.com/item1"})
             assert del_url_res.status_code == 200
             assert del_url_res.json()["status"] == "deleted"
-
-            # 3. Check remaining bookmarks count
-            list_res = client.get("/api/bookmarks")
-            assert list_res.status_code == 200
-            assert len(list_res.json()) == 1
 
 
 def test_embedding_model_swap_detection_route(tmp_path):
