@@ -55,22 +55,25 @@ export async function searchBookmarks(query: string, top_k = 10): Promise<Search
 }
 
 export type ChatEvent =
+  | { type: "thread_id"; thread_id: string }
   | { type: "token"; content: string }
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }
   | { type: "end" }
   | { type: "error"; error: string }
 
-// Stream /api/chat over SSE; calls onEvent per frame, resolves on end/error
+// Stream /api/chat over SSE; calls onEvent per frame, resolves on end/error.
+// threadId is optional — omit for a new session, pass one to resume (checkpointed).
 export async function streamChat(
   query: string,
   onEvent: (ev: ChatEvent) => void,
   signal?: AbortSignal,
+  threadId?: string,
 ): Promise<void> {
   const r = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, stream: true }),
+    body: JSON.stringify({ query, stream: true, thread_id: threadId ?? null }),
     signal,
   })
   if (!r.ok || !r.body) throw new Error(`chat ${r.status}`)
