@@ -5,6 +5,7 @@ server:
   host: "127.0.0.1"
 
 llm:
+  provider: "ollama"
   base_url: "http://localhost:11434/v1"
   api_key: "ollama"
   model: "llama3.2:3b"
