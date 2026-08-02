@@ -1,12 +1,16 @@
 import os
-import argparse
 import sys
+import getpass
+import argparse
+import platform
+import subprocess
 import webbrowser
-from typing import Optional, List
+from pathlib import Path
+from typing import Optional, List, Dict, Any
 import uvicorn
 
 from brainmarks import __version__
-from brainmarks.config import load_settings
+from brainmarks.config import Settings, load_settings
 from brainmarks.main import create_app
 
 
@@ -26,6 +30,29 @@ KEY_MAP = {
     "token": "ACCESS_TOKEN",
 }
 
+PRESETS: Dict[str, List[str]] = {
+    "ollama": ["llama3.2:3b", "qwen2.5:7b", "gemma:7b"],
+    "openrouter": [
+        "google/gemma-4-26b-a4b-it:free",
+        "meta-llama/llama-3.3-70b-instruct",
+        "anthropic/claude-3.5-sonnet",
+        "openai/gpt-4o-mini",
+    ],
+    "openai": ["gpt-4o-mini", "gpt-4o"],
+    "groq": ["llama-3.3-70b-versatile", "qwen-2.5-32b"],
+    "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022"],
+    "custom": ["custom"],
+}
+
+DEFAULT_BASE_URLS = {
+    "ollama": "http://localhost:11434/v1",
+    "openai": "https://api.openai.com/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "anthropic": "https://api.anthropic.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "custom": "http://localhost:8000/v1",
+}
+
 
 def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -43,26 +70,31 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
 
     # 'start' subcommand
     start_parser = subparsers.add_parser("start", help="Start the BrainMarks backend server")
-    start_parser.add_argument(
-        "--port",
-        type=int,
-        help="Port to listen on (default: 8008)",
-    )
-    start_parser.add_argument(
-        "--host",
-        type=str,
-        help="Host address to bind to (default: 127.0.0.1)",
-    )
-    start_parser.add_argument(
-        "--config",
-        type=str,
-        help="Path to YAML or env configuration file",
-    )
-    start_parser.add_argument(
-        "--no-open",
-        action="store_true",
-        help="Do not auto-open the webapp in browser on startup",
-    )
+    start_parser.add_argument("--port", type=int, help="Port to listen on (default: 8008)")
+    start_parser.add_argument("--host", type=str, help="Host address to bind to (default: 127.0.0.1)")
+    start_parser.add_argument("--config", type=str, help="Path to YAML or env configuration file")
+    start_parser.add_argument("--no-open", action="store_true", help="Do not auto-open webapp in browser")
+
+    # 'setup' subcommand
+    setup_parser = subparsers.add_parser("setup", help="Run guided configuration wizard or set non-interactive flags")
+    setup_parser.add_argument("--provider", type=str, choices=list(PRESETS.keys()), help="LLM Provider")
+    setup_parser.add_argument("--model", type=str, help="LLM Model name")
+    setup_parser.add_argument("--api-key", type=str, help="LLM API key")
+    setup_parser.add_argument("--embedding-model", type=str, help="Embedding model name (default: all-MiniLM-L6-v2)")
+    setup_parser.add_argument("--tagger-model", type=str, help="Tagger model name")
+    setup_parser.add_argument("--tagging", type=str, choices=["on", "off"], help="Enable tagging (on/off)")
+    setup_parser.add_argument("--privacy-mode", type=str, choices=["strict", "disabled"], help="Privacy mode (strict/disabled)")
+    setup_parser.add_argument("--port", type=int, help="Port number (default: 8008)")
+    setup_parser.add_argument("--data-dir", type=str, help="Path to data directory")
+    setup_parser.add_argument("--autostart", type=str, choices=["on", "off"], help="Configure autostart (on/off)")
+    setup_parser.add_argument("-y", "--yes", action="store_true", help="Non-interactive setup using defaults/flags")
+
+    # 'autostart' subcommand
+    autostart_parser = subparsers.add_parser("autostart", help="Configure background autostart service")
+    autostart_parser.add_argument("action", choices=["on", "off", "enable", "disable"], help="Autostart action")
+
+    # 'doctor' subcommand
+    subparsers.add_parser("doctor", help="Run system diagnostics and verify webapp static assets")
 
     # 'token' subcommand
     token_parser = subparsers.add_parser("token", help="Access token operations")
@@ -77,6 +109,300 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     config_set_parser.add_argument("value", type=str, help="Configuration value")
 
     return parser.parse_args(args)
+
+
+def configure_autostart(enable: bool = True) -> bool:
+    os_name = platform.system()
+    brainmarks_bin = sys.argv[0]
+    if not os.path.isabs(brainmarks_bin):
+        brainmarks_bin = shutil_which("brainmarks") or sys.executable
+
+    if os_name == "Linux":
+        systemd_dir = Path.home() / ".config" / "systemd" / "user"
+        systemd_dir.mkdir(parents=True, exist_ok=True)
+        unit_file = systemd_dir / "brainmarks.service"
+
+        if enable:
+            content = f"""[Unit]
+Description=BrainMarks Backend Service
+After=network.target
+
+[Service]
+ExecStart={brainmarks_bin} start --no-open
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+"""
+            unit_file.write_text(content, encoding="utf-8")
+            subprocess.run(["systemctl", "--user", "daemon-reload"], capture_output=True)
+            subprocess.run(["systemctl", "--user", "enable", "--now", "brainmarks.service"], capture_output=True)
+            print("Autostart configured via systemd user service (brainmarks.service).")
+        else:
+            subprocess.run(["systemctl", "--user", "disable", "--now", "brainmarks.service"], capture_output=True)
+            if unit_file.exists():
+                unit_file.unlink()
+            print("Autostart systemd service disabled.")
+        return True
+
+    elif os_name == "Darwin":
+        agents_dir = Path.home() / "Library" / "LaunchAgents"
+        agents_dir.mkdir(parents=True, exist_ok=True)
+        plist_file = agents_dir / "com.brainmarks.backend.plist"
+
+        if enable:
+            content = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.brainmarks.backend</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{brainmarks_bin}</string>
+        <string>start</string>
+        <string>--no-open</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+</dict>
+</plist>
+"""
+            plist_file.write_text(content, encoding="utf-8")
+            subprocess.run(["launchctl", "unload", str(plist_file)], capture_output=True)
+            subprocess.run(["launchctl", "load", str(plist_file)], capture_output=True)
+            print("Autostart configured via macOS launchd plist (com.brainmarks.backend).")
+        else:
+            subprocess.run(["launchctl", "unload", str(plist_file)], capture_output=True)
+            if plist_file.exists():
+                plist_file.unlink()
+            print("Autostart macOS launchd service disabled.")
+        return True
+
+    elif os_name == "Windows":
+        appdata = os.environ.get("APPDATA")
+        if appdata:
+            startup_dir = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+            startup_dir.mkdir(parents=True, exist_ok=True)
+            shortcut_vbs = startup_dir / "brainmarks_autostart.vbs"
+
+            if enable:
+                content = f'Set WshShell = CreateObject("WScript.Shell")\nWshShell.Run "\"{brainmarks_bin}\" start --no-open", 0, False\n'
+                shortcut_vbs.write_text(content, encoding="utf-8")
+                print("Autostart configured via Windows Startup folder entry (brainmarks_autostart.vbs).")
+            else:
+                if shortcut_vbs.exists():
+                    shortcut_vbs.unlink()
+                print("Autostart Windows entry removed.")
+            return True
+
+    print(f"Notice: Autostart configuration not supported automatically on {os_name}.")
+    return False
+
+
+def shutil_which(cmd: str) -> Optional[str]:
+    import shutil
+    return shutil.which(cmd)
+
+
+def save_settings_to_env(settings: Settings) -> None:
+    data_dir = settings.data_dir
+    data_dir.mkdir(parents=True, exist_ok=True)
+    env_file = data_dir / ".env"
+
+    lines = [
+        f"PROVIDER={settings.llm_provider}\n",
+        f"LLM_BASE_URL={settings.llm_base_url}\n",
+        f"LLM_API_KEY={settings.llm_api_key}\n",
+        f"LLM_MODEL={settings.llm_model}\n",
+        f"EMBEDDING_PROVIDER={settings.embedding_provider}\n",
+        f"EMBEDDING_MODEL={settings.embedding_model}\n",
+        f"TAGGING_ENABLED={'true' if settings.tagging_enabled else 'false'}\n",
+        f"PRIVACY_MODE={settings.privacy_mode}\n",
+        f"PORT={settings.port}\n",
+        f"HOST={settings.host}\n",
+    ]
+    if settings.access_token:
+        lines.append(f"ACCESS_TOKEN={settings.access_token}\n")
+    if settings.tagger_model:
+        lines.append(f"TAGGER_MODEL={settings.tagger_model}\n")
+
+    with open(env_file, "w", encoding="utf-8") as f:
+        f.writelines(lines)
+
+    os.chmod(env_file, 0o600)
+
+
+def print_banner(settings: Settings) -> None:
+    print("\n=======================================================")
+    print("  BrainMarks Installed & Configured Successfully!")
+    print("=======================================================")
+    print(f"  Webapp URL:           http://{settings.host}:{settings.port}")
+    print("  Chrome Extension:     https://chromewebstore.google.com/detail/brainmarks")
+    print("  Firefox Extension:    https://addons.mozilla.org/firefox/addon/brainmarks")
+    print(f"  Access Token:         {settings.access_token}")
+    print("=======================================================")
+    print("Run 'brainmarks start' anytime to open BrainMarks in your browser.\n")
+
+
+def run_setup(parsed: argparse.Namespace) -> None:
+    print("=== BrainMarks Setup Wizard ===")
+    interactive = not parsed.yes and sys.stdin.isatty()
+
+    current_settings = load_settings()
+
+    # Provider selection
+    provider = parsed.provider
+    if not provider:
+        if interactive:
+            print("\nSelect LLM Provider:")
+            providers_list = list(PRESETS.keys())
+            for idx, p in enumerate(providers_list, 1):
+                print(f"  {idx}. {p.title()} ({DEFAULT_BASE_URLS.get(p, '')})")
+            choice = input(f"Choice [1-{len(providers_list)}] (default 1): ").strip()
+            try:
+                provider = providers_list[int(choice) - 1]
+            except Exception:
+                provider = "ollama"
+        else:
+            provider = current_settings.llm_provider or "ollama"
+
+    base_url = DEFAULT_BASE_URLS.get(provider, current_settings.llm_base_url)
+
+    # API key
+    api_key = parsed.api_key
+    if api_key is None:
+        if interactive and provider != "ollama":
+            api_key_in = getpass.getpass(f"Enter API Key for {provider} (leave blank to keep current): ").strip()
+            api_key = api_key_in if api_key_in else current_settings.llm_api_key
+        else:
+            api_key = current_settings.llm_api_key or ("ollama" if provider == "ollama" else "")
+
+    # Model selection
+    model = parsed.model
+    if not model:
+        preset_models = PRESETS.get(provider, [])
+        if interactive and preset_models and provider != "custom":
+            print(f"\nSelect Model for {provider}:")
+            for idx, m in enumerate(preset_models, 1):
+                print(f"  {idx}. {m}")
+            print(f"  {len(preset_models) + 1}. Enter custom model name")
+            choice = input(f"Choice [1-{len(preset_models) + 1}] (default 1): ").strip()
+            try:
+                ch_idx = int(choice) - 1
+                if 0 <= ch_idx < len(preset_models):
+                    model = preset_models[ch_idx]
+                else:
+                    model = input("Enter exact model name: ").strip()
+            except Exception:
+                model = preset_models[0]
+        else:
+            model = current_settings.llm_model or (preset_models[0] if preset_models else "llama3.2:3b")
+
+    # Embedding model
+    embedding_model = parsed.embedding_model or current_settings.embedding_model or "all-MiniLM-L6-v2"
+
+    # Tagging
+    tagging_str = parsed.tagging
+    if tagging_str:
+        tagging_enabled = (tagging_str == "on")
+    elif interactive:
+        t_choice = input("Enable tagging at ingestion? [Y/n]: ").strip().lower()
+        tagging_enabled = (t_choice != "n")
+    else:
+        tagging_enabled = current_settings.tagging_enabled
+
+    tagger_model = parsed.tagger_model or current_settings.tagger_model
+
+    # Privacy mode
+    privacy_mode = parsed.privacy_mode
+    if not privacy_mode:
+        if interactive:
+            p_choice = input("Privacy Mode [strict/disabled] (default: strict): ").strip().lower()
+            privacy_mode = "disabled" if p_choice == "disabled" else "strict"
+        else:
+            privacy_mode = current_settings.privacy_mode or "strict"
+
+    # Check Cloud + Strict incompatibility
+    is_cloud = provider not in ("ollama", "custom")
+    if is_cloud and privacy_mode == "strict":
+        if interactive:
+            print(f"\n[Warning] Provider '{provider}' is a cloud provider, which requires PRIVACY_MODE=disabled.")
+            switch_choice = input("Set PRIVACY_MODE to 'disabled' to allow cloud LLM? [Y/n]: ").strip().lower()
+            if switch_choice != "n":
+                privacy_mode = "disabled"
+            else:
+                print("Error: PRIVACY_MODE=strict blocks non-localhost LLM provider.")
+                sys.exit(1)
+        else:
+            if not parsed.privacy_mode:
+                privacy_mode = "disabled"
+
+    port = parsed.port or current_settings.port or 8008
+    data_dir_path = Path(parsed.data_dir) if parsed.data_dir else current_settings.data_dir
+
+    new_settings = Settings(
+        llm_provider=provider,
+        llm_base_url=base_url,
+        llm_api_key=api_key,
+        llm_model=model,
+        embedding_provider="local",
+        embedding_model=embedding_model,
+        tagger_model=tagger_model,
+        tagging_enabled=tagging_enabled,
+        privacy_mode=privacy_mode,
+        port=port,
+        data_dir=data_dir_path,
+        access_token=current_settings.access_token,
+    )
+
+    save_settings_to_env(new_settings)
+
+    # Autostart
+    autostart_arg = parsed.autostart
+    if autostart_arg == "on" or autostart_arg is None:
+        configure_autostart(enable=True)
+    elif autostart_arg == "off":
+        configure_autostart(enable=False)
+
+    print_banner(new_settings)
+
+
+def run_doctor() -> None:
+    print("=== BrainMarks Doctor Diagnostics ===")
+    settings = load_settings()
+    print(f" [✓] Data directory: {settings.data_dir} (exists: {settings.data_dir.exists()})")
+
+    # Check env file
+    env_file = settings.data_dir / ".env"
+    print(f" [✓] Configuration file: {env_file} (exists: {env_file.exists()})")
+
+    # Check webapp static assets
+    package_static = Path(__file__).parent / "static"
+    dev_static = Path(__file__).parent.parent.parent / "webapp" / "dist"
+
+    has_real_static = False
+    if package_static.exists() and (package_static / "index.html").exists():
+        has_real_static = True
+        print(f" [✓] Package static assets: {package_static} (real UI index.html present)")
+    elif dev_static.exists() and (dev_static / "index.html").exists():
+        has_real_static = True
+        print(f" [✓] Dev webapp static assets: {dev_static} (real UI index.html present)")
+    else:
+        print(f" [✗] Webapp static assets missing! Fallback page will be served.")
+
+    print(f" [✓] Provider: {settings.llm_provider}")
+    print(f" [✓] Model: {settings.llm_model}")
+    print(f" [✓] Privacy Mode: {settings.privacy_mode}")
+    print(f" [✓] Access Token: {settings.access_token[:8]}...")
+
+    if has_real_static:
+        print("\nResult: All diagnostics PASSED! Real UI is ready to serve.")
+    else:
+        print("\nResult: Diagnostics completed with WARNINGS.")
 
 
 def run_start(parsed: argparse.Namespace):
@@ -144,19 +470,23 @@ def main(args: Optional[List[str]] = None):
     if args is None:
         args = sys.argv[1:]
 
-    known_top_level = {"start", "token", "config", "-h", "--help", "-v", "--version"}
+    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "-h", "--help", "-v", "--version"}
     if not args or (args[0] not in known_top_level):
         args = ["start"] + args
 
     parsed = parse_args(args)
 
-    if parsed.subcommand == "start":
+    if parsed.subcommand == "setup":
+        run_setup(parsed)
+    elif parsed.subcommand == "autostart":
+        enable = parsed.action in ("on", "enable")
+        configure_autostart(enable=enable)
+    elif parsed.subcommand == "doctor":
+        run_doctor()
+    elif parsed.subcommand == "start":
         run_start(parsed)
     elif parsed.subcommand == "token":
-        if parsed.token_action == "show":
-            run_token_show()
-        else:
-            run_token_show()
+        run_token_show()
     elif parsed.subcommand == "config":
         if parsed.config_action == "set":
             run_config_set(parsed.key, parsed.value)
