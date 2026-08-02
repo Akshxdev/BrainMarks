@@ -167,9 +167,17 @@ export function LibraryView() {
           {loading ? (
             <p className="p-8 text-sm text-muted-foreground">Loading…</p>
           ) : rows.length === 0 ? (
-            <p className="p-8 text-sm text-muted-foreground">
-              No items in {activeTab} yet — import from extension or click + Add source.
-            </p>
+            <div className="mx-auto max-w-md p-8 text-center">
+              <div className="rounded-lg border border-border/80 bg-card/60 p-6 shadow-md">
+                <div className="mb-2 text-sm font-semibold text-foreground">No {activeTab} yet</div>
+                <p className="text-xs text-muted-foreground leading-relaxed mb-4">
+                  Import bookmarks directly using the BrainMarks browser extension, or click below to ingest a web page URL.
+                </p>
+                <Button size="sm" onClick={() => setShowAddModal(true)}>
+                  + Add source URL
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="p-2">
               {rows.map((b, idx) => {

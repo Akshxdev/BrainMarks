@@ -52,44 +52,53 @@ export function DashboardView() {
       </Topbar>
       <ScrollArea className="flex-1">
         <div className="mx-auto max-w-4xl p-6">
+          {!health && (
+            <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-4 text-xs text-destructive flex items-center justify-between">
+              <div>
+                <strong className="font-semibold">Backend Offline:</strong> BrainMarks server is unreachable at http://127.0.0.1:8008.
+              </div>
+              <span className="text-[11px] font-mono text-muted-foreground">run: brainmarks start</span>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
               <Card>
                 <CardContent className="pt-5">
-                  <div className="text-3xl font-medium tracking-tight">
+                  <div className="text-3xl font-bold tracking-tight text-foreground">
                     <CountUp value={bookmarks.total} />
                   </div>
-                  <div className="text-xs text-muted-foreground">Bookmarks</div>
+                  <div className="text-xs font-medium text-muted-foreground mt-1">Bookmarks</div>
                 </CardContent>
               </Card>
             </motion.div>
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.05 }}>
               <Card>
                 <CardContent className="pt-5">
-                  <div className="text-3xl font-medium tracking-tight text-accent">
+                  <div className="text-3xl font-bold tracking-tight text-accent">
                     <CountUp value={indexed} />
                   </div>
-                  <div className="text-xs text-muted-foreground">Indexed</div>
+                  <div className="text-xs font-medium text-muted-foreground mt-1">Indexed</div>
                 </CardContent>
               </Card>
             </motion.div>
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.1 }}>
               <Card>
                 <CardContent className="pt-5">
-                  <div className="text-3xl font-medium tracking-tight text-destructive">
+                  <div className="text-3xl font-bold tracking-tight text-destructive">
                     <CountUp value={bookmarks.dead} />
                   </div>
-                  <div className="text-xs text-muted-foreground">Dead links</div>
+                  <div className="text-xs font-medium text-muted-foreground mt-1">Dead links</div>
                 </CardContent>
               </Card>
             </motion.div>
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.15 }}>
               <Card>
                 <CardContent className="pt-5">
-                  <div className="text-3xl font-medium tracking-tight">
+                  <div className="text-3xl font-bold tracking-tight text-foreground">
                     {health?.version ?? "—"}
                   </div>
-                  <div className="text-xs text-muted-foreground">Backend version</div>
+                  <div className="text-xs font-medium text-muted-foreground mt-1">Backend version</div>
                 </CardContent>
               </Card>
             </motion.div>

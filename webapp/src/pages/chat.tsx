@@ -182,24 +182,41 @@ export function ChatView() {
 
       {/* Conversation as terminal output */}
       <ScrollArea className="flex-1" ref={scrollRef}>
-        <div className="mx-auto max-w-3xl px-5 py-4">
+        <div className="mx-auto max-w-3xl px-5 py-6">
           {entries.length === 0 && (
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4 }}
-              className="mt-12 space-y-1 text-[13px] leading-relaxed"
+              className="my-8 rounded-lg border border-border/80 bg-card/80 p-6 text-center shadow-xl backdrop-blur-sm"
             >
-              <p className="text-muted-foreground">
-                <span className="text-accent">#</span> brainmarks — agentic bookmark RAG
+              <div className="mb-2 text-base font-semibold text-accent">
+                # brainmarks — agentic bookmark RAG
+              </div>
+              <p className="mx-auto max-w-md text-xs leading-relaxed text-muted-foreground">
+                Ask questions across all your saved bookmarks. Grounded in local vector & BM25 hybrid search.
               </p>
-              <p className="text-muted-foreground/70">
-                $ ask about your bookmarks. retrieval: llamaindex · agent: langgraph · llm:{" "}
-                {health?.llm_model ?? "litellm"}
-              </p>
-              <p className="text-muted-foreground/50">
-                $ e.g. "what was that article about local-first architecture?"
-              </p>
+
+              <div className="mt-6 flex flex-col gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+                  Try asking
+                </span>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {[
+                    "What are the main topics in my saved bookmarks?",
+                    "Summarize recent articles about AI and system design",
+                    "Explain local-first software architecture concepts",
+                  ].map((suggestion, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => setInput(suggestion)}
+                      className="rounded border border-border/60 bg-muted/40 px-3 py-1.5 text-left text-xs text-secondary-foreground transition-all hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
+                    >
+                      ❯ {suggestion}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </motion.div>
           )}
           <AnimatePresence initial={false}>
@@ -272,10 +289,10 @@ export function ChatView() {
         </div>
       </ScrollArea>
 
-      {/* Composer — the prompt line */}
-      <div className="shrink-0 border-t border-border bg-card px-4 py-3">
-        <div className="mx-auto flex max-w-3xl items-center gap-2">
-          <span className="text-accent">{busy ? "…" : "❯"}</span>
+      {/* Composer — framed & pinned to bottom */}
+      <div className="shrink-0 border-t border-border bg-card/90 px-4 py-3 shadow-2xl backdrop-blur-md">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-md border border-border/80 bg-background/80 px-3 py-2">
+          <span className="text-accent font-bold">{busy ? "…" : "❯"}</span>
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -285,8 +302,8 @@ export function ChatView() {
                 void send()
               }
             }}
-            placeholder="ask anything…"
-            className="flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground/50"
+            placeholder="ask anything about your bookmarks…"
+            className="flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
             autoFocus
           />
           {busy && (
@@ -294,7 +311,7 @@ export function ChatView() {
               className="text-[11px] text-muted-foreground hover:text-foreground"
               onClick={() => abortRef.current?.abort()}
             >
-              ^C
+              ^C abort
             </button>
           )}
         </div>
