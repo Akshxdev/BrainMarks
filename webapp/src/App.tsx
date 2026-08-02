@@ -10,7 +10,9 @@ export default function App() {
 
   return (
     <Shell view={view} onNavigate={setView}>
-      {view === "chat" && <ChatView />}
+      <div className={view === "chat" ? "flex flex-1 flex-col h-full overflow-hidden" : "hidden"}>
+        <ChatView />
+      </div>
       {view === "library" && <LibraryView />}
       {view === "dashboard" && <DashboardView />}
       {view === "admin" && <AdminView />}
