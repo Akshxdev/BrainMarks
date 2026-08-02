@@ -12,6 +12,8 @@ __pycache__/
 venv/
 dist/
 build/
+backend/brainmarks/static/
+
 
 # Agents / IDE state
 .agents/

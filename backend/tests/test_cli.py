@@ -1,8 +1,13 @@
-from brainmarks.cli import parse_args
+import os
+from pathlib import Path
+from unittest.mock import patch, MagicMock
+from brainmarks.cli import parse_args, main, run_token_show, run_config_set
+from brainmarks.config import load_settings
 
 
 def test_cli_default_args():
-    args = parse_args([])
+    args = parse_args(["start"])
+    assert args.subcommand == "start"
     assert args.port is None
     assert args.host is None
     assert args.config is None
@@ -11,12 +16,42 @@ def test_cli_default_args():
 
 def test_cli_custom_args():
     args = parse_args([
+        "start",
         "--port", "9000",
         "--host", "0.0.0.0",
         "--config", "config.yaml",
         "--no-open"
     ])
+    assert args.subcommand == "start"
     assert args.port == 9000
     assert args.host == "0.0.0.0"
     assert args.config == "config.yaml"
     assert args.no_open is True
+
+
+def test_cli_token_show(capsys, tmp_path):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        run_token_show()
+        captured = capsys.readouterr()
+        assert "Access Token:" in captured.out
+        assert len(captured.out.strip().split(":")[-1].strip()) == 32
+
+
+def test_cli_config_set(capsys, tmp_path):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        run_config_set("PRIVACY_MODE", "disabled")
+        captured = capsys.readouterr()
+        assert "Updated configuration: PRIVACY_MODE = disabled" in captured.out
+
+        # Verify persisted in .env
+        env_file = tmp_path / ".env"
+        assert env_file.exists()
+        content = env_file.read_text()
+        assert "PRIVACY_MODE=disabled" in content
+
+
+def test_cli_main_routing(tmp_path):
+    with patch("brainmarks.cli.uvicorn.run"):
+        with patch("webbrowser.open"):
+            with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+                main(["start", "--no-open", "--port", "8008"])

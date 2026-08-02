@@ -5,7 +5,8 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, System
 
 from brainmarks.agent.tools import format_untrusted_source, extract_page_text, create_agent_tools
 from brainmarks.agent.state import AgentState
-from brainmarks.agent.graph import build_agent_graph, run_agent, ChatLiteLLM, SYSTEM_PROMPT
+from brainmarks.agent.graph import build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT
+
 from brainmarks.config import Settings
 from brainmarks.main import create_app
 from brainmarks.db.sqlite import SQLiteStore
@@ -250,3 +251,61 @@ def test_chat_api_route(tmp_path):
         assert stream_res.status_code == 200
         assert "text/event-stream" in stream_res.headers["content-type"]
         assert 'data: {"type": "token", "content": "Hello"}' in stream_res.text
+
+
+@pytest.mark.asyncio
+async def test_litellm_astream_direct_yielding():
+    chat_llm = ChatLiteLLM(model="openrouter/openai/gpt-4o", api_key="test_key")
+
+    mock_chunk1 = MagicMock()
+    mock_chunk1.choices = [MagicMock()]
+    mock_chunk1.choices[0].delta.content = "Hello "
+
+    mock_chunk2 = MagicMock()
+    mock_chunk2.choices = [MagicMock()]
+    mock_chunk2.choices[0].delta.content = "world!"
+
+    async def mock_acompletion_stream(*args, **kwargs):
+        yield mock_chunk1
+        yield mock_chunk2
+
+    with patch("litellm.acompletion", side_effect=mock_acompletion_stream):
+        chunks = [c async for c in chat_llm._astream([HumanMessage(content="Hi")])]
+        assert len(chunks) == 2
+        assert chunks[0].message.content == "Hello "
+        assert chunks[1].message.content == "world!"
+
+
+@pytest.mark.asyncio
+async def test_provider_prefixed_model_in_build_agent_graph():
+    # 1. Model needs prefixing
+    settings = Settings(llm_provider="openrouter", llm_model="google/gemma-2-9b-it", privacy_mode="disabled")
+    graph = build_agent_graph(settings=settings)
+    assert graph is not None
+
+    # 2. Model already prefixed (should not double-prefix)
+    settings_prefixed = Settings(llm_provider="openrouter", llm_model="openrouter/google/gemma-2-9b-it", privacy_mode="disabled")
+    graph2 = build_agent_graph(settings=settings_prefixed)
+    assert graph2 is not None
+
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_with_real_astream():
+    settings = Settings(llm_provider="openrouter", llm_model="openai/gpt-4o", privacy_mode="disabled")
+
+    mock_chunk = MagicMock()
+    mock_chunk.choices = [MagicMock()]
+    mock_chunk.choices[0].delta.content = "Streaming token"
+
+    async def mock_acompletion_stream(*args, **kwargs):
+        yield mock_chunk
+
+    with patch("litellm.acompletion", side_effect=mock_acompletion_stream):
+        events = []
+        async for event in stream_agent_events("Hello agent", settings=settings):
+            events.append(event)
+
+        assert any('{"type": "thread_id"' in e for e in events)
+        assert any('{"type": "token", "content": "Streaming token"}' in e for e in events)
+        assert any('{"type": "end"}' in e for e in events)
+

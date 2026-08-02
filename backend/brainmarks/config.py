@@ -1,11 +1,13 @@
 import os
 import ipaddress
+import secrets
 from urllib.parse import urlparse
 from typing import Optional, Dict, Any
 from pathlib import Path
 from pydantic import BaseModel, Field, model_validator
 from dotenv import load_dotenv, dotenv_values
 import yaml
+
 
 
 PROVIDER_BASE_URLS: Dict[str, str] = {
@@ -65,6 +67,10 @@ class Settings(BaseModel):
 
     # Privacy mode: 'strict' or 'disabled'
     privacy_mode: str = Field(default="strict")
+
+    # Access token for API / extension auth
+    access_token: str = Field(default="")
+
 
     @model_validator(mode="after")
     def validate_provider_and_privacy(self) -> "Settings":
@@ -186,6 +192,28 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         tagger_base_url=get_val("TAGGER_BASE_URL", ["tagger", "base_url"], None) or None,
         tagging_enabled=tagging_enabled,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
+        access_token="",
     )
 
+    token_val = get_val("ACCESS_TOKEN", ["security", "access_token"], get_val("TOKEN", ["security", "token"], None))
+    if not token_val:
+        token_val = secrets.token_hex(16)
+        # Persist generated ACCESS_TOKEN to data_dir/.env if not present
+        try:
+            data_dir.mkdir(parents=True, exist_ok=True)
+            env_file = data_dir / ".env"
+            existing_lines = []
+            if env_file.exists() and env_file.is_file():
+                with open(env_file, "r", encoding="utf-8") as f:
+                    existing_lines = f.readlines()
+            if not any(line.strip().startswith("ACCESS_TOKEN=") for line in existing_lines):
+                with open(env_file, "a", encoding="utf-8") as f:
+                    f.write(f"ACCESS_TOKEN={token_val}\n")
+                os.chmod(env_file, 0o600)
+        except Exception:
+            pass
+
+    settings.access_token = str(token_val)
+
     return settings
+

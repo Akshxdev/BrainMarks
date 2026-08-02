@@ -56,6 +56,10 @@ brainmarks = "brainmarks.cli:main"
 [tool.setuptools.packages.find]
 where = ["backend"]
 
+[tool.setuptools.package-data]
+brainmarks = ["static/*", "static/**/*"]
+
 [tool.pyright]
 extraPaths = ["backend"]
+
 
