@@ -8,6 +8,7 @@ from brainmarks.agent.state import AgentState
 from brainmarks.agent.graph import (
     build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT,
     plan_query, parse_plan, tool_reasoning, reasoning_capable, reasoning_field,
+    friendly_error_message,
 )
 
 from brainmarks.config import Settings
@@ -205,6 +206,25 @@ def test_tool_reasoning_is_structured_summary():
     assert tool_reasoning({"name": "fetch_page", "args": {"url": "https://x.dev/a"}}) == \
         "needs https://x.dev/a → calling fetch_page"
     assert tool_reasoning({"name": "web_search", "args": {}}) == "→ calling web_search"
+
+
+def test_friendly_error_mapping_hides_raw_detail():
+    # litellm timeout → friendly provider_timeout, no stack/metadata
+    err = RuntimeError("litellm.Timeout: Timeout Error: OpenrouterException - Message: Provider timed out after 11245ms, Metadata: {'error_type': 'timeout'}")
+    mapped = friendly_error_message(err)
+    assert mapped["code"] == "provider_timeout"
+    assert "11245ms" not in mapped["error"]
+    assert "Metadata" not in mapped["error"]
+
+    class _FakeLitellmAuthError(Exception):
+        pass
+    _FakeLitellmAuthError.__module__ = "litellm.exceptions"
+    auth = friendly_error_message(_FakeLitellmAuthError("AuthenticationError: invalid api key"))
+    assert auth["code"] == "provider_auth"
+
+    # Non-provider error keeps internal_error but is still bounded
+    generic = friendly_error_message(ValueError("boom"))
+    assert generic["code"] == "internal_error"
 
 
 def test_reasoning_capable_allowlist():

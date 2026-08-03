@@ -1,9 +1,10 @@
 from typing import Optional
+import logging
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from brainmarks.agent.graph import run_agent, stream_agent_events
+from brainmarks.agent.graph import run_agent, stream_agent_events, friendly_error_message
 from brainmarks.routes.search import SearchFilters, filters_to_dict
 
 
@@ -52,4 +53,5 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
             )
             return result
         except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
+            logging.getLogger(__name__).exception("chat request failed")
+            raise HTTPException(status_code=500, detail=friendly_error_message(e)["error"])

@@ -232,7 +232,7 @@ export type ChatEvent =
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }
   | { type: "end" }
-  | { type: "error"; error: string }
+  | { type: "error"; error: string; code?: string }
 
 // Stream /api/chat over SSE; calls onEvent per frame, resolves on end/error.
 // threadId is optional — omit for a new session, pass one to resume (checkpointed).
