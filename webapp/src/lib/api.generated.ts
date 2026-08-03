@@ -202,6 +202,8 @@ export interface components {
       tagging_enabled?: boolean | null;
       /** Memory Enabled */
       memory_enabled?: boolean | null;
+      /** Cognee Enabled */
+      cognee_enabled?: boolean | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
