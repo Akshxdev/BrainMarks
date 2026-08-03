@@ -15,6 +15,7 @@ from brainmarks.pipeline.ingest import IngestionPipeline
 from brainmarks.pipeline.tagger import Tagger
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.memory.store import LocalMemory
+from brainmarks.memory.graph_store import GraphMemory
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -29,10 +30,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     tagger = Tagger(settings)
     pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
     retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store)
-    memory_store = LocalMemory(
-        data_dir=settings.data_dir / "memory",
-        embedding_fn=getattr(vector_store, "_embedding_fn", None)
-    ) if settings.memory_enabled else None
+    memory_store = None
+    if settings.memory_enabled:
+        if settings.cognee_enabled:
+            memory_store = GraphMemory(data_dir=settings.data_dir / "memory")
+        else:
+            memory_store = LocalMemory(
+                data_dir=settings.data_dir / "memory",
+                embedding_fn=getattr(vector_store, "_embedding_fn", None)
+            )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

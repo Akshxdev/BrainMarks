@@ -22,6 +22,7 @@ class UpdateConfigRequest(BaseModel):
     tagger_base_url: Optional[str] = None
     tagging_enabled: Optional[bool] = None
     memory_enabled: Optional[bool] = None
+    cognee_enabled: Optional[bool] = None
     privacy_mode: Optional[str] = None
 
 
@@ -62,6 +63,15 @@ async def update_config(request: Request, body: UpdateConfigRequest):
     # Update app state
     request.app.state.settings = new_settings
 
+    # Reversible Cognee: disabling removes the graph store (with UI confirm).
+    if current_settings.cognee_enabled and not new_settings.cognee_enabled:
+        memory = getattr(request.app.state, "memory", None)
+        if memory is not None:
+            try:
+                await memory.clear()
+            except Exception:
+                pass
+
     # Persist updated settings to .env in data_dir (0600 permissions)
     try:
         env_file = new_settings.data_dir / ".env"
@@ -75,6 +85,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"EMBEDDING_MODEL={new_settings.embedding_model}\n",
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
             f"MEMORY_ENABLED={'true' if new_settings.memory_enabled else 'false'}\n",
+            f"COGNEE_ENABLED={'true' if new_settings.cognee_enabled else 'false'}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
         ]
         if new_settings.access_token:
