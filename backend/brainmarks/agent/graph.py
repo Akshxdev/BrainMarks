@@ -15,7 +15,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from brainmarks.config import Settings, load_settings
+from brainmarks.config import Settings, load_settings, resolve_litellm_model
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
@@ -98,15 +98,7 @@ def build_llm(settings: Optional[Settings] = None, llm_override: Optional[Any] =
         settings = load_settings()
     if llm_override is not None:
         return llm_override
-    # LiteLLM requires provider-prefixed model strings (e.g. "openrouter/google/gemma...").
-    # Prefix when provider is not ollama/custom and the model doesn't already have a prefix.
-    provider = (settings.llm_provider or "").lower()
-    raw_model = settings.llm_model or ""
-    needs_prefix = (
-        provider not in ("ollama", "custom", "")
-        and not raw_model.startswith(f"{provider}/")
-    )
-    litellm_model = f"{provider}/{raw_model}" if needs_prefix else raw_model
+    litellm_model = resolve_litellm_model(settings.llm_provider, settings.llm_model)
     return ChatLiteLLM(
         model=litellm_model,
         api_key=settings.llm_api_key,
