@@ -20,6 +20,70 @@ from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
 
 
+PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
+Given the user's question, write a short execution plan BEFORE any tool action is taken.
+The plan has a one-sentence goal and an ordered list of steps. Steps should name the tools you
+intend to use (search_bookmarks, fetch_page, web_search) and what you will look up.
+Respond with ONLY a JSON object of the form:
+{"goal": "<one sentence goal>", "steps": ["<step 1>", "<step 2>", ...]}
+Do not include markdown, explanations, or any text outside the JSON object."""
+
+
+def default_plan(query: str) -> Dict[str, Any]:
+    return {"goal": query, "steps": ["search_bookmarks", "synthesize answer"]}
+
+
+def parse_plan(text: str) -> Optional[Dict[str, Any]]:
+    try:
+        start = text.find("{")
+        end = text.rfind("}")
+        data = json.loads(text[start:end + 1])
+        steps = data.get("steps")
+        goal = data.get("goal")
+        if isinstance(steps, list) and steps:
+            return {"goal": str(goal or ""), "steps": [str(s) for s in steps][:6]}
+    except Exception:
+        pass
+    return None
+
+
+async def plan_query(llm: Any, query: str) -> Dict[str, Any]:
+    """Ask the LLM for an execution plan; fall back to a default on any failure."""
+    if not query:
+        return default_plan(query)
+    try:
+        resp = await llm.ainvoke([SystemMessage(content=PLAN_PROMPT), HumanMessage(content=query)])
+        content = getattr(resp, "content", "") or ""
+        parsed = parse_plan(str(content))
+        if parsed:
+            return parsed
+    except Exception:
+        pass
+    return default_plan(query)
+
+
+def build_llm(settings: Optional[Settings] = None, llm_override: Optional[Any] = None) -> Any:
+    if settings is None:
+        settings = load_settings()
+    if llm_override is not None:
+        return llm_override
+    # LiteLLM requires provider-prefixed model strings (e.g. "openrouter/google/gemma...").
+    # Prefix when provider is not ollama/custom and the model doesn't already have a prefix.
+    provider = (settings.llm_provider or "").lower()
+    raw_model = settings.llm_model or ""
+    needs_prefix = (
+        provider not in ("ollama", "custom", "")
+        and not raw_model.startswith(f"{provider}/")
+    )
+    litellm_model = f"{provider}/{raw_model}" if needs_prefix else raw_model
+    return ChatLiteLLM(
+        model=litellm_model,
+        api_key=settings.llm_api_key,
+        api_base=settings.llm_base_url,
+        temperature=0.0
+    )
+
+
 SYSTEM_PROMPT = """You are BrainMarks, an intelligent, agentic AI bookmark and web source assistant.
 Your goal is to provide accurate, helpful, and synthesized answers to the user's natural language questions based on their saved bookmarks and web content.
 
@@ -196,21 +260,7 @@ def build_agent_graph(
     if llm_override is not None:
         llm = llm_override
     else:
-        # LiteLLM requires provider-prefixed model strings (e.g. "openrouter/google/gemma...").
-        # Prefix when provider is not ollama/custom and the model doesn't already have a prefix.
-        provider = (settings.llm_provider or "").lower()
-        raw_model = settings.llm_model or ""
-        needs_prefix = (
-            provider not in ("ollama", "custom", "")
-            and not raw_model.startswith(f"{provider}/")
-        )
-        litellm_model = f"{provider}/{raw_model}" if needs_prefix else raw_model
-        llm = ChatLiteLLM(
-            model=litellm_model,
-            api_key=settings.llm_api_key,
-            api_base=settings.llm_base_url,
-            temperature=0.0
-        )
+        llm = build_llm(settings, llm_override)
 
     llm_with_tools = llm.bind_tools(tools)
 
@@ -220,7 +270,16 @@ def build_agent_graph(
             messages = [SystemMessage(content=SYSTEM_PROMPT)] + messages
 
         response = await llm_with_tools.ainvoke(messages)
-        return {"messages": [response]}
+        update: Dict[str, Any] = {"messages": [response]}
+        if getattr(response, "tool_calls", None):
+            # Plan revision: append each observed tool step after tool results.
+            prior = list(state.get("plan") or [])
+            new_steps = []
+            for tc in response.tool_calls:
+                name = tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", "?")
+                new_steps.append(str(name))
+            update["plan"] = prior + new_steps
+        return update
 
     tool_node = ToolNode(tools)
 
@@ -247,13 +306,17 @@ async def run_agent(
         thread_id = str(uuid.uuid4())
 
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    llm = build_llm(settings, llm_override)
+    plan = await plan_query(llm, query)
     graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
         "query": query,
         "context": [],
-        "citations": []
+        "citations": [],
+        "plan": plan["steps"],
+        "goal": plan["goal"]
     }
 
     final_state = await graph.ainvoke(initial_state, config=config)
@@ -274,6 +337,8 @@ async def run_agent(
         "thread_id": thread_id,
         "query": query,
         "answer": answer,
+        "plan": final_state.get("plan") or plan["steps"],
+        "goal": final_state.get("goal") or plan["goal"],
         "messages": [m.model_dump() if hasattr(m, "model_dump") else str(m) for m in messages],
         "tool_calls": tool_calls_executed
     }
@@ -291,17 +356,22 @@ async def stream_agent_events(
         thread_id = str(uuid.uuid4())
 
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+    llm = build_llm(settings, llm_override)
+    plan = await plan_query(llm, query)
     graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
         "query": query,
         "context": [],
-        "citations": []
+        "citations": [],
+        "plan": plan["steps"],
+        "goal": plan["goal"]
     }
 
     try:
         yield f"data: {json.dumps({'type': 'thread_id', 'thread_id': thread_id})}\n\n"
+        yield f"data: {json.dumps({'type': 'plan', 'goal': plan['goal'], 'steps': plan['steps']})}\n\n"
         tokens_emitted = False
 
         async for event in graph.astream_events(input=initial_state, config=config, version="v2"):
