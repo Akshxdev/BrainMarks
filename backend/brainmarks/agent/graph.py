@@ -185,13 +185,15 @@ def build_agent_graph(
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
-    checkpointer: Optional[Any] = agent_checkpointer
+    checkpointer: Optional[Any] = agent_checkpointer,
+    filters: Optional[Dict[str, Any]] = None
 ):
     """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
         settings = load_settings()
 
-    tools = create_agent_tools(retriever=retriever)
+    filters_holder: Dict[str, Any] = {"filters": filters}
+    tools = create_agent_tools(retriever=retriever, filters_holder=filters_holder)
 
     if llm_override is not None:
         llm = llm_override
@@ -240,14 +242,15 @@ async def run_agent(
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
-    thread_id: Optional[str] = None
+    thread_id: Optional[str] = None,
+    filters: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """Execute the agent graph for a given query, supporting thread checkpointing."""
     if not thread_id:
         thread_id = str(uuid.uuid4())
 
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -284,14 +287,15 @@ async def stream_agent_events(
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
-    thread_id: Optional[str] = None
+    thread_id: Optional[str] = None,
+    filters: Optional[Dict[str, Any]] = None
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
     if not thread_id:
         thread_id = str(uuid.uuid4())
 
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
