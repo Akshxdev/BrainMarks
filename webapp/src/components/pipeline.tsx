@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from "motion/react"
 
-export type Stage = "idle" | "retrieve" | "fuse" | "synthesize" | "error"
+export type Stage = "idle" | "plan" | "retrieve" | "fuse" | "synthesize" | "error"
 
 const STAGES: { key: Stage; label: string; hint: string }[] = [
+  { key: "plan", label: "PLAN", hint: "plan-then-execute" },
   { key: "retrieve", label: "RETRIEVE", hint: "vector · bm25" },
   { key: "fuse", label: "FUSE", hint: "rrf · dedupe" },
   { key: "synthesize", label: "SYNTHESIZE", hint: "langgraph · litellm" },

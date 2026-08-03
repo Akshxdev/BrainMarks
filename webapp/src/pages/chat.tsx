@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { PipelineViz, type Stage } from "@/components/pipeline"
+import { TracePanel, type TraceEvent } from "@/components/trace-panel"
 import { streamChat, getHealth, type ChatEvent, type Health } from "@/lib/api"
 
 type Entry =
@@ -9,6 +10,7 @@ type Entry =
   | { kind: "assistant"; text: string; tools: string[] }
   | { kind: "tool"; text: string }
   | { kind: "plan"; text: string }
+  | { kind: "reasoning"; text: string }
   | { kind: "error"; text: string }
 
 const TOPICS = ["all", "python", "ai", "systems"]
@@ -61,14 +63,22 @@ export function ChatView() {
           if (ev.type === "thread_id") {
             setThreadId(ev.thread_id)
           } else if (ev.type === "plan") {
+            setStage("plan")
             setEntries((e) => [...e, { kind: "plan", text: `[plan] ${ev.goal} — ${ev.steps.join(" → ")}` }])
+          } else if (ev.type === "reasoning") {
+            setStage("plan")
+            setEntries((e) => [...e, { kind: "reasoning", text: `[reasoning] ${ev.text}` }])
           } else if (ev.type === "token") {
             setStage("synthesize")
             setEntries((e) => {
               const next = [...e]
-              const last = next[next.length - 1]
-              next[next.length - 1] =
-                last.kind === "assistant" ? { ...last, text: last.text + ev.content } : last
+              for (let i = next.length - 1; i >= 0; i--) {
+                const last = next[i]
+                if (last.kind === "assistant") {
+                  next[i] = { ...last, text: last.text + ev.content }
+                  break
+                }
+              }
               return next
             })
           } else if (ev.type === "tool_start") {
@@ -183,6 +193,11 @@ export function ChatView() {
       {/* Live RAG pipeline */}
       <div className="border-b border-border/40 bg-card/60">
         <PipelineViz stage={stage} />
+        <TracePanel
+          events={entries
+            .filter((e): e is TraceEvent & Entry => e.kind === "plan" || e.kind === "reasoning" || e.kind === "tool")
+            .map((e) => ({ kind: e.kind, text: e.text }))}
+        />
       </div>
 
       {/* Conversation as terminal output */}
@@ -274,6 +289,19 @@ export function ChatView() {
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.15 }}
                     className="my-0.5 text-[11px] text-accent/80"
+                  >
+                    {entry.text}
+                  </motion.div>
+                )
+              }
+              if (entry.kind === "reasoning") {
+                return (
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.15 }}
+                    className="my-0.5 text-[11px] text-accent/50 italic"
                   >
                     {entry.text}
                   </motion.div>
