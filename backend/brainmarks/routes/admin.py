@@ -130,12 +130,28 @@ async def reindex_all(request: Request):
         if bm.get("status") in ("active", "completed"):
             source = await sqlite_store.get_source(bm["id"])
             if source and source.get("extracted_text"):
+                # Re-run LLM tagging for sources ingested without tags (best-effort).
+                tags = bm.get("tags") or []
+                tagger = getattr(pipeline, "tagger", None)
+                if not tags and tagger is not None:
+                    try:
+                        tags = await tagger.tag(
+                            title=bm.get("title") or "",
+                            url=bm.get("url") or "",
+                            text=source["extracted_text"],
+                        )
+                        await sqlite_store.set_bookmark_tags(bm["id"], tags)
+                    except Exception:
+                        tags = []
                 chunks = chunk_text(source["extracted_text"])
                 title = bm.get("title") or ""
                 url = bm.get("url") or ""
                 for chunk in chunks:
                     chunk["title"] = title
                     chunk["url"] = url
+                    chunk["tags"] = tags
+                    chunk["folder_path"] = bm.get("folder_path")
+                    chunk["source_type"] = bm.get("source_type")
                 vector_store.add_chunks(bm["id"], chunks)
                 reindexed_count += 1
 

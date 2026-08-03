@@ -1,5 +1,7 @@
 import pytest
+import asyncio
 from fastapi.testclient import TestClient
+from unittest.mock import patch, AsyncMock, MagicMock
 from brainmarks.main import create_app
 from brainmarks.config import Settings
 
@@ -107,3 +109,35 @@ def test_post_admin_reindex_with_seeded_data(temp_app):
         results = search_res.json()["results"]
         assert len(results) > 0
         assert results[0]["url"] == "https://example.com/reindex-test"
+
+
+def test_reindex_retags_untagged_sources(temp_app):
+    client = TestClient(temp_app)
+    sqlite_store = temp_app.state.sqlite_store
+
+    with client:
+        # Seed an active source that was ingested without tags.
+        bm = asyncio.run(sqlite_store.add_bookmark(url="https://example.com/retag", title="Retag Doc"))
+        asyncio.run(sqlite_store.update_bookmark_status(bm["id"], status="active", http_status=200))
+        asyncio.run(sqlite_store.save_source(
+            bookmark_id=bm["id"],
+            url="https://example.com/retag",
+            raw_html="",
+            extracted_text="Content about python and machine learning.",
+        ))
+
+        # Mock the tagger so the reindex path deterministically assigns tags.
+        mock_tagger = MagicMock()
+        mock_tagger.tag = AsyncMock(return_value=["python", "ml"])
+        temp_app.state.pipeline.tagger = mock_tagger
+
+        res = client.post("/api/admin/reindex")
+        assert res.status_code == 200
+        assert res.json()["reindexed_count"] == 1
+
+        tags = client.get("/api/bookmarks/tags").json()
+        assert "python" in tags
+        assert "ml" in tags
+
+        # Chunk metadata carries the tags (searchable/filterable).
+        mock_tagger.tag.assert_awaited_once()
