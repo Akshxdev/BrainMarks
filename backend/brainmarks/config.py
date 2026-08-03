@@ -65,6 +65,9 @@ class Settings(BaseModel):
     # Memory config (local Mem0-style store; air-gapped by default)
     memory_enabled: bool = Field(default=True)
 
+    # Graph memory (opt-in; default OFF). Uses a lightweight entity-relation store.
+    cognee_enabled: bool = Field(default=False)
+
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
 
@@ -184,6 +187,12 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     else:
         memory_enabled = bool(memory_raw)
 
+    cognee_raw = get_val("COGNEE_ENABLED", ["cognee", "enabled"], False)
+    if isinstance(cognee_raw, str):
+        cognee_enabled = cognee_raw.lower() in ("true", "1", "yes")
+    else:
+        cognee_enabled = bool(cognee_raw)
+
     provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
     base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
 
@@ -201,6 +210,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         tagger_base_url=get_val("TAGGER_BASE_URL", ["tagger", "base_url"], None) or None,
         tagging_enabled=tagging_enabled,
         memory_enabled=memory_enabled,
+        cognee_enabled=cognee_enabled,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         access_token="",
     )

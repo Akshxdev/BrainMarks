@@ -36,6 +36,7 @@ export function AdminView() {
   const [strict, setStrict] = useState<boolean>(true)
   const [tagging, setTagging] = useState<boolean>(true)
   const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true)
+  const [cogneeEnabled, setCogneeEnabled] = useState<boolean>(false)
 
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
@@ -63,6 +64,7 @@ export function AdminView() {
         setTaggerModel(cfg.tagger_model ?? "")
         setTagging(cfg.tagging_enabled ?? true)
         setMemoryEnabled(cfg.memory_enabled ?? true)
+        setCogneeEnabled(cfg.cognee_enabled ?? false)
         setStrict(cfg.privacy_mode === "strict")
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
@@ -94,6 +96,7 @@ export function AdminView() {
         tagger_model: taggerModel || null,
         tagging_enabled: tagging,
         memory_enabled: memoryEnabled,
+        cognee_enabled: cogneeEnabled,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -312,6 +315,29 @@ export function AdminView() {
                     </div>
                     <Switch checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
                   </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm">Graph memory (Cognee)</div>
+                      <div className="text-xs text-muted-foreground">
+                        Entity-level relational retrieval — extra storage + processing. Off by default.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={cogneeEnabled}
+                      onCheckedChange={(v) => {
+                        if (cogneeEnabled && !v && !window.confirm("Disabling graph memory removes the graph store. Continue?")) {
+                          return
+                        }
+                        setCogneeEnabled(v)
+                      }}
+                    />
+                  </div>
+                  {cogneeEnabled && (
+                    <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-[11px] text-warning">
+                      Graph memory enabled: entity-relation store grows with each remembered fact.
+                      Requires additional local storage and processing; reversible from here.
+                    </p>
+                  )}
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-sm">Strict privacy mode</div>
