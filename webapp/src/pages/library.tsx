@@ -311,7 +311,16 @@ export function LibraryView() {
           Search
         </Button>
         {results !== null && (
-          <Button variant="ghost" size="sm" onClick={() => setResults(null)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setResults(null)
+              setQuery("")
+              setFilterTag("all")
+              setFilterFolder("")
+            }}
+          >
             Clear
           </Button>
         )}
@@ -403,6 +412,17 @@ export function LibraryView() {
             </div>
           ) : (
             <div className="p-2">
+              {results !== null && (filterTag !== "all" || filterFolder) && (
+                <div className="mb-2 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
+                  <span className="text-accent">filtered by</span>
+                  {filterTag !== "all" && (
+                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">tag: {filterTag}</span>
+                  )}
+                  {filterFolder && (
+                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">folder: {filterFolder}</span>
+                  )}
+                </div>
+              )}
               {rows.map((b, idx) => {
                 const isSearch = "text" in b
                 const bm = isSearch ? (b as unknown as SearchChunk) : (b as Bookmark)
