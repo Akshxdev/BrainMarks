@@ -59,6 +59,9 @@ class VectorStore:
                 "end_char": chunk.get("end_char", len(chunk["text"])),
                 "title": chunk.get("title") or "",
                 "url": chunk.get("url") or "",
+                "tags": ",".join(chunk.get("tags") or []),
+                "folder_path": chunk.get("folder_path") or "",
+                "source_type": chunk.get("source_type") or "",
             })
 
         # Remove existing chunks for this bookmark first to prevent duplicates
@@ -108,6 +111,9 @@ class VectorStore:
                     "end_char": meta.get("end_char") if isinstance(meta, dict) else None,
                     "title": meta.get("title") if isinstance(meta, dict) else None,
                     "url": meta.get("url") if isinstance(meta, dict) else None,
+                    "tags": meta.get("tags") if isinstance(meta, dict) else None,
+                    "folder_path": meta.get("folder_path") if isinstance(meta, dict) else None,
+                    "source_type": meta.get("source_type") if isinstance(meta, dict) else None,
                     "distance": dist,
                 })
 

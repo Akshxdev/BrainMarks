@@ -287,6 +287,11 @@ export function AdminView() {
                       placeholder="qwen2.5:1.5b"
                       spellCheck={false}
                     />
+                    <p className="text-[11px] text-muted-foreground/80">
+                      Cloud-cost notice: recommends a small local model, e.g. qwen2.5:1.5b.
+                      Cloud taggers charge per bookmark; a dedicated local tagger model keeps
+                      ingestion free and private.
+                    </p>
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
