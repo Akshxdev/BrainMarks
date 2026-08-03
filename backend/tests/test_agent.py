@@ -5,7 +5,10 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, System
 
 from brainmarks.agent.tools import format_untrusted_source, extract_page_text, create_agent_tools
 from brainmarks.agent.state import AgentState
-from brainmarks.agent.graph import build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT, plan_query, parse_plan, tool_reasoning
+from brainmarks.agent.graph import (
+    build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT,
+    plan_query, parse_plan, tool_reasoning, reasoning_capable, reasoning_field,
+)
 
 from brainmarks.config import Settings
 from brainmarks.main import create_app
@@ -204,6 +207,104 @@ def test_tool_reasoning_is_structured_summary():
     assert tool_reasoning({"name": "web_search", "args": {}}) == "→ calling web_search"
 
 
+def test_reasoning_capable_allowlist():
+    assert reasoning_capable("openrouter/deepseek/deepseek-r1")
+    assert reasoning_capable("openai/o1")
+    assert reasoning_capable("google/gemini-2.5-pro")
+    assert not reasoning_capable("google/gemma-2-9b-it")
+    assert not reasoning_capable("")
+    assert not reasoning_capable("ollama/llama3.2:3b")
+
+
+def test_reasoning_field_response_shape_detection():
+    d = MagicMock()
+    assert reasoning_field(d) is None  # non-reasoning model: no field
+    d.reasoning_content = "thinking about it"
+    assert reasoning_field(d) == "thinking about it"
+    d2 = MagicMock()
+    d2.reasoning = "alt field"
+    assert reasoning_field(d2) == "alt field"
+    d3 = MagicMock()
+    d3.thinking = "google-style"
+    assert reasoning_field(d3) == "google-style"
+
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_thinking_delta():
+    settings = Settings(privacy_mode="strict")
+
+    def thinking_chunk(text: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = ""
+        c.choices[0].delta.reasoning_content = text
+        return c
+
+    def content_chunk(text: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = text
+        c.choices[0].delta.reasoning_content = None
+        return c
+
+    calls = []
+
+    async def fake_acompletion(*args, **kwargs):
+        calls.append(kwargs)
+        if not kwargs.get("stream"):
+            resp = MagicMock()
+            resp.choices = [MagicMock(message=MagicMock(content='{"goal": "g", "steps": ["search_bookmarks"]}'))]
+            return resp
+
+        async def gen():
+            yield thinking_chunk("Let me ")
+            yield thinking_chunk("think...")
+            yield content_chunk("Here is the answer.")
+        return gen()
+
+    with patch("litellm.acompletion", side_effect=fake_acompletion):
+        events = []
+        async for ev in stream_agent_events("Question?", settings=settings):
+            events.append(ev)
+
+    thinking = [e for e in events if '"type": "thinking_delta"' in e]
+    assert len(thinking) == 2
+    assert "Let me " in thinking[0]
+    answer_tokens = [e for e in events if '"type": "token"' in e]
+    assert answer_tokens and "Here is the answer." in answer_tokens[0]
+
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_no_thinking_for_non_reasoning():
+    settings = Settings(privacy_mode="strict")
+
+    def content_chunk(text: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = text
+        c.choices[0].delta.reasoning_content = None
+        return c
+
+    calls = []
+
+    async def fake_acompletion(*args, **kwargs):
+        calls.append(kwargs)
+        if not kwargs.get("stream"):
+            resp = MagicMock()
+            resp.choices = [MagicMock(message=MagicMock(content='{"goal": "g", "steps": ["search_bookmarks"]}'))]
+            return resp
+
+        async def gen():
+            yield content_chunk("Plain answer.")
+        return gen()
+
+    with patch("litellm.acompletion", side_effect=fake_acompletion):
+        events = []
+        async for ev in stream_agent_events("Question?", settings=settings):
+            events.append(ev)
+
+    assert not any('"type": "thinking_delta"' in e for e in events)
+    assert any('"type": "token"' in e for e in events)
 @pytest.mark.asyncio
 async def test_run_agent_returns_reasoning():
     settings = Settings(privacy_mode="strict")
