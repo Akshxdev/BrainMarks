@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react"
 import { animate, motion } from "motion/react"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, type Health } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, type Health, type MemoryItem } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -26,6 +27,8 @@ export function DashboardView() {
     active: 0,
     dead: 0,
   })
+  const [memories, setMemories] = useState<MemoryItem[]>([])
+  const [clearing, setClearing] = useState(false)
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
@@ -38,7 +41,18 @@ export function DashboardView() {
         }),
       )
       .catch(() => setBookmarks({ total: 0, active: 0, dead: 0 }))
+    getMemories().then(setMemories).catch(() => setMemories([]))
   }, [])
+
+  async function handleClearMemory() {
+    setClearing(true)
+    try {
+      await clearMemories()
+      setMemories([])
+    } finally {
+      setClearing(false)
+    }
+  }
 
   const indexed = bookmarks.active
   const pct = bookmarks.total > 0 ? Math.round((indexed / bookmarks.total) * 100) : 0
@@ -131,6 +145,47 @@ export function DashboardView() {
                     ? `${health.privacy_mode === "strict" ? "strict" : "privacy off"} · ${health.llm_model} · ${health.embedding_model}`
                     : "backend offline"}
                 </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.25 }}
+          >
+            <Card className="mt-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Memory</CardTitle>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-[10px] border-destructive/40 text-destructive hover:bg-destructive/10"
+                    onClick={() => void handleClearMemory()}
+                    disabled={clearing || memories.length === 0}
+                  >
+                    {clearing ? "Clearing…" : "Clear all"}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {memories.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No memories yet — the agent saves conversational facts here. Bookmark content never enters memory.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {memories.map((m) => (
+                      <li key={m.id} className="text-xs text-secondary-foreground">
+                        <span className="mr-2 text-[10px] text-muted-foreground/50">
+                          {m.created_at ? m.created_at.slice(0, 16) : ""}
+                        </span>
+                        {m.text}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </CardContent>
             </Card>
           </motion.div>

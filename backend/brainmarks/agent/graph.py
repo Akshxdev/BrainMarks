@@ -18,6 +18,8 @@ from brainmarks.config import Settings, load_settings
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
+from brainmarks.memory.store import LocalMemory
+from brainmarks.memory.tools import create_memory_tools
 
 
 PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
@@ -320,7 +322,8 @@ def build_agent_graph(
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
     checkpointer: Optional[Any] = agent_checkpointer,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    memory: Optional[LocalMemory] = None
 ):
     """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
@@ -328,6 +331,8 @@ def build_agent_graph(
 
     filters_holder: Dict[str, Any] = {"filters": filters}
     tools = create_agent_tools(retriever=retriever, filters_holder=filters_holder)
+    if memory is not None:
+        tools += create_memory_tools(memory)
 
     if llm_override is not None:
         llm = llm_override
@@ -340,6 +345,17 @@ def build_agent_graph(
         messages = list(state.get("messages", []))
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [SystemMessage(content=SYSTEM_PROMPT)] + messages
+        if memory is not None:
+            query = state.get("query") or ""
+            try:
+                mem_results = await memory.search(query, top_k=3)
+                if mem_results:
+                    mem_text = "\n".join(f"- {r['text']}" for r in mem_results)
+                    messages = [SystemMessage(
+                        content="Relevant memory from past conversations:\n" + mem_text + "\n\n" + SYSTEM_PROMPT
+                    )] + messages
+            except Exception:
+                pass
 
         response = await llm_with_tools.ainvoke(messages)
         update: Dict[str, Any] = {"messages": [response]}
@@ -383,7 +399,8 @@ async def run_agent(
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
     thread_id: Optional[str] = None,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    memory: Optional[Any] = None
 ) -> Dict[str, Any]:
     """Execute the agent graph for a given query, supporting thread checkpointing."""
     if not thread_id:
@@ -392,7 +409,7 @@ async def run_agent(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -442,7 +459,8 @@ async def stream_agent_events(
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
     thread_id: Optional[str] = None,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    memory: Optional[Any] = None
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
     if not thread_id:
@@ -451,7 +469,7 @@ async def stream_agent_events(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
