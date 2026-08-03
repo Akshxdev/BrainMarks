@@ -1,14 +1,16 @@
 import pytest
 import pytest_asyncio
 import httpx
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from brainmarks.pipeline.fetcher import fetch_url
 from brainmarks.pipeline.extractor import extract_content
 from brainmarks.pipeline.chunker import chunk_text
 from brainmarks.pipeline.ingest import IngestionPipeline
+from brainmarks.pipeline.tagger import Tagger
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
+from brainmarks.config import Settings
 
 
 def test_content_extractor():
@@ -124,3 +126,129 @@ async def test_ingest_fixture_bookmark(temp_pipeline):
         vector_chunks = temp_pipeline.vector_store.search_chunks(query="bookmark RAG", n_results=5)
         assert len(vector_chunks) > 0
         assert vector_chunks[0]["bookmark_id"] == bookmark["id"]
+
+
+# ---- #65: LLM tagging at ingestion ----
+
+
+async def _tagged_pipeline(tmp_path):
+    sqlite_store = SQLiteStore(tmp_path / "tag.db")
+    await sqlite_store.init_db()
+    vector_store = VectorStore(chroma_dir=tmp_path / "chroma")
+    settings = Settings(privacy_mode="strict")
+    tagger = Tagger(settings)
+    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
+    return pipeline, sqlite_store
+
+
+@pytest.mark.asyncio
+async def test_tagger_disabled_is_noop():
+    settings = Settings(tagging_enabled=False, privacy_mode="strict")
+    tagger = Tagger(settings)
+    with patch("brainmarks.pipeline.tagger.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
+        tags = await tagger.tag(title="t", url="u", text="content")
+        assert tags == []
+        mock_acompletion.assert_not_called()
+
+
+def test_tagger_chain_resolution_uses_main_llm_when_no_tagger_model():
+    settings = Settings(tagging_enabled=True, tagger_model=None, privacy_mode="strict")
+    tagger = Tagger(settings)
+    assert tagger._model == settings.llm_model
+    assert tagger._base_url == settings.llm_base_url
+
+    settings_with_tagger = Settings(tagging_enabled=True, tagger_model="qwen2.5:1.5b", privacy_mode="strict")
+    tagger2 = Tagger(settings_with_tagger)
+    assert tagger2._model == "qwen2.5:1.5b"
+    assert tagger2._base_url == settings_with_tagger.llm_base_url
+
+
+def test_tagger_model_provider_prefix():
+    # Non-ollama provider requires a provider-prefixed model for litellm.
+    settings = Settings(
+        tagging_enabled=True,
+        llm_provider="openrouter",
+        llm_model="google/gemma-2-9b-it",
+        privacy_mode="disabled",
+    )
+    tagger = Tagger(settings)
+    assert tagger._model == "openrouter/google/gemma-2-9b-it"
+
+    already_prefixed = Settings(
+        tagging_enabled=True,
+        llm_provider="openrouter",
+        llm_model="openrouter/google/gemma-2-9b-it",
+        privacy_mode="disabled",
+    )
+    assert Tagger(already_prefixed)._model == "openrouter/google/gemma-2-9b-it"
+
+
+def test_tagger_parse_extracts_json_array():
+    res = MagicMock()
+    res.choices[0].message.content = '["Python", "Web Framework"]'
+    assert Tagger._parse(res) == ["python", "web framework"]
+
+    res.choices[0].message.content = 'prefix {"junk"} ["a", "b", "c"] suffix'
+    assert Tagger._parse(res) == ["a", "b", "c"]
+
+
+def test_tagger_parse_limits_to_three():
+    res = MagicMock()
+    res.choices[0].message.content = '["one", "two", "three", "four"]'
+    assert len(Tagger._parse(res)) == 3
+
+
+@pytest.mark.asyncio
+async def test_tagger_failure_returns_empty():
+    settings = Settings(tagging_enabled=True, privacy_mode="strict")
+    tagger = Tagger(settings)
+    with patch("brainmarks.pipeline.tagger.litellm.acompletion", side_effect=RuntimeError("boom")):
+        assert await tagger.tag(title="t", url="u", text="c") == []
+
+
+@pytest.mark.asyncio
+async def test_ingest_with_tagger_persists_tags(tmp_path):
+    pipeline, sqlite_store = await _tagged_pipeline(tmp_path)
+    settings = Settings(tagging_enabled=True, tagger_model="qwen2.5:1.5b", privacy_mode="strict")
+    pipeline.tagger = Tagger(settings)
+
+    mock_html = "<html><head><title>Tagged Page</title></head><body><p>python and machine learning content.</p></body></html>"
+    mock_fetch_result = {"status": "ok", "http_status": 200, "raw_html": mock_html, "error_message": None}
+    mock_acompletion = AsyncMock()
+    mock_resp = MagicMock()
+    mock_resp.choices = [MagicMock()]
+    mock_resp.choices[0].message.content = '["python", "machine-learning"]'
+    mock_acompletion.return_value = mock_resp
+
+    with patch("brainmarks.pipeline.ingest.fetch_url", new_callable=AsyncMock) as mock_fetch, \
+         patch("brainmarks.pipeline.tagger.litellm.acompletion", mock_acompletion):
+        mock_fetch.return_value = mock_fetch_result
+        bm = await pipeline.ingest_url("https://example.com/tagged")
+
+    assert bm["status"] == "active"
+    assert bm["tags"] == ["python", "machine-learning"]
+
+    stored = await sqlite_store.get_bookmark(bm["id"])
+    assert stored["tags"] == ["python", "machine-learning"]
+
+    chunks = pipeline.vector_store.search_chunks(query="python machine learning", n_results=5)
+    assert chunks and chunks[0]["tags"] == "python,machine-learning"
+
+    assert await sqlite_store.list_distinct_tags() == ["machine-learning", "python"]
+    await sqlite_store.close()
+
+
+@pytest.mark.asyncio
+async def test_ingest_tagger_failure_ingests_without_tags(tmp_path):
+    pipeline, sqlite_store = await _tagged_pipeline(tmp_path)
+    mock_html = "<html><head><title>Failing Tagger</title></head><body><p>content</p></body></html>"
+    mock_fetch_result = {"status": "ok", "http_status": 200, "raw_html": mock_html, "error_message": None}
+
+    with patch("brainmarks.pipeline.ingest.fetch_url", new_callable=AsyncMock) as mock_fetch, \
+         patch("brainmarks.pipeline.tagger.litellm.acompletion", side_effect=RuntimeError("llm down")):
+        mock_fetch.return_value = mock_fetch_result
+        bm = await pipeline.ingest_url("https://example.com/failing")
+
+    assert bm["status"] == "active"
+    assert bm["tags"] == []
+    await sqlite_store.close()

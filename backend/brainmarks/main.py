@@ -12,6 +12,7 @@ from brainmarks.routes import health, bookmarks, search, chat, admin
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
+from brainmarks.pipeline.tagger import Tagger
 from brainmarks.retrieval.hybrid import HybridRetriever
 
 
@@ -24,7 +25,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     sqlite_store = SQLiteStore(db_path)
     vector_store = VectorStore(chroma_dir=chroma_dir, embedding_model_name=settings.embedding_model)
-    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store)
+    tagger = Tagger(settings)
+    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
     retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store)
 
     @asynccontextmanager

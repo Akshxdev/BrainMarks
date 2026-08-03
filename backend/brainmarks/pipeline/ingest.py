@@ -1,15 +1,17 @@
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.fetcher import fetch_url
 from brainmarks.pipeline.extractor import extract_content
 from brainmarks.pipeline.chunker import chunk_text
+from brainmarks.pipeline.tagger import Tagger
 
 
 class IngestionPipeline:
-    def __init__(self, sqlite_store: SQLiteStore, vector_store: VectorStore):
+    def __init__(self, sqlite_store: SQLiteStore, vector_store: VectorStore, tagger: Optional[Tagger] = None):
         self.sqlite_store = sqlite_store
         self.vector_store = vector_store
+        self.tagger = tagger
 
     async def ingest_url(
         self,
@@ -70,17 +72,26 @@ class IngestionPipeline:
             is_truncated=is_truncated
         )
 
-        # 4. Chunk content
+        # 4. LLM tagging (best-effort: 1-3 tags, never blocks ingestion)
+        tags: List[str] = []
+        if self.tagger is not None:
+            tags = await self.tagger.tag(title=page_title, url=url, text=extracted_text)
+        await self.sqlite_store.set_bookmark_tags(bookmark_id=bm_id, tags=tags)
+
+        # 5. Chunk content
         chunks = chunk_text(extracted_text)
         for chunk in chunks:
             chunk["title"] = page_title
             chunk["url"] = url
+            chunk["tags"] = tags
+            chunk["folder_path"] = folder_path
+            chunk["source_type"] = source_type
 
-        # 5. Embed and store vectors in ChromaDB
+        # 6. Embed and store vectors in ChromaDB
         if chunks:
             self.vector_store.add_chunks(bookmark_id=bm_id, chunks=chunks)
 
-        # 6. Update bookmark status to active
+        # 7. Update bookmark status to active
         await self.sqlite_store.update_bookmark_status(
             bookmark_id=bm_id,
             status="active",

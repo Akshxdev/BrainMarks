@@ -28,6 +28,7 @@ export type Bookmark = {
   source_type?: string | null
   status: string
   http_status?: number | null
+  tags?: string[] | null
   created_at?: string
   source?: {
     raw_html?: string
@@ -123,6 +124,12 @@ export async function deleteBookmarkByUrl(url: string): Promise<void> {
     body: JSON.stringify({ url }),
   })
   if (!r.ok) throw new Error(`delete bookmark ${r.status}`)
+}
+
+export async function listTags(): Promise<string[]> {
+  const r = await fetch(`${API_BASE}/api/bookmarks/tags`)
+  if (!r.ok) throw new Error(`tags ${r.status}`)
+  return r.json()
 }
 
 export async function getBookmarkDetail(id: string): Promise<Bookmark> {

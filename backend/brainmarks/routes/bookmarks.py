@@ -121,6 +121,14 @@ async def delete_bookmark_by_url(payload: DeleteBookmarkByUrlRequest, request: R
     return {"status": "deleted" if deleted else "failed", "id": bm_id, "url": payload.url}
 
 
+@router.get("/tags", response_model=List[str])
+async def list_tags(request: Request):
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    if not sqlite_store:
+        raise HTTPException(status_code=500, detail="Database store not initialized")
+    return await sqlite_store.list_distinct_tags()
+
+
 @router.get("/{bookmark_id}", response_model=dict)
 async def get_bookmark_detail(bookmark_id: str, request: Request):
     sqlite_store = getattr(request.app.state, "sqlite_store", None)
