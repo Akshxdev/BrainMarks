@@ -62,6 +62,9 @@ class Settings(BaseModel):
     tagger_base_url: Optional[str] = Field(default=None)
     tagging_enabled: bool = Field(default=True)
 
+    # Memory config (local Mem0-style store; air-gapped by default)
+    memory_enabled: bool = Field(default=True)
+
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
 
@@ -175,6 +178,12 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     else:
         tagging_enabled = bool(tagging_raw)
 
+    memory_raw = get_val("MEMORY_ENABLED", ["memory", "enabled"], True)
+    if isinstance(memory_raw, str):
+        memory_enabled = memory_raw.lower() in ("true", "1", "yes")
+    else:
+        memory_enabled = bool(memory_raw)
+
     provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
     base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
 
@@ -191,6 +200,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         tagger_model=get_val("TAGGER_MODEL", ["tagger", "model"], None) or None,
         tagger_base_url=get_val("TAGGER_BASE_URL", ["tagger", "base_url"], None) or None,
         tagging_enabled=tagging_enabled,
+        memory_enabled=memory_enabled,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         access_token="",
     )

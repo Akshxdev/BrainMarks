@@ -35,6 +35,7 @@ export function AdminView() {
   const [taggerModel, setTaggerModel] = useState<string>("")
   const [strict, setStrict] = useState<boolean>(true)
   const [tagging, setTagging] = useState<boolean>(true)
+  const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true)
 
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
@@ -61,6 +62,7 @@ export function AdminView() {
         setEmbeddingModel(cfg.embedding_model ?? "all-MiniLM-L6-v2")
         setTaggerModel(cfg.tagger_model ?? "")
         setTagging(cfg.tagging_enabled ?? true)
+        setMemoryEnabled(cfg.memory_enabled ?? true)
         setStrict(cfg.privacy_mode === "strict")
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
@@ -91,6 +93,7 @@ export function AdminView() {
         embedding_model: embeddingModel,
         tagger_model: taggerModel || null,
         tagging_enabled: tagging,
+        memory_enabled: memoryEnabled,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -299,6 +302,15 @@ export function AdminView() {
                       <div className="text-xs text-muted-foreground">LLM tags bookmarks at ingestion</div>
                     </div>
                     <Switch checked={tagging} onCheckedChange={setTagging} />
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm">Memory (local)</div>
+                      <div className="text-xs text-muted-foreground">
+                        Agent remembers facts across sessions (SQLite + vectors, air-gapped)
+                      </div>
+                    </div>
+                    <Switch checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
