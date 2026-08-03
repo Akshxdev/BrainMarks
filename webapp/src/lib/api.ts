@@ -48,6 +48,7 @@ export type AdminConfig = {
   tagger_model?: string | null
   tagger_base_url?: string | null
   tagging_enabled: boolean
+  memory_enabled: boolean
   privacy_mode: string
   port?: number
   host?: string
@@ -181,6 +182,22 @@ export async function listTags(): Promise<string[]> {
   return r.json()
 }
 
+export type MemoryItem = { id: string; text: string; created_at?: string }
+
+export async function getMemories(): Promise<MemoryItem[]> {
+  const r = await fetch(`${API_BASE}/api/memory`)
+  if (!r.ok) throw new Error(`memory ${r.status}`)
+  const data = await r.json()
+  return data.memories ?? []
+}
+
+export async function clearMemories(): Promise<number> {
+  const r = await fetch(`${API_BASE}/api/memory`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`clear memory ${r.status}`)
+  const data = await r.json()
+  return data.cleared_count ?? 0
+}
+
 export async function getBookmarkDetail(id: string): Promise<Bookmark> {
   const r = await fetch(`${API_BASE}/api/bookmarks/${id}`)
   if (!r.ok) throw new Error(`bookmark detail ${r.status}`)
@@ -208,6 +225,7 @@ export type ChatEvent =
   | { type: "thread_id"; thread_id: string }
   | { type: "plan"; goal: string; steps: string[] }
   | { type: "reasoning"; text: string }
+  | { type: "thinking_delta"; content: string }
   | { type: "token"; content: string }
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }
