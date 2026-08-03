@@ -2,7 +2,7 @@ import os
 import tempfile
 import pytest
 from pathlib import Path
-from brainmarks.config import Settings, load_settings, is_localhost_url
+from brainmarks.config import Settings, load_settings, is_localhost_url, resolve_litellm_model
 
 
 @pytest.fixture(autouse=True)
@@ -22,6 +22,27 @@ def test_is_localhost_url():
     assert is_localhost_url("https://api.openai.com/v1") is False
     assert is_localhost_url("http://192.168.1.50:11434") is False
     assert is_localhost_url("https://my-custom-llm.domain.com/v1") is False
+
+
+def test_resolve_litellm_model():
+    # ollama / empty pass through
+    assert resolve_litellm_model("ollama", "llama3.2:3b") == "llama3.2:3b"
+    assert resolve_litellm_model("", "llama3.2:3b") == "llama3.2:3b"
+    # non-ollama providers get prefixed once
+    assert resolve_litellm_model("openrouter", "google/gemma-2-9b-it") == "openrouter/google/gemma-2-9b-it"
+    assert resolve_litellm_model("openrouter", "openrouter/google/gemma-2-9b-it") == "openrouter/google/gemma-2-9b-it"
+    # custom (OpenAI-compatible endpoint) must be prefixed with openai/ for litellm
+    assert resolve_litellm_model("custom", "deepseek-v4-flash") == "openai/deepseek-v4-flash"
+    assert resolve_litellm_model("custom", "openai/deepseek-v4-flash") == "openai/deepseek-v4-flash"
+    assert resolve_litellm_model("custom", "openai/gpt-4o") == "openai/gpt-4o"
+
+
+def test_build_llm_uses_custom_provider_prefix():
+    from brainmarks.agent.graph import build_llm
+    settings = Settings(llm_provider="custom", llm_model="deepseek-v4-flash", privacy_mode="disabled")
+    llm = build_llm(settings)
+    assert llm.model_name == "openai/deepseek-v4-flash"
+    assert llm.api_base == settings.llm_base_url
 
 
 def test_default_settings():
@@ -147,3 +168,31 @@ def test_load_settings_from_data_dir_env(monkeypatch, tmp_path):
     assert settings.llm_api_key == "sk-or-testkey-123"
     assert settings.llm_model == "anthropic/claude-3.5-sonnet"
     assert settings.privacy_mode == "disabled"
+
+
+def test_data_dir_env_wins_over_cwd_env(monkeypatch, tmp_path):
+    """Admin-managed data_dir/.env must override a repo-level CWD .env (issue: Admin changes appeared not to update)."""
+    data_dir = tmp_path / "runtime_data"
+    data_dir.mkdir()
+    (data_dir / ".env").write_text(
+        "PROVIDER=custom\n"
+        "LLM_BASE_URL=https://opencode.ai/zen/go/v1\n"
+        "LLM_MODEL=deepseek-v4-flash\n"
+        "PRIVACY_MODE=disabled\n"
+    )
+
+    # Repo-level CWD .env with conflicting values
+    cwd = tmp_path / "repo"
+    cwd.mkdir()
+    (cwd / ".env").write_text(
+        "PROVIDER=openrouter\n"
+        "LLM_MODEL=google/gemma-4-26b-a4b-it:free\n"
+    )
+
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.chdir(cwd)
+    settings = load_settings()
+
+    assert settings.llm_provider == "custom"
+    assert settings.llm_model == "deepseek-v4-flash"
+    assert settings.llm_base_url == "https://opencode.ai/zen/go/v1"
