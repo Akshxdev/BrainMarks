@@ -92,6 +92,9 @@ class HybridRetriever:
                             "end_char": c.get("end_char", len(c["text"])),
                             "title": bm.get("title") or "",
                             "url": bm.get("url") or "",
+                            "tags": ",".join(bm.get("tags") or []),
+                            "folder_path": bm.get("folder_path") or "",
+                            "source_type": bm.get("source_type") or "",
                         }
                     )
                 )
@@ -156,9 +159,17 @@ class HybridRetriever:
             if filters:
                 match = True
                 for k, v in filters.items():
-                    if meta.get(k) != v:
-                        match = False
-                        break
+                    if k == "topics":
+                        # any-match on comma-joined tags metadata
+                        node_tags = set((meta.get("tags") or "").split(","))
+                        node_tags.discard("")
+                        if not node_tags.intersection(v):
+                            match = False
+                            break
+                    else:
+                        if meta.get(k) != v:
+                            match = False
+                            break
                 if not match:
                     continue
 

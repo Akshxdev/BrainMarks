@@ -251,6 +251,31 @@
         }
       }
     },
+    "/api/bookmarks/tags": {
+      "get": {
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "List Tags",
+        "operationId": "list_tags_api_bookmarks_tags_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response List Tags Api Bookmarks Tags Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bookmarks/{bookmark_id}": {
       "get": {
         "tags": [
@@ -541,6 +566,16 @@
               }
             ],
             "title": "Thread Id"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchFilters"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -633,6 +668,41 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "SearchFilters": {
+        "properties": {
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Topics"
+          },
+          "folder_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Path"
+          },
+          "source_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Type"
+          }
+        },
+        "type": "object",
+        "title": "SearchFilters"
+      },
       "SearchRequest": {
         "properties": {
           "query": {
@@ -652,14 +722,12 @@
           "filters": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/SearchFilters"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Filters"
+            ]
           }
         },
         "type": "object",

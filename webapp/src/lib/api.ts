@@ -8,6 +8,7 @@ export type Schemas = components["schemas"]
 export type CreateBookmarkPayload = Schemas["CreateBookmarkRequest"]
 export type UpdateConfigPayload = Schemas["UpdateConfigRequest"]
 export type SearchPayload = Schemas["SearchRequest"]
+export type SearchFilters = Schemas["SearchFilters"]
 
 export type Health = {
   status: string
@@ -138,8 +139,12 @@ export async function getBookmarkDetail(id: string): Promise<Bookmark> {
   return r.json()
 }
 
-export async function searchBookmarks(query: string, top_k = 10): Promise<SearchChunk[]> {
-  const payload: SearchPayload = { query, top_k, dedupe_by_parent: true }
+export async function searchBookmarks(
+  query: string,
+  top_k = 10,
+  filters?: SearchFilters,
+): Promise<SearchChunk[]> {
+  const payload: SearchPayload = { query, top_k, dedupe_by_parent: true, filters: filters ?? null }
   const r = await fetch(`${API_BASE}/api/search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -163,16 +168,18 @@ export type ChatEvent =
 
 // Stream /api/chat over SSE; calls onEvent per frame, resolves on end/error.
 // threadId is optional — omit for a new session, pass one to resume (checkpointed).
+// filters scope retrieval to matching tags/folder/source_type for this request.
 export async function streamChat(
   query: string,
   onEvent: (ev: ChatEvent) => void,
   signal?: AbortSignal,
   threadId?: string,
+  filters?: SearchFilters,
 ): Promise<void> {
   const r = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, stream: true, thread_id: threadId ?? null }),
+    body: JSON.stringify({ query, stream: true, thread_id: threadId ?? null, filters: filters ?? null }),
     signal,
   })
   if (!r.ok || !r.body) throw new Error(`chat ${r.status}`)

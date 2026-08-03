@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { PipelineViz, type Stage } from "@/components/pipeline"
 import { TracePanel, type TraceEvent } from "@/components/trace-panel"
-import { streamChat, getHealth, type ChatEvent, type Health } from "@/lib/api"
+import { streamChat, getHealth, listTags, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
 
 type Entry =
   | { kind: "user"; text: string }
@@ -13,14 +13,13 @@ type Entry =
   | { kind: "reasoning"; text: string }
   | { kind: "error"; text: string }
 
-const TOPICS = ["all", "python", "ai", "systems"]
-
 export function ChatView() {
   const [entries, setEntries] = useState<Entry[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<Stage>("idle")
   const [topic, setTopic] = useState("all")
+  const [tags, setTags] = useState<string[]>([])
   const [threadId, setThreadId] = useState<string | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -28,6 +27,7 @@ export function ChatView() {
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
+    listTags().then(setTags).catch(() => setTags([]))
   }, [])
 
   useEffect(() => {
@@ -41,11 +41,10 @@ export function ChatView() {
   }
 
   async function send() {
-    let q = input.trim()
+    const q = input.trim()
     if (!q || busy) return
-    if (topic !== "all") {
-      q = `[topic:${topic}] ${q}`
-    }
+    const filters: SearchFilters | undefined =
+      topic !== "all" ? { topics: [topic] } : undefined
 
     setInput("")
     setEntries((e) => [...e, { kind: "user", text: q }])
@@ -97,6 +96,7 @@ export function ChatView() {
         },
         abort.signal,
         threadId ?? undefined,
+        filters,
       )
     } catch {
       setStage("error")
@@ -173,10 +173,19 @@ export function ChatView() {
         </div>
       </header>
 
-      {/* Topic scope — like shell flags */}
+      {/* Topic scope — real tag chips from ingested tags */}
       <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-4 text-[11px]">
         <span className="text-muted-foreground">--scope</span>
-        {TOPICS.map((t) => (
+        <button
+          key="all"
+          onClick={() => setTopic("all")}
+          className={`rounded px-1.5 py-0.5 transition-colors ${
+            topic === "all" ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          all
+        </button>
+        {tags.map((t) => (
           <button
             key={t}
             onClick={() => setTopic(t)}
