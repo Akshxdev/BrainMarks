@@ -10,8 +10,10 @@ import {
   createBookmark,
   deleteBookmarkByUrl,
   getBookmarkDetail,
+  listTags,
   type Bookmark,
   type SearchChunk,
+  type SearchFilters,
 } from "@/lib/api"
 
 export function LibraryView() {
@@ -23,6 +25,9 @@ export function LibraryView() {
   const [showAddModal, setShowAddModal] = useState(false)
   const [newUrl, setNewUrl] = useState("")
   const [adding, setAdding] = useState(false)
+  const [tags, setTags] = useState<string[]>([])
+  const [filterTag, setFilterTag] = useState("all")
+  const [filterFolder, setFilterFolder] = useState("")
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
@@ -43,6 +48,7 @@ export function LibraryView() {
 
   useEffect(() => {
     void loadData()
+    listTags().then(setTags).catch(() => setTags([]))
   }, [])
 
   async function runSearch() {
@@ -51,7 +57,11 @@ export function LibraryView() {
       setResults(null)
       return
     }
-    setResults(await searchBookmarks(q, 10))
+    const filters: SearchFilters | undefined =
+      filterTag !== "all" || filterFolder
+        ? { topics: filterTag !== "all" ? [filterTag] : [], folder_path: filterFolder || null }
+        : undefined
+    setResults(await searchBookmarks(q, 10, filters))
   }
 
   async function handleAddSource() {
@@ -161,6 +171,50 @@ export function LibraryView() {
         {results !== null && (
           <Button variant="ghost" size="sm" onClick={() => setResults(null)}>
             Clear
+          </Button>
+        )}
+      </div>
+
+      {/* Tag + folder filters */}
+      <div className="flex flex-wrap items-center gap-1 border-b border-border/40 px-5 py-1.5 text-[11px]">
+        <span className="text-muted-foreground">filters</span>
+        <button
+          key="all"
+          onClick={() => setFilterTag("all")}
+          className={`rounded px-1.5 py-0.5 transition-colors ${
+            filterTag === "all" ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          all
+        </button>
+        {tags.map((t) => (
+          <button
+            key={t}
+            onClick={() => setFilterTag(t)}
+            className={`rounded px-1.5 py-0.5 transition-colors ${
+              filterTag === t ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+        <Input
+          value={filterFolder}
+          onChange={(e) => setFilterFolder(e.target.value)}
+          placeholder="folder path filter"
+          className="ml-auto h-6 max-w-[180px] bg-muted/30 text-[11px]"
+        />
+        {(filterTag !== "all" || filterFolder) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-1.5 text-[11px]"
+            onClick={() => {
+              setFilterTag("all")
+              setFilterFolder("")
+            }}
+          >
+            clear
           </Button>
         )}
       </div>

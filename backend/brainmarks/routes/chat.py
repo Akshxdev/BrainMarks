@@ -4,6 +4,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from brainmarks.agent.graph import run_agent, stream_agent_events
+from brainmarks.routes.search import SearchFilters, filters_to_dict
 
 
 router = APIRouter(prefix="/api/chat", tags=["chat"])
@@ -13,6 +14,7 @@ class ChatRequest(BaseModel):
     query: str
     stream: bool = False
     thread_id: Optional[str] = None
+    filters: Optional[SearchFilters] = None
 
 
 @router.post("", response_model=dict)
@@ -23,13 +25,16 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
     if not payload.query or not payload.query.strip():
         raise HTTPException(status_code=400, detail="Query string cannot be empty")
 
+    filters = filters_to_dict(payload.filters)
+
     if payload.stream:
         return StreamingResponse(
             stream_agent_events(
                 query=payload.query,
                 settings=settings,
                 retriever=retriever,
-                thread_id=payload.thread_id
+                thread_id=payload.thread_id,
+                filters=filters
             ),
             media_type="text/event-stream"
         )
@@ -39,7 +44,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
                 query=payload.query,
                 settings=settings,
                 retriever=retriever,
-                thread_id=payload.thread_id
+                thread_id=payload.thread_id,
+                filters=filters
             )
             return result
         except Exception as e:

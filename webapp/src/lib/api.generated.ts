@@ -30,6 +30,10 @@ export interface paths {
     /** Delete Bookmark By Url */
     delete: operations["delete_bookmark_by_url_api_bookmarks_by_url_delete"];
   };
+  "/api/bookmarks/tags": {
+    /** List Tags */
+    get: operations["list_tags_api_bookmarks_tags_get"];
+  };
   "/api/bookmarks/{bookmark_id}": {
     /** Get Bookmark Detail */
     get: operations["get_bookmark_detail_api_bookmarks__bookmark_id__get"];
@@ -85,6 +89,7 @@ export interface components {
       stream?: boolean;
       /** Thread Id */
       thread_id?: string | null;
+      filters?: components["schemas"]["SearchFilters"] | null;
     };
     /** CreateBookmarkRequest */
     CreateBookmarkRequest: {
@@ -112,6 +117,15 @@ export interface components {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /** SearchFilters */
+    SearchFilters: {
+      /** Topics */
+      topics?: string[];
+      /** Folder Path */
+      folder_path?: string | null;
+      /** Source Type */
+      source_type?: string | null;
+    };
     /** SearchRequest */
     SearchRequest: {
       /** Query */
@@ -126,10 +140,7 @@ export interface components {
        * @default true
        */
       dedupe_by_parent?: boolean;
-      /** Filters */
-      filters?: {
-        [key: string]: unknown;
-      } | null;
+      filters?: components["schemas"]["SearchFilters"] | null;
     };
     /** UpdateConfigRequest */
     UpdateConfigRequest: {
@@ -319,6 +330,17 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** List Tags */
+  list_tags_api_bookmarks_tags_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": string[];
         };
       };
     };
