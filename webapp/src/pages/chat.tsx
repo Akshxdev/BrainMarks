@@ -8,6 +8,7 @@ type Entry =
   | { kind: "user"; text: string }
   | { kind: "assistant"; text: string; tools: string[] }
   | { kind: "tool"; text: string }
+  | { kind: "plan"; text: string }
   | { kind: "error"; text: string }
 
 const TOPICS = ["all", "python", "ai", "systems"]
@@ -59,6 +60,8 @@ export function ChatView() {
         (ev: ChatEvent) => {
           if (ev.type === "thread_id") {
             setThreadId(ev.thread_id)
+          } else if (ev.type === "plan") {
+            setEntries((e) => [...e, { kind: "plan", text: `[plan] ${ev.goal} — ${ev.steps.join(" → ")}` }])
           } else if (ev.type === "token") {
             setStage("synthesize")
             setEntries((e) => {
@@ -258,6 +261,19 @@ export function ChatView() {
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.15 }}
                     className="my-0.5 text-[11px] text-muted-foreground/70"
+                  >
+                    {entry.text}
+                  </motion.div>
+                )
+              }
+              if (entry.kind === "plan") {
+                return (
+                  <motion.div
+                    key={i}
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    transition={{ duration: 0.15 }}
+                    className="my-0.5 text-[11px] text-accent/80"
                   >
                     {entry.text}
                   </motion.div>
