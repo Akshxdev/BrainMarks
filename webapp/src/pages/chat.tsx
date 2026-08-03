@@ -102,9 +102,14 @@ export function ChatView() {
         threadId ?? undefined,
         filters,
       )
-    } catch {
-      setStage("error")
-      setEntries((e) => [...e, { kind: "error", text: "[error] backend unreachable" }])
+    } catch (e: unknown) {
+      if (e instanceof DOMException && e.name === "AbortError") {
+        // User-initiated abort — neutral status, not an error.
+        setEntries((prev) => [...prev, { kind: "tool", text: "[aborted]" }])
+      } else {
+        setStage("error")
+        setEntries((e2) => [...e2, { kind: "error", text: "[error] backend unreachable" }])
+      }
     } finally {
       setBusy(false)
       setStage((prev) => (prev === "error" ? "error" : "idle"))
