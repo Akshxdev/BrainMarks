@@ -20,6 +20,7 @@ export function ChatView() {
   const [stage, setStage] = useState<Stage>("idle")
   const [topic, setTopic] = useState("all")
   const [tags, setTags] = useState<string[]>([])
+  const [thinking, setThinking] = useState("")
   const [threadId, setThreadId] = useState<string | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -47,6 +48,7 @@ export function ChatView() {
       topic !== "all" ? { topics: [topic] } : undefined
 
     setInput("")
+    setThinking("")
     setEntries((e) => [...e, { kind: "user", text: q }])
     setEntries((e) => [...e, { kind: "assistant", text: "", tools: [] }])
     setBusy(true)
@@ -67,6 +69,8 @@ export function ChatView() {
           } else if (ev.type === "reasoning") {
             setStage("plan")
             setEntries((e) => [...e, { kind: "reasoning", text: `[reasoning] ${ev.text}` }])
+          } else if (ev.type === "thinking_delta") {
+            setThinking((t) => t + ev.content)
           } else if (ev.type === "token") {
             setStage("synthesize")
             setEntries((e) => {
@@ -203,6 +207,7 @@ export function ChatView() {
       <div className="border-b border-border/40 bg-card/60">
         <PipelineViz stage={stage} />
         <TracePanel
+          thinking={thinking}
           events={entries
             .filter((e): e is TraceEvent & Entry => e.kind === "plan" || e.kind === "reasoning" || e.kind === "tool")
             .map((e) => ({ kind: e.kind, text: e.text }))}
