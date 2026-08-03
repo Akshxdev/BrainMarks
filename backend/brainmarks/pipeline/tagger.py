@@ -26,7 +26,12 @@ class Tagger:
 
     def __init__(self, settings: Settings):
         self._enabled = settings.tagging_enabled
-        self._model = settings.tagger_model or settings.llm_model
+        model = settings.tagger_model or settings.llm_model
+        # LiteLLM requires provider-prefixed model strings for non-ollama/custom providers.
+        provider = (settings.llm_provider or "").lower()
+        if provider not in ("ollama", "custom", "") and not model.startswith(f"{provider}/"):
+            model = f"{provider}/{model}"
+        self._model = model
         self._base_url = settings.tagger_base_url or settings.llm_base_url
         self._api_key = settings.llm_api_key
 

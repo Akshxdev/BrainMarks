@@ -50,8 +50,15 @@ def extract_page_text(html: str, max_chars: int = 80000) -> Tuple[str, str]:
     return (title, text)
 
 
-def create_agent_tools(retriever: Optional[HybridRetriever] = None) -> List[BaseTool]:
-    """Create and return agent tools (search_bookmarks, fetch_page, web_search)."""
+def create_agent_tools(
+    retriever: Optional[HybridRetriever] = None,
+    filters_holder: Optional[Dict[str, Any]] = None
+) -> List[BaseTool]:
+    """Create and return agent tools (search_bookmarks, fetch_page, web_search).
+
+    `filters_holder` is a mutable per-request holder of metadata filters applied to
+    search_bookmarks (set by the graph per chat request).
+    """
 
     @tool
     async def search_bookmarks(query: str, top_k: int = 5) -> str:
@@ -60,11 +67,13 @@ def create_agent_tools(retriever: Optional[HybridRetriever] = None) -> List[Base
             return "Error: Bookmark retriever is not initialized."
 
         try:
+            filters = filters_holder.get("filters") if filters_holder else None
             results = await retrieve(
                 query=query,
                 retriever=retriever,
                 top_k=top_k,
-                dedupe_by_parent=True
+                dedupe_by_parent=True,
+                filters=filters
             )
             if not results:
                 return f"No relevant bookmarks found for query: '{query}'."

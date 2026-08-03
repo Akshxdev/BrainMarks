@@ -254,6 +254,33 @@ def test_chat_api_route(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_search_bookmarks_applies_request_filters():
+    mock_retrieve = AsyncMock(return_value=[])
+    with patch("brainmarks.agent.tools.retrieve", mock_retrieve):
+        holder = {"filters": {"topics": ["python"]}}
+        tools = create_agent_tools(retriever=MagicMock(), filters_holder=holder)
+        search_tool = next(t for t in tools if t.name == "search_bookmarks")
+        await search_tool.ainvoke({"query": "python", "top_k": 5})
+        mock_retrieve.assert_awaited_once()
+        assert mock_retrieve.await_args.kwargs["filters"] == {"topics": ["python"]}
+
+
+def test_chat_api_passes_filters_to_agent(tmp_path):
+    settings = Settings(data_dir=tmp_path / "chat_data", privacy_mode="strict")
+    app = create_app(settings)
+    client = TestClient(app)
+
+    async def mock_stream_gen(*args, **kwargs):
+        yield 'data: {"type": "thread_id", "thread_id": "t"}\n\n'
+        yield 'data: {"type": "end"}\n\n'
+
+    with patch("brainmarks.routes.chat.stream_agent_events", side_effect=mock_stream_gen) as mock_stream:
+        res = client.post("/api/chat", json={"query": "python", "stream": True, "filters": {"topics": ["python"]}})
+        assert res.status_code == 200
+        assert mock_stream.call_args.kwargs["filters"] == {"topics": ["python"]}
+
+
+@pytest.mark.asyncio
 async def test_litellm_astream_direct_yielding():
     chat_llm = ChatLiteLLM(model="openrouter/openai/gpt-4o", api_key="test_key")
 
