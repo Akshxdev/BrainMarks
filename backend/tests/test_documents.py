@@ -155,3 +155,62 @@ def test_upload_document_route(tmp_path):
         )
         assert big.status_code == 400
         assert "too large" in big.json()["detail"]
+
+
+def _scanned_pdf_bytes() -> bytes:
+    import fitz
+    blank = fitz.open()
+    blank.new_page()  # no text layer
+    data = blank.tobytes()
+    blank.close()
+    return data
+
+
+@pytest.mark.asyncio
+async def test_ingest_scanned_pdf_sets_status_and_flag(tmp_path):
+    sqlite_store = SQLiteStore(tmp_path / "scan.db")
+    await sqlite_store.init_db()
+    vector_store = VectorStore(chroma_dir=tmp_path / "chroma")
+    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store)
+
+    bm = await pipeline.ingest_text(
+        url="file://scanned.pdf#1", title="scanned.pdf",
+        text="", folder_path="Documents", source_type="document", is_scanned=True,
+    )
+    assert bm["status"] == "scanned"
+    assert bm["is_scanned"] is True
+
+    stored = await sqlite_store.get_bookmark(bm["id"])
+    assert stored["status"] == "scanned"
+    assert stored["is_scanned"] is True
+
+    # No chunks were written for a scanned doc
+    chunks = vector_store.search_chunks(query="anything", n_results=5)
+    assert not chunks
+    await sqlite_store.close()
+
+
+def test_upload_scanned_pdf_flagged_not_dropped(tmp_path):
+    settings = Settings(data_dir=tmp_path / "scan_up", privacy_mode="strict")
+    mock_tagger = MagicMock()
+    mock_tagger.tag = AsyncMock(return_value=[])
+    with patch("brainmarks.main.Tagger", return_value=mock_tagger):
+        app = create_app(settings)
+    client = TestClient(app)
+
+    with client:
+        res = client.post(
+            "/api/documents",
+            files={"file": ("scan.pdf", _scanned_pdf_bytes(), "application/pdf")},
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["status"] == "scanned"
+        assert data["is_scanned"] is True
+
+        # Still listed (not silently dropped), metadata-searchable
+        lib = client.get("/api/bookmarks").json()
+        assert any(b["id"] == data["id"] and b["status"] == "scanned" for b in lib)
+        detail = client.get(f"/api/bookmarks/{data['id']}")
+        assert detail.status_code == 200
+        assert detail.json()["is_scanned"] is True
