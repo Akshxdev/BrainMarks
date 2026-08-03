@@ -5,7 +5,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, System
 
 from brainmarks.agent.tools import format_untrusted_source, extract_page_text, create_agent_tools
 from brainmarks.agent.state import AgentState
-from brainmarks.agent.graph import build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT, plan_query, parse_plan
+from brainmarks.agent.graph import build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT, plan_query, parse_plan, tool_reasoning
 
 from brainmarks.config import Settings
 from brainmarks.main import create_app
@@ -194,6 +194,85 @@ def test_parse_plan_tolerates_noise():
     assert parse_plan('{"goal": "g", "steps": ["one", "two"]}') == {"goal": "g", "steps": ["one", "two"]}
     assert parse_plan("no json here") is None
     assert parse_plan("") is None
+
+
+def test_tool_reasoning_is_structured_summary():
+    assert tool_reasoning({"name": "search_bookmarks", "args": {"query": "local-first architecture"}}) == \
+        "needs local-first architecture → calling search_bookmarks"
+    assert tool_reasoning({"name": "fetch_page", "args": {"url": "https://x.dev/a"}}) == \
+        "needs https://x.dev/a → calling fetch_page"
+    assert tool_reasoning({"name": "web_search", "args": {}}) == "→ calling web_search"
+
+
+@pytest.mark.asyncio
+async def test_run_agent_returns_reasoning():
+    settings = Settings(privacy_mode="strict")
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+    mock_llm.ainvoke = AsyncMock(side_effect=[
+        AIMessage(content='{"goal": "g", "steps": ["search_bookmarks"]}'),
+        AIMessage(content="", tool_calls=[{"name": "search_bookmarks", "args": {"query": "FastAPI"}, "id": "c1"}]),
+        AIMessage(content="FastAPI is a framework. [FastAPI](https://fastapi.tiangolo.com)."),
+    ])
+
+    res = await run_agent("What is FastAPI?", settings=settings, retriever=None, llm_override=mock_llm)
+    assert res["reasoning"] == ["needs FastAPI → calling search_bookmarks"]
+
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_reasoning_frame():
+    settings = Settings(privacy_mode="strict")
+
+    def make_resp(content: str = ""):
+        msg = MagicMock()
+        msg.content = content
+        resp = MagicMock()
+        resp.choices = [MagicMock(message=msg)]
+        return resp
+
+    def tool_chunk(partial: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = ""
+        c.choices[0].delta.tool_calls = [MagicMock(index=0, id="call_1")]
+        fn = MagicMock()
+        fn.name = "search_bookmarks"
+        fn.arguments = partial
+        c.choices[0].delta.tool_calls[0].function = fn
+        return c
+
+    def content_chunk(text: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = text
+        c.choices[0].delta.tool_calls = None
+        return c
+
+    calls = []
+
+    async def fake_acompletion(*args, **kwargs):
+        calls.append(kwargs)
+        if not kwargs.get("stream"):
+            return make_resp(content='{"goal": "g", "steps": ["search_bookmarks"]}')
+        if len(calls) == 2:
+            async def gen1():
+                yield tool_chunk('{"query": "F')
+                yield tool_chunk('astAPI"}')
+            return gen1()
+
+        async def gen2():
+            yield content_chunk("FastAPI is a framework.")
+        return gen2()
+
+    with patch("litellm.acompletion", side_effect=fake_acompletion):
+        events = []
+        async for ev in stream_agent_events("What is FastAPI?", settings=settings):
+            events.append(ev)
+
+    reasoning = next(e for e in events if '"type": "reasoning"' in e)
+    assert "calling search_bookmarks" in reasoning
+    assert events.index(reasoning) < next(i for i, e in enumerate(events) if '"type": "tool_start"' in e)
+    assert '"type": "end"' in events[-1]
 
 
 @pytest.mark.asyncio
