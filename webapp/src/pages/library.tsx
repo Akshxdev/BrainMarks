@@ -12,9 +12,13 @@ import {
   getBookmarkDetail,
   listTags,
   uploadDocument,
+  uploadSessionDocument,
+  listSessionDocuments,
+  clearSessionDocuments,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
+  type SessionDocument,
 } from "@/lib/api"
 
 const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
@@ -35,6 +39,8 @@ export function LibraryView() {
   const [uploadPct, setUploadPct] = useState(0)
   const [uploadingName, setUploadingName] = useState("")
   const [dragOver, setDragOver] = useState(false)
+  const [sessionMode, setSessionMode] = useState(false)
+  const [sessionDocs, setSessionDocs] = useState<SessionDocument[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
@@ -57,7 +63,25 @@ export function LibraryView() {
   useEffect(() => {
     void loadData()
     listTags().then(setTags).catch(() => setTags([]))
+    void loadSessionDocs()
   }, [])
+
+  async function loadSessionDocs() {
+    try {
+      setSessionDocs(await listSessionDocuments())
+    } catch {
+      setSessionDocs([])
+    }
+  }
+
+  async function handleClearSession() {
+    try {
+      await clearSessionDocuments()
+      setSessionDocs([])
+    } catch {
+      setErrorMsg("Failed to clear session documents")
+    }
+  }
 
   async function runSearch() {
     const q = query.trim()
@@ -94,14 +118,23 @@ export function LibraryView() {
     if (list.length === 0) return
     setErrorMsg(null)
     setShowAddModal(false)
-    setActiveTab("documents")
+    if (sessionMode) {
+      setActiveTab("bookmarks")
+    } else {
+      setActiveTab("documents")
+    }
     for (const file of list) {
       setUploading(true)
       setUploadingName(file.name)
       setUploadPct(0)
       try {
-        await uploadDocument(file, setUploadPct)
-        await loadData()
+        if (sessionMode) {
+          await uploadSessionDocument(file)
+          await loadSessionDocs()
+        } else {
+          await uploadDocument(file, setUploadPct)
+          await loadData()
+        }
       } catch (e: any) {
         setErrorMsg(`Failed to upload ${file.name}: ${e.message ?? "error"}`)
       } finally {
@@ -194,6 +227,29 @@ export function LibraryView() {
             <Button size="sm" onClick={() => void handleAddSource()} disabled={adding}>
               {adding ? "Ingesting…" : "Add URL"}
             </Button>
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px]">
+            <span className="text-muted-foreground">upload to</span>
+            <button
+              onClick={() => setSessionMode(false)}
+              className={`rounded px-2 py-0.5 transition-colors ${
+                !sessionMode ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Library (saved)
+            </button>
+            <button
+              onClick={() => setSessionMode(true)}
+              className={`rounded px-2 py-0.5 transition-colors ${
+                sessionMode ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Session (not saved)
+            </button>
+            {sessionMode && (
+              <span className="text-[10px] text-warning">ephemeral — queryable this session only, cleared on session end</span>
+            )}
           </div>
 
           <div
@@ -309,6 +365,23 @@ export function LibraryView() {
         <div className="flex items-center justify-between border-b border-destructive/40 bg-destructive/10 px-5 py-2 text-xs text-destructive">
           <span>{errorMsg}</span>
           <button onClick={() => setErrorMsg(null)} className="hover:underline">✕</button>
+        </div>
+      )}
+
+      {sessionDocs.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 border-b border-warning/30 bg-warning/5 px-5 py-1.5 text-[11px]">
+          <span className="mr-1 text-warning">session docs (not saved)</span>
+          {sessionDocs.map((d) => (
+            <span key={d.id} className="rounded bg-muted/40 px-1.5 py-0.5 text-muted-foreground">
+              {d.title}
+            </span>
+          ))}
+          <button
+            onClick={() => void handleClearSession()}
+            className="ml-auto rounded px-1.5 py-0.5 text-[10px] text-warning hover:bg-warning/10"
+          >
+            clear session
+          </button>
         </div>
       )}
 

@@ -44,6 +44,8 @@ class LocalSentenceTransformerEmbedding(BaseEmbedding):
 
 
 class HybridRetriever:
+    session_index: Any = None
+
     def __init__(self, vector_store: VectorStore, sqlite_store: SQLiteStore):
         self.vector_store = vector_store
         self.sqlite_store = sqlite_store

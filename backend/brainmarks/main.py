@@ -8,12 +8,13 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, session
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
 from brainmarks.pipeline.tagger import Tagger
 from brainmarks.retrieval.hybrid import HybridRetriever
+from brainmarks.retrieval.session import SessionIndex
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -28,6 +29,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     tagger = Tagger(settings)
     pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
     retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store)
+    session_index = SessionIndex(embedding_fn=getattr(vector_store, "_embedding_fn", None))
+    retriever.session_index = session_index
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -74,12 +77,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.vector_store = vector_store
     app.state.pipeline = pipeline
     app.state.retriever = retriever
+    app.state.session_index = session_index
     app.state.reindex_required = False
 
     # Register routes
     app.include_router(health.router)
     app.include_router(bookmarks.router)
     app.include_router(documents.router)
+    app.include_router(session.router)
     app.include_router(search.router)
     app.include_router(chat.router)
     app.include_router(admin.router)
