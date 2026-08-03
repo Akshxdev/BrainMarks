@@ -67,6 +67,12 @@ export interface paths {
      */
     post: operations["reindex_all_api_admin_reindex_post"];
   };
+  "/api/memory": {
+    /** List Memories */
+    get: operations["list_memories_api_memory_get"];
+    /** Clear Memories */
+    delete: operations["clear_memories_api_memory_delete"];
+  };
 }
 
 export type webhooks = Record<string, never>;
@@ -162,6 +168,8 @@ export interface components {
       tagger_base_url?: string | null;
       /** Tagging Enabled */
       tagging_enabled?: boolean | null;
+      /** Memory Enabled */
+      memory_enabled?: boolean | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
@@ -490,6 +498,32 @@ export interface operations {
       200: {
         content: {
           "application/json": unknown;
+        };
+      };
+    };
+  };
+  /** List Memories */
+  list_memories_api_memory_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /** Clear Memories */
+  clear_memories_api_memory_delete: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
         };
       };
     };

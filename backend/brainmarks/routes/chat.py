@@ -21,6 +21,7 @@ class ChatRequest(BaseModel):
 async def chat_endpoint(payload: ChatRequest, request: Request):
     settings = getattr(request.app.state, "settings", None)
     retriever = getattr(request.app.state, "retriever", None)
+    memory = getattr(request.app.state, "memory", None)
 
     if not payload.query or not payload.query.strip():
         raise HTTPException(status_code=400, detail="Query string cannot be empty")
@@ -34,7 +35,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
                 settings=settings,
                 retriever=retriever,
                 thread_id=payload.thread_id,
-                filters=filters
+                filters=filters,
+                memory=memory
             ),
             media_type="text/event-stream"
         )
@@ -45,7 +47,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
                 settings=settings,
                 retriever=retriever,
                 thread_id=payload.thread_id,
-                filters=filters
+                filters=filters,
+                memory=memory
             )
             return result
         except Exception as e:

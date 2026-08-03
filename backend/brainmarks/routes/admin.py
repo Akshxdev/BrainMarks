@@ -21,6 +21,7 @@ class UpdateConfigRequest(BaseModel):
     tagger_model: Optional[str] = None
     tagger_base_url: Optional[str] = None
     tagging_enabled: Optional[bool] = None
+    memory_enabled: Optional[bool] = None
     privacy_mode: Optional[str] = None
 
 
@@ -73,6 +74,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"EMBEDDING_PROVIDER={new_settings.embedding_provider}\n",
             f"EMBEDDING_MODEL={new_settings.embedding_model}\n",
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
+            f"MEMORY_ENABLED={'true' if new_settings.memory_enabled else 'false'}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
         ]
         if new_settings.access_token:
