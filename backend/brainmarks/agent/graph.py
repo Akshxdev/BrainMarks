@@ -18,6 +18,8 @@ from brainmarks.config import Settings, load_settings
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
+from brainmarks.memory.store import LocalMemory
+from brainmarks.memory.tools import create_memory_tools
 
 
 PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
@@ -31,6 +33,34 @@ Do not include markdown, explanations, or any text outside the JSON object."""
 
 def default_plan(query: str) -> Dict[str, Any]:
     return {"goal": query, "steps": ["search_bookmarks", "synthesize answer"]}
+
+
+# Reasoning models that expose a separate thinking field. Used as a capability
+# flag for surface detection; runtime gating is response-shape based.
+REASONING_MODELS = (
+    "deepseek-reasoner", "deepseek/r1", "deepseek-r1",
+    "o1", "o1-", "o3", "o3-", "o4", "o4-",
+    "gemini-2.5", "gemini-3", "claude-3-7-sonnet", "thinking",
+    "kimi-k2", "qwq", "glm-4.5", "gpt-5",
+)
+
+
+def reasoning_capable(model: str) -> bool:
+    """Allowlist capability flag for models known to emit thinking tokens."""
+    m = (model or "").lower()
+    return any(tag in m for tag in REASONING_MODELS)
+
+
+def reasoning_field(delta: Any) -> Optional[str]:
+    """Extract a thinking-token fragment from a stream delta (response-shape detection).
+
+    Returns None for non-reasoning models, so thinking streams ONLY when detected.
+    """
+    for attr in ("reasoning_content", "reasoning", "thinking_content", "thinking"):
+        val = getattr(delta, attr, None)
+        if isinstance(val, str) and val:
+            return val
+    return None
 
 
 def parse_plan(text: str) -> Optional[Dict[str, Any]]:
@@ -163,7 +193,13 @@ class ChatLiteLLM(BaseChatModel):
                     tc_args = {}
                 tool_calls.append({"name": tc_name, "args": tc_args, "id": tc_id})
 
-        ai_message = AIMessage(content=content, tool_calls=tool_calls)
+        thinking = getattr(message, "reasoning_content", None) or getattr(message, "reasoning", None)
+        thinking = thinking if isinstance(thinking, str) and thinking else None
+        ai_message = AIMessage(
+            content=content,
+            tool_calls=tool_calls,
+            additional_kwargs={"thinking": thinking} if thinking else {}
+        )
         return ChatResult(generations=[ChatGeneration(message=ai_message)])
 
     def _generate(
@@ -237,6 +273,14 @@ class ChatLiteLLM(BaseChatModel):
         async for chunk in res:
             if chunk.choices and chunk.choices[0].delta:
                 delta = chunk.choices[0].delta
+                reasoning = reasoning_field(delta)
+                if reasoning:
+                    # Thinking tokens stream separately from the answer (P2-A3).
+                    cg_chunk = ChatGenerationChunk(
+                        message=AIMessageChunk(content="", additional_kwargs={"thinking": reasoning})
+                    )
+                    yield cg_chunk
+                    continue
                 content = getattr(delta, "content", "") or ""
                 if content:
                     content_seen = True
@@ -278,7 +322,8 @@ def build_agent_graph(
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
     checkpointer: Optional[Any] = agent_checkpointer,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    memory: Optional[LocalMemory] = None
 ):
     """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
@@ -286,6 +331,8 @@ def build_agent_graph(
 
     filters_holder: Dict[str, Any] = {"filters": filters}
     tools = create_agent_tools(retriever=retriever, filters_holder=filters_holder)
+    if memory is not None:
+        tools += create_memory_tools(memory)
 
     if llm_override is not None:
         llm = llm_override
@@ -298,6 +345,17 @@ def build_agent_graph(
         messages = list(state.get("messages", []))
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [SystemMessage(content=SYSTEM_PROMPT)] + messages
+        if memory is not None:
+            query = state.get("query") or ""
+            try:
+                mem_results = await memory.search(query, top_k=3)
+                if mem_results:
+                    mem_text = "\n".join(f"- {r['text']}" for r in mem_results)
+                    messages = [SystemMessage(
+                        content="Relevant memory from past conversations:\n" + mem_text + "\n\n" + SYSTEM_PROMPT
+                    )] + messages
+            except Exception:
+                pass
 
         response = await llm_with_tools.ainvoke(messages)
         update: Dict[str, Any] = {"messages": [response]}
@@ -341,7 +399,8 @@ async def run_agent(
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
     thread_id: Optional[str] = None,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    memory: Optional[Any] = None
 ) -> Dict[str, Any]:
     """Execute the agent graph for a given query, supporting thread checkpointing."""
     if not thread_id:
@@ -350,7 +409,7 @@ async def run_agent(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -367,11 +426,15 @@ async def run_agent(
     answer = ""
     tool_calls_executed = []
     reasoning = []
+    thinking_parts = []
 
     for msg in messages:
         if isinstance(msg, AIMessage):
             if msg.content and isinstance(msg.content, str):
                 answer = msg.content
+            thinking = (getattr(msg, "additional_kwargs", {}) or {}).get("thinking")
+            if thinking:
+                thinking_parts.append(str(thinking))
             if hasattr(msg, "tool_calls") and msg.tool_calls:
                 for tc in msg.tool_calls:
                     tool_calls_executed.append(tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", str(tc)))
@@ -384,6 +447,7 @@ async def run_agent(
         "plan": final_state.get("plan") or plan["steps"],
         "goal": final_state.get("goal") or plan["goal"],
         "reasoning": reasoning,
+        "thinking": "".join(thinking_parts),
         "messages": [m.model_dump() if hasattr(m, "model_dump") else str(m) for m in messages],
         "tool_calls": tool_calls_executed
     }
@@ -395,7 +459,8 @@ async def stream_agent_events(
     retriever: Optional[HybridRetriever] = None,
     llm_override: Optional[Any] = None,
     thread_id: Optional[str] = None,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    memory: Optional[Any] = None
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
     if not thread_id:
@@ -404,7 +469,7 @@ async def stream_agent_events(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -424,11 +489,16 @@ async def stream_agent_events(
             kind = event.get("event")
             if kind == "on_chat_model_stream":
                 chunk = event.get("data", {}).get("chunk")
-                if chunk and getattr(chunk, "content", None):
-                    content = chunk.content
-                    if isinstance(content, str) and content:
-                        tokens_emitted = True
-                        yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
+                if chunk:
+                    thinking = (getattr(chunk, "additional_kwargs", {}) or {}).get("thinking") or \
+                        (getattr(chunk, "message", None) and ((getattr(chunk.message, "additional_kwargs", {}) or {}).get("thinking")))
+                    if thinking:
+                        yield f"data: {json.dumps({'type': 'thinking_delta', 'content': thinking})}\n\n"
+                    elif getattr(chunk, "content", None):
+                        content = chunk.content
+                        if isinstance(content, str) and content:
+                            tokens_emitted = True
+                            yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
             elif kind == "on_chat_model_end" and not tokens_emitted:
                 output = event.get("data", {}).get("output")
                 if output and hasattr(output, "generations") and output.generations:

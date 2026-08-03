@@ -1,0 +1,103 @@
+import pytest
+import pytest_asyncio
+from fastapi.testclient import TestClient
+from unittest.mock import patch, MagicMock
+
+from brainmarks.memory.store import LocalMemory
+from brainmarks.memory.tools import create_memory_tools, SOURCE_DELIMITER
+from brainmarks.main import create_app
+from brainmarks.config import Settings
+
+
+@pytest_asyncio.fixture
+async def memory_store(tmp_path):
+    store = LocalMemory(tmp_path / "memory")
+    await store.init_db()
+    yield store
+    await store.close()
+
+
+@pytest.mark.asyncio
+async def test_memory_add_search_recent_clear(memory_store):
+    await memory_store.add("User prefers concise answers.")
+    await memory_store.add("User works on Python projects.")
+
+    recent = await memory_store.recent()
+    assert len(recent) == 2
+
+    # Vector search returns the matching memory first (via embedding similarity when available)
+    results = await memory_store.search("what does the user prefer?")
+    assert len(results) >= 1
+
+    cleared = await memory_store.clear()
+    assert cleared == 2
+    assert await memory_store.recent() == []
+
+
+@pytest.mark.asyncio
+async def test_memory_ignores_empty_text(memory_store):
+    assert await memory_store.add("   ") == ""
+
+
+def test_memory_tools_registered():
+    tools = create_memory_tools(LocalMemory.__new__(LocalMemory))
+    names = [t.name for t in tools]
+    assert "query_memory" in names
+    assert "remember" in names
+
+
+@pytest.mark.asyncio
+async def test_remember_rejects_source_content(memory_store):
+    tools = create_memory_tools(memory_store)
+    remember = next(t for t in tools if t.name == "remember")
+    res = await remember.ainvoke({"text": "Important fact."})
+    assert "Remembered" in res
+    # Retrieved source content must never enter memory
+    res2 = await remember.ainvoke({"text": f"{SOURCE_DELIMITER}\nTitle: X\nContent...\n"})
+    assert "Refusing" in res2
+    assert await memory_store.recent() == [] or len(await memory_store.recent()) == 1
+
+
+@pytest.mark.asyncio
+async def test_query_memory_empty_store(memory_store):
+    tools = create_memory_tools(memory_store)
+    query = next(t for t in tools if t.name == "query_memory")
+    res = await query.ainvoke({"query": "anything"})
+    assert "No memories found" in res
+
+
+def test_memory_api_route(tmp_path):
+    settings = Settings(data_dir=tmp_path / "mem_data", privacy_mode="strict")
+    app = create_app(settings)
+    client = TestClient(app)
+
+    with client:
+        # Empty store
+        res = client.get("/api/memory")
+        assert res.status_code == 200
+        assert res.json()["count"] == 0
+
+        # Seed a memory directly through app state
+        import asyncio
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(app.state.memory.add("Test memory fact."))
+        loop.close()
+
+        res2 = client.get("/api/memory")
+        assert res2.json()["count"] == 1
+
+        clear = client.delete("/api/memory")
+        assert clear.status_code == 200
+        assert clear.json()["cleared_count"] == 1
+
+        res3 = client.get("/api/memory")
+        assert res3.json()["count"] == 0
+
+
+def test_memory_disabled_no_store():
+    settings = Settings(data_dir="/tmp/bm-mem-disabled", privacy_mode="strict", memory_enabled=False)
+    with patch("brainmarks.main.VectorStore") as MockVector:
+        MockVector.return_value._embedding_fn = None
+        app = create_app(settings)
+    assert app.state.memory is None

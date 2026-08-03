@@ -8,13 +8,14 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents, session
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
 from brainmarks.pipeline.tagger import Tagger
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.session import SessionIndex
+from brainmarks.memory.store import LocalMemory
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -29,6 +30,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     tagger = Tagger(settings)
     pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
     retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store)
+    memory_store = LocalMemory(
+        data_dir=settings.data_dir / "memory",
+        embedding_fn=getattr(vector_store, "_embedding_fn", None)
+    ) if settings.memory_enabled else None
     session_index = SessionIndex(embedding_fn=getattr(vector_store, "_embedding_fn", None))
     retriever.session_index = session_index
 
@@ -36,6 +41,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         # Startup
         await sqlite_store.init_db()
+        if memory_store is not None:
+            await memory_store.init_db()
 
         # Check embedding model swap
         stored_model = await sqlite_store.get_system_metadata("embedding_model")
@@ -77,6 +84,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.vector_store = vector_store
     app.state.pipeline = pipeline
     app.state.retriever = retriever
+    app.state.memory = memory_store
     app.state.session_index = session_index
     app.state.reindex_required = False
 
@@ -88,6 +96,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(search.router)
     app.include_router(chat.router)
     app.include_router(admin.router)
+    app.include_router(memory.router)
+    app.include_router(memory.router)
 
     # Mount static webapp: installed package static dir first, dev repo path as fallback
     package_static = Path(__file__).parent / "static"
