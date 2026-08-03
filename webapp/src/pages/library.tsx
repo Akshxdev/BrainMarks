@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef } from "react"
 import { motion, AnimatePresence } from "motion/react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,23 +11,31 @@ import {
   deleteBookmarkByUrl,
   getBookmarkDetail,
   listTags,
+  uploadDocument,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
 } from "@/lib/api"
+
+const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
 
 export function LibraryView() {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchChunk[] | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<"bookmarks" | "sources">("bookmarks")
+  const [activeTab, setActiveTab] = useState<"bookmarks" | "sources" | "documents">("bookmarks")
   const [showAddModal, setShowAddModal] = useState(false)
   const [newUrl, setNewUrl] = useState("")
   const [adding, setAdding] = useState(false)
   const [tags, setTags] = useState<string[]>([])
   const [filterTag, setFilterTag] = useState("all")
   const [filterFolder, setFilterFolder] = useState("")
+  const [uploading, setUploading] = useState(false)
+  const [uploadPct, setUploadPct] = useState(0)
+  const [uploadingName, setUploadingName] = useState("")
+  const [dragOver, setDragOver] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
@@ -81,6 +89,27 @@ export function LibraryView() {
     }
   }
 
+  async function handleFiles(files: FileList | File[]) {
+    const list = Array.from(files).filter((f) => f.name)
+    if (list.length === 0) return
+    setErrorMsg(null)
+    setShowAddModal(false)
+    setActiveTab("documents")
+    for (const file of list) {
+      setUploading(true)
+      setUploadingName(file.name)
+      setUploadPct(0)
+      try {
+        await uploadDocument(file, setUploadPct)
+        await loadData()
+      } catch (e: any) {
+        setErrorMsg(`Failed to upload ${file.name}: ${e.message ?? "error"}`)
+      } finally {
+        setUploading(false)
+      }
+    }
+  }
+
   async function confirmDelete(url: string) {
     setErrorMsg(null)
     try {
@@ -111,7 +140,9 @@ export function LibraryView() {
   const rawRows = results ? results : bookmarks
   const rows = activeTab === "sources"
     ? rawRows.filter((b) => ("source_type" in b ? b.source_type === "webpage" : false))
-    : rawRows.filter((b) => ("source_type" in b ? b.source_type !== "webpage" : true))
+    : activeTab === "documents"
+      ? rawRows.filter((b) => ("source_type" in b ? b.source_type === "document" : false))
+      : rawRows.filter((b) => ("source_type" in b ? b.source_type !== "webpage" && b.source_type !== "document" : true))
 
   return (
     <>
@@ -132,8 +163,16 @@ export function LibraryView() {
         >
           Web sources
         </Button>
+        <Button
+          variant={activeTab === "documents" ? "outline" : "ghost"}
+          size="sm"
+          className={activeTab === "documents" ? "bg-muted/30" : ""}
+          onClick={() => setActiveTab("documents")}
+        >
+          Documents
+        </Button>
         <Button size="sm" onClick={() => setShowAddModal(!showAddModal)}>
-          {showAddModal ? "Cancel" : "+ Add source"}
+          {showAddModal ? "Cancel" : "+ Add"}
         </Button>
       </Topbar>
 
@@ -141,19 +180,66 @@ export function LibraryView() {
         <motion.div
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-2 border-b border-border/80 bg-card px-5 py-3"
+          className="flex flex-col gap-3 border-b border-border/80 bg-card px-5 py-3"
         >
-          <Input
-            value={newUrl}
-            onChange={(e) => setNewUrl(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void handleAddSource()}
-            placeholder="Enter web page URL to ingest (e.g. https://example.com)…"
-            className="flex-1 bg-muted/30 text-xs"
-            autoFocus
+          <div className="flex items-center gap-2">
+            <Input
+              value={newUrl}
+              onChange={(e) => setNewUrl(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void handleAddSource()}
+              placeholder="Enter web page URL to ingest (e.g. https://example.com)…"
+              className="flex-1 bg-muted/30 text-xs"
+              autoFocus
+            />
+            <Button size="sm" onClick={() => void handleAddSource()} disabled={adding}>
+              {adding ? "Ingesting…" : "Add URL"}
+            </Button>
+          </div>
+
+          <div
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOver(true)
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragOver(false)
+              void handleFiles(e.dataTransfer.files)
+            }}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileInputRef.current?.click()}
+            aria-label="Upload a document"
+            className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded border border-dashed px-4 py-4 text-center transition-colors ${
+              dragOver ? "border-accent bg-accent/10" : "border-border/70 hover:border-accent/50"
+            }`}
+          >
+            <span className="text-xs font-medium text-foreground">
+              {uploading ? `Uploading ${uploadingName}… ${uploadPct}%` : "Drop a document here, or click to browse"}
+            </span>
+            <span className="text-[10px] text-muted-foreground">
+              PDF · DOCX · MD · TXT · HTML — up to 20 MB. Stored locally, never leaves your machine.
+            </span>
+            {uploading && (
+              <div className="h-1.5 w-48 overflow-hidden rounded bg-muted/40">
+                <motion.div
+                  className="h-full bg-accent"
+                  animate={{ width: `${Math.max(uploadPct, 8)}%` }}
+                  transition={{ duration: 0.2 }}
+                />
+              </div>
+            )}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept={DOC_TYPES}
+            multiple
+            className="hidden"
+            onChange={(e) => e.target.files && void handleFiles(e.target.files)}
           />
-          <Button size="sm" onClick={() => void handleAddSource()} disabled={adding}>
-            {adding ? "Ingesting…" : "Add URL"}
-          </Button>
         </motion.div>
       )}
 
