@@ -30,6 +30,7 @@ export type Bookmark = {
   status: string
   http_status?: number | null
   tags?: string[] | null
+  is_scanned?: boolean | null
   created_at?: string
   source?: {
     raw_html?: string

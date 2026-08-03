@@ -69,6 +69,9 @@ class SQLiteStore:
             if "tags" not in cols:
                 await conn.execute("ALTER TABLE bookmarks ADD COLUMN tags TEXT;")
                 await conn.commit()
+            if "is_scanned" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN is_scanned INTEGER DEFAULT 0;")
+                await conn.commit()
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -161,6 +164,14 @@ class SQLiteStore:
         )
         await conn.commit()
 
+    async def set_bookmark_scanned(self, bookmark_id: str, scanned: bool = True) -> None:
+        conn = await self.get_connection()
+        await conn.execute(
+            "UPDATE bookmarks SET is_scanned = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (1 if scanned else 0, bookmark_id)
+        )
+        await conn.commit()
+
     @staticmethod
     def _parse_tags(value: Optional[str]) -> List[str]:
         if not value:
@@ -217,6 +228,7 @@ class SQLiteStore:
                 return None
             d = dict(row)
             d["tags"] = self._parse_tags(d.get("tags"))
+            d["is_scanned"] = bool(d.get("is_scanned"))
             return d
 
     async def get_bookmark_by_url(self, url: str) -> Optional[Dict[str, Any]]:
@@ -247,6 +259,7 @@ class SQLiteStore:
         for r in rows:
             d = dict(r)
             d["tags"] = self._parse_tags(d.get("tags"))
+            d["is_scanned"] = bool(d.get("is_scanned"))
             out.append(d)
         return out
 
