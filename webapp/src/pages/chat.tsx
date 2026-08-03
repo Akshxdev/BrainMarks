@@ -221,7 +221,7 @@ export function ChatView() {
 
       {/* Conversation as terminal output */}
       <ScrollArea className="flex-1" ref={scrollRef}>
-        <div className="mx-auto max-w-3xl px-5 py-6">
+        <div className="mx-auto max-w-3xl px-5 py-6" aria-live="polite" aria-label="Assistant output">
           {entries.length === 0 && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -249,7 +249,7 @@ export function ChatView() {
                     <button
                       key={idx}
                       onClick={() => setInput(suggestion)}
-                      className="rounded border border-border/60 bg-muted/40 px-3 py-1.5 text-left text-xs text-secondary-foreground transition-all hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
+                      className="rounded border border-border/60 bg-muted/40 px-3 py-1.5 text-left text-xs text-secondary-foreground transition-colors hover:border-accent/50 hover:bg-accent/10 hover:text-accent"
                     >
                       ❯ {suggestion}
                     </button>
@@ -368,7 +368,7 @@ export function ChatView() {
               }
             }}
             placeholder="ask anything about your bookmarks…"
-            className="flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+            className="flex-1 rounded bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-accent/50"
             autoFocus
           />
           {busy && (

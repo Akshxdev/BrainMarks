@@ -488,6 +488,7 @@ export function LibraryView() {
                 <span className="font-semibold text-foreground">Bookmark Detail</span>
                 <button
                   onClick={() => setSelectedBookmark(null)}
+                  aria-label="Close bookmark details"
                   className="text-muted-foreground hover:text-foreground"
                 >
                   ✕
