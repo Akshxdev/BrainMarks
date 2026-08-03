@@ -40,6 +40,13 @@ export interface paths {
     /** Delete Bookmark */
     delete: operations["delete_bookmark_api_bookmarks__bookmark_id__delete"];
   };
+  "/api/documents": {
+    /**
+     * Upload Document
+     * @description Upload and ingest a PDF/DOCX/MD/TXT/HTML document into the library.
+     */
+    post: operations["upload_document_api_documents_post"];
+  };
   "/api/search": {
     /** Search Endpoint */
     post: operations["search_endpoint_api_search_post"];
@@ -77,6 +84,11 @@ export interface components {
     BatchBookmarkRequest: {
       /** Items */
       items: components["schemas"]["CreateBookmarkRequest"][];
+    };
+    /** Body_upload_document_api_documents_post */
+    Body_upload_document_api_documents_post: {
+      /** File */
+      file: string;
     };
     /** ChatRequest */
     ChatRequest: {
@@ -374,6 +386,33 @@ export interface operations {
     parameters: {
       path: {
         bookmark_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Upload Document
+   * @description Upload and ingest a PDF/DOCX/MD/TXT/HTML document into the library.
+   */
+  upload_document_api_documents_post: {
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_upload_document_api_documents_post"];
       };
     };
     responses: {
