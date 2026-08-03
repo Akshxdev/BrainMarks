@@ -163,6 +163,26 @@ def test_tagger_chain_resolution_uses_main_llm_when_no_tagger_model():
     assert tagger2._base_url == settings_with_tagger.llm_base_url
 
 
+def test_tagger_model_provider_prefix():
+    # Non-ollama provider requires a provider-prefixed model for litellm.
+    settings = Settings(
+        tagging_enabled=True,
+        llm_provider="openrouter",
+        llm_model="google/gemma-2-9b-it",
+        privacy_mode="disabled",
+    )
+    tagger = Tagger(settings)
+    assert tagger._model == "openrouter/google/gemma-2-9b-it"
+
+    already_prefixed = Settings(
+        tagging_enabled=True,
+        llm_provider="openrouter",
+        llm_model="openrouter/google/gemma-2-9b-it",
+        privacy_mode="disabled",
+    )
+    assert Tagger(already_prefixed)._model == "openrouter/google/gemma-2-9b-it"
+
+
 def test_tagger_parse_extracts_json_array():
     res = MagicMock()
     res.choices[0].message.content = '["Python", "Web Framework"]'
