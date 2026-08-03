@@ -158,6 +158,8 @@ export async function searchBookmarks(
 // ChatEvent keeps its discriminated-union shape for SSE streaming (documented exemption)
 export type ChatEvent =
   | { type: "thread_id"; thread_id: string }
+  | { type: "plan"; goal: string; steps: string[] }
+  | { type: "reasoning"; text: string }
   | { type: "token"; content: string }
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }

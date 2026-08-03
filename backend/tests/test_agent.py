@@ -5,7 +5,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage, System
 
 from brainmarks.agent.tools import format_untrusted_source, extract_page_text, create_agent_tools
 from brainmarks.agent.state import AgentState
-from brainmarks.agent.graph import build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT
+from brainmarks.agent.graph import build_agent_graph, run_agent, stream_agent_events, ChatLiteLLM, SYSTEM_PROMPT, plan_query, parse_plan, tool_reasoning
 
 from brainmarks.config import Settings
 from brainmarks.main import create_app
@@ -139,16 +139,20 @@ async def test_agent_graph_execution_loop():
     mock_llm = MagicMock()
     mock_llm.bind_tools.return_value = mock_llm
 
-    # First turn: LLM calls search_bookmarks tool
+    # Planner turn: LLM produces a JSON plan
+    msg_plan = AIMessage(
+        content='{"goal": "answer what FastAPI is", "steps": ["search_bookmarks(query=\\"FastAPI\\")", "synthesize answer"]}'
+    )
+    # Next turn: LLM calls search_bookmarks tool
     msg_tool_call = AIMessage(
         content="",
         tool_calls=[{"name": "search_bookmarks", "args": {"query": "FastAPI"}, "id": "call_1"}]
     )
-    # Second turn: LLM synthesizes answer with citation
+    # Final turn: LLM synthesizes answer with citation
     msg_final = AIMessage(
         content="FastAPI is a Python web framework. Source: [FastAPI Docs](https://fastapi.tiangolo.com)."
     )
-    mock_llm.ainvoke = AsyncMock(side_effect=[msg_tool_call, msg_final])
+    mock_llm.ainvoke = AsyncMock(side_effect=[msg_plan, msg_tool_call, msg_final])
 
     res = await run_agent(
         query="What is FastAPI?",
@@ -160,6 +164,138 @@ async def test_agent_graph_execution_loop():
     assert "FastAPI Docs" in res["answer"]
     assert "search_bookmarks" in res["tool_calls"]
     assert "thread_id" in res
+    # Plan written before tool loop + revised with observed tool step
+    assert res["plan"][0] == "search_bookmarks(query=\"FastAPI\")"
+    assert "search_bookmarks" in res["plan"]
+
+
+@pytest.mark.asyncio
+async def test_plan_query_parses_and_falls_back():
+    settings = Settings(privacy_mode="strict")
+    mock_llm = MagicMock()
+
+    # Valid JSON plan
+    mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"goal": "g", "steps": ["a", "b"]}'))
+    plan = await plan_query(mock_llm, "test question")
+    assert plan == {"goal": "g", "steps": ["a", "b"]}
+
+    # Garbage response -> default plan (never crashes)
+    mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content="hmm I'm not sure"))
+    plan = await plan_query(mock_llm, "test question")
+    assert plan["steps"] == ["search_bookmarks", "synthesize answer"]
+
+    # LLM raises -> default plan
+    mock_llm.ainvoke = AsyncMock(side_effect=RuntimeError("boom"))
+    plan = await plan_query(mock_llm, "test question")
+    assert plan["goal"] == "test question"
+
+
+def test_parse_plan_tolerates_noise():
+    assert parse_plan('{"goal": "g", "steps": ["one", "two"]}') == {"goal": "g", "steps": ["one", "two"]}
+    assert parse_plan("no json here") is None
+    assert parse_plan("") is None
+
+
+def test_tool_reasoning_is_structured_summary():
+    assert tool_reasoning({"name": "search_bookmarks", "args": {"query": "local-first architecture"}}) == \
+        "needs local-first architecture → calling search_bookmarks"
+    assert tool_reasoning({"name": "fetch_page", "args": {"url": "https://x.dev/a"}}) == \
+        "needs https://x.dev/a → calling fetch_page"
+    assert tool_reasoning({"name": "web_search", "args": {}}) == "→ calling web_search"
+
+
+@pytest.mark.asyncio
+async def test_run_agent_returns_reasoning():
+    settings = Settings(privacy_mode="strict")
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+    mock_llm.ainvoke = AsyncMock(side_effect=[
+        AIMessage(content='{"goal": "g", "steps": ["search_bookmarks"]}'),
+        AIMessage(content="", tool_calls=[{"name": "search_bookmarks", "args": {"query": "FastAPI"}, "id": "c1"}]),
+        AIMessage(content="FastAPI is a framework. [FastAPI](https://fastapi.tiangolo.com)."),
+    ])
+
+    res = await run_agent("What is FastAPI?", settings=settings, retriever=None, llm_override=mock_llm)
+    assert res["reasoning"] == ["needs FastAPI → calling search_bookmarks"]
+
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_reasoning_frame():
+    settings = Settings(privacy_mode="strict")
+
+    def make_resp(content: str = ""):
+        msg = MagicMock()
+        msg.content = content
+        resp = MagicMock()
+        resp.choices = [MagicMock(message=msg)]
+        return resp
+
+    def tool_chunk(partial: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = ""
+        c.choices[0].delta.tool_calls = [MagicMock(index=0, id="call_1")]
+        fn = MagicMock()
+        fn.name = "search_bookmarks"
+        fn.arguments = partial
+        c.choices[0].delta.tool_calls[0].function = fn
+        return c
+
+    def content_chunk(text: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = text
+        c.choices[0].delta.tool_calls = None
+        return c
+
+    calls = []
+
+    async def fake_acompletion(*args, **kwargs):
+        calls.append(kwargs)
+        if not kwargs.get("stream"):
+            return make_resp(content='{"goal": "g", "steps": ["search_bookmarks"]}')
+        if len(calls) == 2:
+            async def gen1():
+                yield tool_chunk('{"query": "F')
+                yield tool_chunk('astAPI"}')
+            return gen1()
+
+        async def gen2():
+            yield content_chunk("FastAPI is a framework.")
+        return gen2()
+
+    with patch("litellm.acompletion", side_effect=fake_acompletion):
+        events = []
+        async for ev in stream_agent_events("What is FastAPI?", settings=settings):
+            events.append(ev)
+
+    reasoning = next(e for e in events if '"type": "reasoning"' in e)
+    assert "calling search_bookmarks" in reasoning
+    assert events.index(reasoning) < next(i for i, e in enumerate(events) if '"type": "tool_start"' in e)
+    assert '"type": "end"' in events[-1]
+
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_plan_frame_order():
+    settings = Settings(llm_provider="openrouter", llm_model="openai/gpt-4o", privacy_mode="disabled")
+
+    mock_chunk = MagicMock()
+    mock_chunk.choices = [MagicMock()]
+    mock_chunk.choices[0].delta.content = "Streaming token"
+
+    async def mock_acompletion_stream(*args, **kwargs):
+        yield mock_chunk
+
+    with patch("litellm.acompletion", side_effect=mock_acompletion_stream):
+        events = []
+        async for event in stream_agent_events("Hello agent", settings=settings):
+            events.append(event)
+
+        assert '{"type": "thread_id"' in events[0]
+        # plan frame must come after thread_id, before end
+        plan_idx = next(i for i, e in enumerate(events) if '"type": "plan"' in e)
+        assert plan_idx == 1
+        assert '{"type": "end"}' in events[-1]
 
 
 @pytest.mark.asyncio

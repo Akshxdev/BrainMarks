@@ -10,3 +10,5 @@ class AgentState(TypedDict):
     query: str
     context: List[Dict[str, Any]]
     citations: List[Dict[str, Any]]
+    plan: List[str]
+    goal: str
