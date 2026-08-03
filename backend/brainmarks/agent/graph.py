@@ -1,5 +1,6 @@
 from typing import List, Dict, Any, Optional, AsyncGenerator
 import json
+import logging
 import uuid
 import litellm
 from pydantic import Field
@@ -393,6 +394,29 @@ def tool_reasoning(tc: Any) -> str:
     return f"{need}→ calling {name}"
 
 
+def friendly_error_message(e: Exception) -> Dict[str, Any]:
+    """Map internal/provider exceptions to a stable, user-safe error frame.
+
+    Full exception detail is logged server-side, never sent to the client.
+    """
+    module = type(e).__module__ or ""
+    name = type(e).__name__.lower()
+    text = str(e).lower()
+    is_provider = (
+        module.startswith("litellm")
+        or "litellm" in name
+        or "litellm." in text
+        or "openrouterexception" in text
+    )
+    if is_provider:
+        if "timeout" in name or "timeout" in text:
+            return {"type": "error", "code": "provider_timeout", "error": "The model provider timed out. Please try again or check your LLM provider configuration."}
+        if "authentication" in name or "authenticationerror" in text or "api key" in text:
+            return {"type": "error", "code": "provider_auth", "error": "The model provider rejected the API key. Check your provider configuration in Admin."}
+        return {"type": "error", "code": "provider_error", "error": "The model provider returned an error. Check your LLM provider configuration."}
+    return {"type": "error", "code": "internal_error", "error": f"Something went wrong: {e}"}
+
+
 async def run_agent(
     query: str,
     settings: Optional[Settings] = None,
@@ -521,4 +545,5 @@ async def stream_agent_events(
 
         yield f"data: {json.dumps({'type': 'end'})}\n\n"
     except Exception as e:
-        yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
+        logging.getLogger(__name__).exception("chat stream failed")
+        yield f"data: {json.dumps(friendly_error_message(e))}\n\n"

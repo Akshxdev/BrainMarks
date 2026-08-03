@@ -1,9 +1,11 @@
 from typing import Optional, List, Dict, Any
+import logging
 from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.retriever import retrieve
+from brainmarks.agent.graph import friendly_error_message
 
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -56,4 +58,5 @@ async def search_endpoint(payload: SearchRequest, request: Request):
             "results": results
         }
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logging.getLogger(__name__).exception("search failed")
+        raise HTTPException(status_code=500, detail=friendly_error_message(e)["error"])
