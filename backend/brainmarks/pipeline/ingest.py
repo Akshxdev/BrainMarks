@@ -105,3 +105,68 @@ class IngestionPipeline:
             raise RuntimeError(f"Bookmark {bm_id} not found")
         return final_bm
 
+    async def ingest_text(
+        self,
+        url: str,
+        title: str,
+        text: str,
+        folder_path: Optional[str] = None,
+        source_type: str = "document",
+        is_scanned: bool = False
+    ) -> Dict[str, Any]:
+        """Ingest pre-extracted text (document uploads) through the standard pipeline."""
+        bookmark = await self.sqlite_store.add_bookmark(
+            url=url, title=title, folder_path=folder_path, source_type=source_type
+        )
+        bm_id = bookmark["id"]
+
+        extracted_text = (text or "").strip()
+        await self.sqlite_store.save_source(
+            bookmark_id=bm_id,
+            url=url,
+            raw_html="",
+            extracted_text=extracted_text,
+            is_truncated=False
+        )
+
+        if is_scanned:
+            await self.sqlite_store.set_bookmark_scanned(bm_id, True)
+            await self.sqlite_store.update_bookmark_status(
+                bookmark_id=bm_id,
+                status="scanned",
+                http_status=200,
+                title=title
+            )
+            final_bm = await self.sqlite_store.get_bookmark(bm_id)
+            if final_bm is None:
+                raise RuntimeError(f"Document {bm_id} not found")
+            return final_bm
+
+        tags: List[str] = []
+        if self.tagger is not None and extracted_text:
+            tags = await self.tagger.tag(title=title, url=url, text=extracted_text)
+        await self.sqlite_store.set_bookmark_tags(bookmark_id=bm_id, tags=tags)
+
+        chunks = chunk_text(extracted_text)
+        for chunk in chunks:
+            chunk["title"] = title
+            chunk["url"] = url
+            chunk["tags"] = tags
+            chunk["folder_path"] = folder_path
+            chunk["source_type"] = source_type
+
+        if chunks:
+            self.vector_store.add_chunks(bookmark_id=bm_id, chunks=chunks)
+
+        await self.sqlite_store.update_bookmark_status(
+            bookmark_id=bm_id,
+            status="active",
+            http_status=200,
+            title=title
+        )
+
+        final_bm = await self.sqlite_store.get_bookmark(bm_id)
+        if final_bm is None:
+            raise RuntimeError(f"Document {bm_id} not found")
+        return final_bm
+
