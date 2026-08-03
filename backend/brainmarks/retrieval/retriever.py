@@ -9,10 +9,36 @@ async def retrieve(
     dedupe_by_parent: bool = True,
     filters: Optional[Dict[str, Any]] = None
 ) -> List[Dict[str, Any]]:
-    """Callable retrieval function wrapper for AI agent tools."""
-    return await retriever.search(
+    """Callable retrieval function wrapper for AI agent tools.
+
+    Session-scoped docs (if any) are merged into results so they are queryable
+    via the agent and /api/search without persisting to the library.
+    """
+    results = await retriever.search(
         query=query,
         top_k=top_k,
         dedupe_by_parent=dedupe_by_parent,
         filters=filters
     )
+    session_index = getattr(retriever, "session_index", None)
+    if session_index is not None and session_index.is_active:
+        try:
+            session_results = session_index.search(query, top_k=max(2, top_k))
+            if filters:
+                session_results = [
+                    r for r in session_results
+                    if _session_matches(r, filters)
+                ]
+            results.extend(session_results[:top_k])
+        except Exception:
+            pass
+    return results
+
+
+def _session_matches(item: Dict[str, Any], filters: Dict[str, Any]) -> bool:
+    for k, v in filters.items():
+        if k == "topics":
+            continue  # session docs carry no tags
+        if item.get(k) != v:
+            return False
+    return True
