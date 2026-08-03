@@ -19,6 +19,23 @@ PROVIDER_BASE_URLS: Dict[str, str] = {
 }
 
 
+def resolve_litellm_model(provider: str, model: str) -> str:
+    """Return the provider-prefixed model string litellm requires.
+
+    - ollama / empty provider: model passes through
+    - custom (OpenAI-compatible endpoint): prefixed with ``openai/`` so litellm
+      routes to the OpenAI-compatible path using the custom api_base
+    - any other provider: prefixed with ``<provider>/`` unless already prefixed
+    """
+    provider = (provider or "").lower()
+    model = (model or "").strip()
+    if provider in ("", "ollama"):
+        return model
+    if provider == "custom":
+        return f"openai/{model}" if not model.startswith("openai/") else model
+    return f"{provider}/{model}" if not model.startswith(f"{provider}/") else model
+
+
 def is_localhost_url(url: str) -> bool:
     """Check whether a URL points to localhost / loopback interface."""
     if not url:
@@ -114,7 +131,7 @@ class Settings(BaseModel):
 
 
 def load_settings(config_path: Optional[str] = None) -> Settings:
-    """Load settings with precedence: Environment Vars > YAML config > CWD .env > data_dir/.env > Defaults."""
+    """Load settings with precedence: Environment Vars > YAML config > data_dir/.env > CWD .env > Defaults."""
     initial_env = dict(os.environ)
 
     # 1. Determine data_dir location
@@ -158,13 +175,15 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         if curr is not None:
             return curr
 
-        # Precedence 3: CWD .env file
-        if env_name in cwd_dotenv and cwd_dotenv[env_name] is not None and cwd_dotenv[env_name] != "":
-            return cwd_dotenv[env_name]
-
-        # Precedence 4: data_dir/.env (~/.brainmarks/.env)
+        # Precedence 3: data_dir/.env (~/.brainmarks/.env) — the runtime config the
+        # Admin panel manages. It must win over a repo-level CWD .env so that changes
+        # made in Admin actually take effect after restart.
         if env_name in data_dir_dotenv and data_dir_dotenv[env_name] is not None and data_dir_dotenv[env_name] != "":
             return data_dir_dotenv[env_name]
+
+        # Precedence 4: CWD .env file (repo-level dev convenience)
+        if env_name in cwd_dotenv and cwd_dotenv[env_name] is not None and cwd_dotenv[env_name] != "":
+            return cwd_dotenv[env_name]
 
         # Precedence 5: Default value
         return default
