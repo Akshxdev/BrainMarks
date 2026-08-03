@@ -103,10 +103,12 @@ export function StatusPill({ status }: { status: string }) {
     dead: "bg-destructive/10 text-destructive",
     failed: "bg-warning/10 text-warning",
     pending: "bg-muted text-muted-foreground",
+    scanned: "bg-warning/10 text-warning",
   }
+  const label = status === "scanned" ? "scanned — no text layer" : status
   return (
     <Badge variant="outline" className={`border-transparent ${map[status] ?? "bg-muted text-muted-foreground"}`}>
-      {status}
+      {label}
     </Badge>
   )
 }

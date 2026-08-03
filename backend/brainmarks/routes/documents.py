@@ -36,7 +36,8 @@ async def upload_document(request: Request, file: UploadFile = File(...)):
         title=filename,
         text=text,
         folder_path="Documents",
-        source_type="document"
+        source_type="document",
+        is_scanned=is_scanned
     )
     bookmark["is_scanned"] = is_scanned
     return bookmark

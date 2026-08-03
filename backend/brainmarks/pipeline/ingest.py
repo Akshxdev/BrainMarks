@@ -111,7 +111,8 @@ class IngestionPipeline:
         title: str,
         text: str,
         folder_path: Optional[str] = None,
-        source_type: str = "document"
+        source_type: str = "document",
+        is_scanned: bool = False
     ) -> Dict[str, Any]:
         """Ingest pre-extracted text (document uploads) through the standard pipeline."""
         bookmark = await self.sqlite_store.add_bookmark(
@@ -127,6 +128,19 @@ class IngestionPipeline:
             extracted_text=extracted_text,
             is_truncated=False
         )
+
+        if is_scanned:
+            await self.sqlite_store.set_bookmark_scanned(bm_id, True)
+            await self.sqlite_store.update_bookmark_status(
+                bookmark_id=bm_id,
+                status="scanned",
+                http_status=200,
+                title=title
+            )
+            final_bm = await self.sqlite_store.get_bookmark(bm_id)
+            if final_bm is None:
+                raise RuntimeError(f"Document {bm_id} not found")
+            return final_bm
 
         tags: List[str] = []
         if self.tagger is not None and extracted_text:
