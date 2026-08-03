@@ -183,8 +183,8 @@ export function ChatView() {
       </header>
 
       {/* Topic scope — real tag chips from ingested tags */}
-      <div className="flex h-8 shrink-0 items-center gap-1 border-b border-border/60 bg-background px-4 text-[11px]">
-        <span className="text-muted-foreground">--scope</span>
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border/60 bg-background px-4 py-1.5 text-[11px]">
+        <span className="mr-1 text-muted-foreground">--scope</span>
         <button
           key="all"
           onClick={() => setTopic("all")}
