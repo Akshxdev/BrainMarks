@@ -118,6 +118,24 @@ export async function createBookmark(
   return r.json()
 }
 
+export async function uploadDocument(
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<Bookmark> {
+  const form = new FormData()
+  form.append("file", file)
+  const r = await fetch(`${API_BASE}/api/documents`, {
+    method: "POST",
+    body: form,
+  })
+  if (!r.ok) {
+    const errData = await r.json().catch(() => null)
+    throw new Error(errData?.detail ?? `document upload ${r.status}`)
+  }
+  onProgress?.(100)
+  return r.json()
+}
+
 export async function deleteBookmarkByUrl(url: string): Promise<void> {
   const r = await fetch(`${API_BASE}/api/bookmarks/by-url`, {
     method: "DELETE",
