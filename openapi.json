@@ -892,6 +892,17 @@
             ],
             "title": "Memory Enabled"
           },
+          "cognee_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cognee Enabled"
+          },
           "privacy_mode": {
             "anyOf": [
               {

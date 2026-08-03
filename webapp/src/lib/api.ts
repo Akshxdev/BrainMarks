@@ -49,6 +49,7 @@ export type AdminConfig = {
   tagger_base_url?: string | null
   tagging_enabled: boolean
   memory_enabled: boolean
+  cognee_enabled: boolean
   privacy_mode: string
   port?: number
   host?: string
