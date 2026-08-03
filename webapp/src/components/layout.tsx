@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 import { getHealth, type Health } from "@/lib/api"
 
 export type View = "chat" | "library" | "dashboard" | "admin"
@@ -54,9 +55,30 @@ export function Shell({
   onNavigate: (v: View) => void
   children: React.ReactNode
 }) {
+  const [navOpen, setNavOpen] = useState(false)
+
+  function navigate(v: View) {
+    onNavigate(v)
+    setNavOpen(false)
+  }
+
   return (
-    <div className="flex h-screen bg-background text-foreground">
-      <aside className="flex w-52 shrink-0 flex-col border-r border-border bg-card p-3">
+    <div className="flex h-screen overflow-x-hidden bg-background text-foreground">
+      {/* Mobile backdrop */}
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          onClick={() => setNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 flex w-52 shrink-0 flex-col border-r border-border bg-card p-3 transition-transform duration-200 md:static md:translate-x-0",
+          navOpen ? "translate-x-0" : "-translate-x-full",
+        )}
+      >
         <div className="flex items-center gap-2 px-2 pb-4">
           <BrandMark />
           <span className="text-[13px] font-medium">brainmarks</span>
@@ -65,7 +87,7 @@ export function Shell({
           {NAV.map((item) => (
             <button
               key={item.view}
-              onClick={() => onNavigate(item.view)}
+              onClick={() => navigate(item.view)}
               className={`flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] transition-colors ${
                 view === item.view
                   ? "bg-accent/10 text-accent"
@@ -82,7 +104,24 @@ export function Shell({
           <BackendStatus />
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile nav bar */}
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 bg-card px-3 md:hidden">
+          <button
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen(true)}
+            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            ☰
+          </button>
+          <BrandMark />
+          <span className="text-[13px] font-medium">brainmarks</span>
+        </div>
+        {children}
+      </main>
     </div>
   )
 }
