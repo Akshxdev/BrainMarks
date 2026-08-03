@@ -138,6 +138,36 @@ export async function uploadDocument(
   return r.json()
 }
 
+export type SessionDocument = { id: string; title: string; chunk_count: number }
+
+export async function uploadSessionDocument(file: File): Promise<{ session_id: string; title: string }> {
+  const form = new FormData()
+  form.append("file", file)
+  const r = await fetch(`${API_BASE}/api/session/documents`, {
+    method: "POST",
+    body: form,
+  })
+  if (!r.ok) {
+    const errData = await r.json().catch(() => null)
+    throw new Error(errData?.detail ?? `session upload ${r.status}`)
+  }
+  return r.json()
+}
+
+export async function listSessionDocuments(): Promise<SessionDocument[]> {
+  const r = await fetch(`${API_BASE}/api/session/documents`)
+  if (!r.ok) throw new Error(`session docs ${r.status}`)
+  const data = await r.json()
+  return data.documents ?? []
+}
+
+export async function clearSessionDocuments(): Promise<number> {
+  const r = await fetch(`${API_BASE}/api/session/documents`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`clear session ${r.status}`)
+  const data = await r.json()
+  return data.cleared_count ?? 0
+}
+
 export async function deleteBookmarkByUrl(url: string): Promise<void> {
   const r = await fetch(`${API_BASE}/api/bookmarks/by-url`, {
     method: "DELETE",

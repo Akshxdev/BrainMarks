@@ -47,6 +47,21 @@ export interface paths {
      */
     post: operations["upload_document_api_documents_post"];
   };
+  "/api/session/documents": {
+    /** List Session Documents */
+    get: operations["list_session_documents_api_session_documents_get"];
+    /**
+     * Upload Session Document
+     * @description Upload a document for the current session only. Not saved to the library.
+     */
+    post: operations["upload_session_document_api_session_documents_post"];
+    /** Clear Session Documents */
+    delete: operations["clear_session_documents_api_session_documents_delete"];
+  };
+  "/api/session/documents/search": {
+    /** Search Session Documents */
+    get: operations["search_session_documents_api_session_documents_search_get"];
+  };
   "/api/search": {
     /** Search Endpoint */
     post: operations["search_endpoint_api_search_post"];
@@ -93,6 +108,11 @@ export interface components {
     };
     /** Body_upload_document_api_documents_post */
     Body_upload_document_api_documents_post: {
+      /** File */
+      file: string;
+    };
+    /** Body_upload_session_document_api_session_documents_post */
+    Body_upload_session_document_api_session_documents_post: {
       /** File */
       file: string;
     };
@@ -421,6 +441,84 @@ export interface operations {
     requestBody: {
       content: {
         "multipart/form-data": components["schemas"]["Body_upload_document_api_documents_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** List Session Documents */
+  list_session_documents_api_session_documents_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Upload Session Document
+   * @description Upload a document for the current session only. Not saved to the library.
+   */
+  upload_session_document_api_session_documents_post: {
+    requestBody: {
+      content: {
+        "multipart/form-data": components["schemas"]["Body_upload_session_document_api_session_documents_post"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** Clear Session Documents */
+  clear_session_documents_api_session_documents_delete: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /** Search Session Documents */
+  search_session_documents_api_session_documents_search_get: {
+    parameters: {
+      query: {
+        query: string;
+        top_k?: number;
       };
     };
     responses: {
