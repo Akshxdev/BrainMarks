@@ -1,6 +1,7 @@
 import sqlite3
 import hashlib
 import uuid
+import json
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Union
 import aiosqlite
@@ -64,6 +65,9 @@ class SQLiteStore:
                 await conn.commit()
             if "source_type" not in cols:
                 await conn.execute("ALTER TABLE bookmarks ADD COLUMN source_type TEXT DEFAULT 'bookmark';")
+                await conn.commit()
+            if "tags" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN tags TEXT;")
                 await conn.commit()
 
     async def close(self) -> None:
@@ -149,6 +153,34 @@ class SQLiteStore:
         await conn.commit()
         return cursor.rowcount > 0
 
+    async def set_bookmark_tags(self, bookmark_id: str, tags: List[str]) -> None:
+        conn = await self.get_connection()
+        await conn.execute(
+            "UPDATE bookmarks SET tags = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (json.dumps(tags), bookmark_id)
+        )
+        await conn.commit()
+
+    @staticmethod
+    def _parse_tags(value: Optional[str]) -> List[str]:
+        if not value:
+            return []
+        try:
+            parsed = json.loads(value)
+            return [str(t) for t in parsed] if isinstance(parsed, list) else []
+        except Exception:
+            return []
+
+    async def list_distinct_tags(self) -> List[str]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT tags FROM bookmarks WHERE tags IS NOT NULL AND tags != ''") as cursor:
+            rows = await cursor.fetchall()
+        seen: Dict[str, bool] = {}
+        for row in rows:
+            for tag in self._parse_tags(row["tags"]):
+                seen[tag] = True
+        return sorted(seen.keys())
+
     async def save_source(
         self,
         bookmark_id: str,
@@ -181,13 +213,21 @@ class SQLiteStore:
         conn = await self.get_connection()
         async with conn.execute("SELECT * FROM bookmarks WHERE id = ?", (bookmark_id,)) as cursor:
             row = await cursor.fetchone()
-            return dict(row) if row else None
+            if not row:
+                return None
+            d = dict(row)
+            d["tags"] = self._parse_tags(d.get("tags"))
+            return d
 
     async def get_bookmark_by_url(self, url: str) -> Optional[Dict[str, Any]]:
         conn = await self.get_connection()
         async with conn.execute("SELECT * FROM bookmarks WHERE url = ?", (url,)) as cursor:
             row = await cursor.fetchone()
-            return dict(row) if row else None
+            if not row:
+                return None
+            d = dict(row)
+            d["tags"] = self._parse_tags(d.get("tags"))
+            return d
 
     async def get_source(self, bookmark_id: str) -> Optional[Dict[str, Any]]:
         conn = await self.get_connection()
@@ -203,7 +243,12 @@ class SQLiteStore:
         conn = await self.get_connection()
         async with conn.execute("SELECT * FROM bookmarks ORDER BY created_at DESC LIMIT ? OFFSET ?", (limit, offset)) as cursor:
             rows = await cursor.fetchall()
-            return [dict(r) for r in rows]
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tags"] = self._parse_tags(d.get("tags"))
+            out.append(d)
+        return out
 
     async def delete_bookmark(self, bookmark_id: str) -> bool:
         conn = await self.get_connection()
