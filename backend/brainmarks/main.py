@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from pathlib import Path
 from typing import Optional
 from fastapi import FastAPI
@@ -17,6 +18,7 @@ from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.session import SessionIndex
 from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.graph_store import GraphMemory
+from brainmarks.mcp_server import create_mcp_server
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -43,12 +45,26 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     session_index = SessionIndex(embedding_fn=getattr(vector_store, "_embedding_fn", None))
     retriever.session_index = session_index
 
+    mcp_server = create_mcp_server(
+        retriever=retriever,
+        sqlite_store=sqlite_store,
+        memory=memory_store,
+        pipeline=pipeline,
+    ) if settings.mcp_enabled else None
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Startup
         await sqlite_store.init_db()
         if memory_store is not None:
             await memory_store.init_db()
+
+        # Optional Streamable HTTP MCP server (localhost-only by default)
+        mcp_task = None
+        if mcp_server is not None and settings.mcp_http_enabled:
+            mcp_task = asyncio.create_task(
+                mcp_server.run_http_async(host="127.0.0.1", port=settings.mcp_http_port)
+            )
 
         # Check embedding model swap
         stored_model = await sqlite_store.get_system_metadata("embedding_model")
@@ -62,6 +78,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         yield
 
         # Shutdown
+        if mcp_task is not None:
+            mcp_task.cancel()
+            try:
+                await mcp_task
+            except (asyncio.CancelledError, Exception):
+                pass
         await sqlite_store.close()
 
     app = FastAPI(
@@ -92,6 +114,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.retriever = retriever
     app.state.memory = memory_store
     app.state.session_index = session_index
+    app.state.mcp_server = mcp_server
     app.state.reindex_required = False
 
     # Register routes

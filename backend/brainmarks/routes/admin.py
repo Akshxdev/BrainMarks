@@ -23,6 +23,8 @@ class UpdateConfigRequest(BaseModel):
     tagging_enabled: Optional[bool] = None
     memory_enabled: Optional[bool] = None
     cognee_enabled: Optional[bool] = None
+    mcp_http_enabled: Optional[bool] = None
+    mcp_http_port: Optional[int] = None
     privacy_mode: Optional[str] = None
 
 
@@ -86,6 +88,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
             f"MEMORY_ENABLED={'true' if new_settings.memory_enabled else 'false'}\n",
             f"COGNEE_ENABLED={'true' if new_settings.cognee_enabled else 'false'}\n",
+            f"MCP_HTTP_ENABLED={'true' if new_settings.mcp_http_enabled else 'false'}\n",
+            f"MCP_HTTP_PORT={new_settings.mcp_http_port}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
         ]
         if new_settings.access_token:
