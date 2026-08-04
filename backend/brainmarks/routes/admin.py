@@ -33,6 +33,9 @@ class UpdateConfigRequest(BaseModel):
     tool_policies: Optional[Dict[str, str]] = None
     dead_link_probe_enabled: Optional[bool] = None
     dead_link_probe_interval_hours: Optional[int] = None
+    digest_enabled: Optional[bool] = None
+    digest_topics: Optional[List[str]] = None
+    digest_interval_hours: Optional[int] = None
     privacy_mode: Optional[str] = None
 
 
@@ -104,6 +107,9 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"TOOL_POLICIES={json.dumps(new_settings.tool_policies)}\n",
             f"DEAD_LINK_PROBE_ENABLED={'true' if new_settings.dead_link_probe_enabled else 'false'}\n",
             f"DEAD_LINK_PROBE_INTERVAL_HOURS={new_settings.dead_link_probe_interval_hours}\n",
+            f"DIGEST_ENABLED={'true' if new_settings.digest_enabled else 'false'}\n",
+            f"DIGEST_TOPICS={json.dumps(new_settings.digest_topics)}\n",
+            f"DIGEST_INTERVAL_HOURS={new_settings.digest_interval_hours}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")
