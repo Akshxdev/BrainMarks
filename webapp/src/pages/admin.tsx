@@ -44,6 +44,7 @@ export function AdminView() {
   const [backendUrl, setBackendUrl] = useState<string>("http://127.0.0.1:8008")
   const [tokenSaved, setTokenSaved] = useState<boolean>(false)
   const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([])
+  const [toolPolicies, setToolPolicies] = useState<Record<string, string>>({})
   const [newServerName, setNewServerName] = useState("")
   const [newServerCommand, setNewServerCommand] = useState("")
   const [newServerArgs, setNewServerArgs] = useState("")
@@ -81,6 +82,7 @@ export function AdminView() {
         setStrict(cfg.privacy_mode === "strict")
         setBackendUrl(cfg.backend_url ?? window.location.origin ?? "http://127.0.0.1:8008")
         setMcpServers(cfg.mcp_servers ?? [])
+        setToolPolicies(cfg.tool_policies ?? {})
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -172,6 +174,7 @@ export function AdminView() {
         mcp_http_port: mcpPort,
         mcp_servers: mcpServers,
         backend_url: backendUrl,
+        tool_policies: toolPolicies,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -585,9 +588,42 @@ export function AdminView() {
                 </CardContent>
               </Card>
 
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Tool Permissions</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Mutating tools (remember, delete, clear memory, external MCP tools) ask for approval by default;
+                    read-only tools auto-run. Per-tool policy: <code>allow</code> (auto), <code>ask</code> (interrupt), <code>deny</code> (refuse).
+                  </p>
+                  {(["remember", "delete_source", "clear_memory", "add_document", "mcp__* (external)"]).map((t) => {
+                    const key = t === "mcp__* (external)" ? "mcp__*" : t
+                    const val = toolPolicies[key] ?? "ask"
+                    return (
+                      <div key={t} className="flex items-center gap-2 text-xs">
+                        <span className="min-w-0 flex-1 truncate font-mono text-foreground">{t}</span>
+                        <select
+                          value={val}
+                          onChange={(e) => setToolPolicies((prev) => ({ ...prev, [key]: e.target.value }))}
+                          className="rounded border border-input bg-background px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-accent"
+                        >
+                          <option value="allow">allow</option>
+                          <option value="ask">ask</option>
+                          <option value="deny">deny</option>
+                        </select>
+                      </div>
+                    )
+                  })}
+                  <p className="text-[10px] text-muted-foreground/70">
+                    External MCP tools are treated as mutating (ask) unless a policy is set. Save to persist.
+                  </p>
+                </CardContent>
+              </Card>
+
               <Card className="mt-6 border-t border-destructive/40 bg-destructive/5">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-destructive">5. Danger Zone</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-destructive">6. Danger Zone</CardTitle>
                 </CardHeader>
                 <CardContent className="flex gap-2">
                   <Button

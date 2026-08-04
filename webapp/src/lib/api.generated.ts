@@ -109,12 +109,40 @@ export interface paths {
     /** Clear Memories */
     delete: operations["clear_memories_api_memory_delete"];
   };
+  "/api/approve": {
+    /** Approve Tool */
+    post: operations["approve_tool_api_approve_post"];
+  };
 }
 
 export type webhooks = Record<string, never>;
 
 export interface components {
   schemas: {
+    /** ApproveRequest */
+    ApproveRequest: {
+      /** Thread Id */
+      thread_id?: string | null;
+      /** Tool */
+      tool: string;
+      /**
+       * Args
+       * @default {}
+       */
+      args?: {
+        [key: string]: unknown;
+      };
+      /**
+       * Decision
+       * @default allow
+       */
+      decision?: string;
+      /**
+       * Remember
+       * @default false
+       */
+      remember?: boolean;
+    };
     /** BatchBookmarkRequest */
     BatchBookmarkRequest: {
       /** Items */
@@ -242,6 +270,10 @@ export interface components {
       mcp_servers?: components["schemas"]["McpServerConfig"][] | null;
       /** Backend Url */
       backend_url?: string | null;
+      /** Tool Policies */
+      tool_policies?: {
+        [key: string]: string;
+      } | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
@@ -729,6 +761,30 @@ export interface operations {
           "application/json": {
             [key: string]: unknown;
           };
+        };
+      };
+    };
+  };
+  /** Approve Tool */
+  approve_tool_api_approve_post: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ApproveRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
