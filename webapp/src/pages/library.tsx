@@ -15,6 +15,8 @@ import {
   uploadSessionDocument,
   listSessionDocuments,
   clearSessionDocuments,
+  probeDeadLinks,
+  retryBookmark,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
@@ -41,12 +43,16 @@ export function LibraryView() {
   const [dragOver, setDragOver] = useState(false)
   const [sessionMode, setSessionMode] = useState(false)
   const [sessionDocs, setSessionDocs] = useState<SessionDocument[]>([])
+  const [includeDead, setIncludeDead] = useState(false)
+  const [probing, setProbing] = useState(false)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [confirmingUrl, setConfirmingUrl] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
 
   async function loadData() {
     setLoading(true)
@@ -83,6 +89,35 @@ export function LibraryView() {
     }
   }
 
+  async function handleProbe() {
+    setProbing(true)
+    setErrorMsg(null)
+    try {
+      const res = await probeDeadLinks()
+      setStatusMsg(`Dead-link check complete — ${res.dead} dead, ${res.probed} probed.`)
+      await loadData()
+    } catch {
+      setErrorMsg("Failed to run dead-link check")
+    } finally {
+      setProbing(false)
+    }
+  }
+
+  async function handleRetry(bm: Bookmark) {
+    if (!bm.id) return
+    setRetryingId(bm.id)
+    setErrorMsg(null)
+    try {
+      await retryBookmark(bm.id)
+      setStatusMsg(`Re-fetched ${bm.title ?? bm.url}`)
+      await loadData()
+    } catch {
+      setErrorMsg("Retry failed — the source is still unreachable")
+    } finally {
+      setRetryingId(null)
+    }
+  }
+
   async function runSearch() {
     const q = query.trim()
     if (!q) {
@@ -90,8 +125,12 @@ export function LibraryView() {
       return
     }
     const filters: SearchFilters | undefined =
-      filterTag !== "all" || filterFolder
-        ? { topics: filterTag !== "all" ? [filterTag] : [], folder_path: filterFolder || null }
+      filterTag !== "all" || filterFolder || includeDead
+        ? {
+            topics: filterTag !== "all" ? [filterTag] : [],
+            folder_path: filterFolder || null,
+            include_dead: includeDead,
+          }
         : undefined
     setResults(await searchBookmarks(q, 10, filters))
   }
@@ -203,6 +242,9 @@ export function LibraryView() {
           onClick={() => setActiveTab("documents")}
         >
           Documents
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => void handleProbe()} disabled={probing}>
+          {probing ? "Checking…" : "Check dead links"}
         </Button>
         <Button size="sm" onClick={() => setShowAddModal(!showAddModal)}>
           {showAddModal ? "Cancel" : "+ Add"}
@@ -355,7 +397,16 @@ export function LibraryView() {
           placeholder="folder path filter"
           className="ml-auto h-6 max-w-[180px] bg-muted/30 text-[11px]"
         />
-        {(filterTag !== "all" || filterFolder) && (
+        <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={includeDead}
+            onChange={(e) => setIncludeDead(e.target.checked)}
+            className="accent-accent"
+          />
+          include dead
+        </label>
+        {(filterTag !== "all" || filterFolder || includeDead) && (
           <Button
             variant="ghost"
             size="sm"
@@ -363,6 +414,7 @@ export function LibraryView() {
             onClick={() => {
               setFilterTag("all")
               setFilterFolder("")
+              setIncludeDead(false)
             }}
           >
             clear
@@ -374,6 +426,13 @@ export function LibraryView() {
         <div className="flex items-center justify-between border-b border-destructive/40 bg-destructive/10 px-5 py-2 text-xs text-destructive">
           <span>{errorMsg}</span>
           <button onClick={() => setErrorMsg(null)} className="hover:underline">✕</button>
+        </div>
+      )}
+
+      {statusMsg && (
+        <div className="flex items-center justify-between border-b border-accent/40 bg-accent/10 px-5 py-2 text-xs text-accent">
+          <span>{statusMsg}</span>
+          <button onClick={() => setStatusMsg(null)} className="hover:underline">✕</button>
         </div>
       )}
 
@@ -450,6 +509,21 @@ export function LibraryView() {
                     </div>
 
                     {!isSearch && <StatusPill status={(b as Bookmark).status} />}
+
+                    {!isSearch && (b as Bookmark).status === "dead" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-[10px] border-accent/40 text-accent hover:bg-accent/10"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleRetry(b as Bookmark)
+                        }}
+                        disabled={retryingId === (b as Bookmark).id}
+                      >
+                        {retryingId === (b as Bookmark).id ? "Retrying…" : "Retry"}
+                      </Button>
+                    )}
 
                     {bmUrl && (
                       confirmingUrl === bmUrl ? (

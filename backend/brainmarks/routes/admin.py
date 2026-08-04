@@ -7,6 +7,7 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
 from brainmarks.config import Settings, McpServerConfig
+from brainmarks.probe import run_probe_pass
 
 from brainmarks.pipeline.chunker import chunk_text
 
@@ -30,6 +31,8 @@ class UpdateConfigRequest(BaseModel):
     mcp_servers: Optional[List[McpServerConfig]] = None
     backend_url: Optional[str] = None
     tool_policies: Optional[Dict[str, str]] = None
+    dead_link_probe_enabled: Optional[bool] = None
+    dead_link_probe_interval_hours: Optional[int] = None
     privacy_mode: Optional[str] = None
 
 
@@ -99,6 +102,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
             f"BACKEND_URL={new_settings.backend_url}\n",
             f"TOOL_POLICIES={json.dumps(new_settings.tool_policies)}\n",
+            f"DEAD_LINK_PROBE_ENABLED={'true' if new_settings.dead_link_probe_enabled else 'false'}\n",
+            f"DEAD_LINK_PROBE_INTERVAL_HOURS={new_settings.dead_link_probe_interval_hours}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")
@@ -154,6 +159,16 @@ async def regenerate_token(request: Request):
         pass
 
     return {"status": "ok", "access_token": new_token}
+
+
+@router.post("/probe")
+async def probe_dead_links(request: Request):
+    """POST /api/admin/probe — run a dead-link probe pass over active sources now."""
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    if not sqlite_store:
+        raise HTTPException(status_code=500, detail="Database store not initialized")
+    result = await run_probe_pass(sqlite_store)
+    return {"status": "ok", **result}
 
 
 @router.post("/reindex")
