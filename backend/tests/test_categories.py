@@ -78,6 +78,14 @@ def test_taxonomy_crud_and_counts(client):
     assert r.json()["categories"] == []
 
 
+def test_rename_into_existing_is_rejected(client):
+    client.put("/api/categories", json={"categories": ["python", "ai"]})
+    r = client.patch("/api/categories/python", json={"name": "ai"})
+    assert r.status_code == 400
+    r = client.get("/api/categories")
+    assert [c["name"] for c in r.json()["categories"]] == ["python", "ai"]
+
+
 def test_suggest_returns_proposal(client):
     from brainmarks.main import app as _  # noqa
     # Mock the tagger's suggest_taxonomy through the app pipeline.

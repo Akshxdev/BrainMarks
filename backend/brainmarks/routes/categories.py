@@ -89,6 +89,9 @@ async def rename_category(name: str, body: RenameRequest, request: Request):
     new_name = (body.name or "").strip()
     if not new_name:
         raise HTTPException(status_code=400, detail="New name cannot be empty")
+    existing = await sqlite_store.list_categories()
+    if new_name != name and new_name in existing:
+        raise HTTPException(status_code=400, detail=f"Category '{new_name}' already exists — use merge instead")
     await sqlite_store.rename_category(name, new_name)
     return {"status": "ok", "old": name, "new": new_name}
 
