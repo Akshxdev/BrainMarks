@@ -100,6 +100,9 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     token_parser = subparsers.add_parser("token", help="Access token operations")
     token_subparsers = token_parser.add_subparsers(dest="token_action")
     token_subparsers.add_parser("show", help="Show current access token")
+    mcp_parser = subparsers.add_parser("mcp", help="Run the MCP server (stdio transport) for external AI clients")
+    mcp_parser.add_argument("--transport", choices=["stdio", "http"], default="stdio",
+                            help="MCP transport (stdio for local clients; http for a localhost Streamable HTTP server)")
 
     # 'config' subcommand
     config_parser = subparsers.add_parser("config", help="Configuration management")
@@ -432,6 +435,24 @@ def run_token_show():
     print(f"Access Token: {settings.access_token}")
 
 
+def run_mcp(parsed: argparse.Namespace):
+    """Run the MCP server wrapping the BrainMarks tool surface."""
+    from brainmarks.main import create_app
+
+    app = create_app()
+    server = app.state.mcp_server
+    if server is None:
+        print("MCP server is disabled (MCP_ENABLED=false).", file=sys.stderr)
+        sys.exit(1)
+
+    if parsed.transport == "http":
+        port = app.state.settings.mcp_http_port
+        print(f"BrainMarks MCP (Streamable HTTP) on http://127.0.0.1:{port}/mcp")
+        server.run(transport="http", host="127.0.0.1", port=port)
+    else:
+        server.run(transport="stdio")
+
+
 def run_config_set(key: str, value: str):
     settings = load_settings()
     env_key = KEY_MAP.get(key.lower(), key.upper())
@@ -470,7 +491,7 @@ def main(args: Optional[List[str]] = None):
     if args is None:
         args = sys.argv[1:]
 
-    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "-h", "--help", "-v", "--version"}
+    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "-h", "--help", "-v", "--version"}
     if not args or (args[0] not in known_top_level):
         args = ["start"] + args
 
@@ -487,6 +508,8 @@ def main(args: Optional[List[str]] = None):
         run_start(parsed)
     elif parsed.subcommand == "token":
         run_token_show()
+    elif parsed.subcommand == "mcp":
+        run_mcp(parsed)
     elif parsed.subcommand == "config":
         if parsed.config_action == "set":
             run_config_set(parsed.key, parsed.value)

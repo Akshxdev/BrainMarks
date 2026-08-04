@@ -51,6 +51,8 @@ export type AdminConfig = {
   tagging_enabled: boolean
   memory_enabled: boolean
   cognee_enabled: boolean
+  mcp_http_enabled: boolean
+  mcp_http_port: number
   privacy_mode: string
   port?: number
   host?: string

@@ -1115,6 +1115,28 @@
             ],
             "title": "Cognee Enabled"
           },
+          "mcp_http_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcp Http Enabled"
+          },
+          "mcp_http_port": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mcp Http Port"
+          },
           "privacy_mode": {
             "anyOf": [
               {

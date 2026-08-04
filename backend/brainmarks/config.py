@@ -85,6 +85,11 @@ class Settings(BaseModel):
     # Graph memory (opt-in; default OFF). Uses a lightweight entity-relation store.
     cognee_enabled: bool = Field(default=False)
 
+    # MCP server (P2-D1): stdio via CLI always available; HTTP is opt-in localhost.
+    mcp_enabled: bool = Field(default=True)
+    mcp_http_enabled: bool = Field(default=False)
+    mcp_http_port: int = Field(default=8900)
+
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
 
@@ -212,6 +217,16 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     else:
         cognee_enabled = bool(cognee_raw)
 
+    mcp_raw = get_val("MCP_ENABLED", ["mcp", "enabled"], True)
+    mcp_enabled = str(mcp_raw).lower() in ("true", "1", "yes") if isinstance(mcp_raw, str) else bool(mcp_raw)
+    mcp_http_raw = get_val("MCP_HTTP_ENABLED", ["mcp", "http_enabled"], False)
+    mcp_http_enabled = str(mcp_http_raw).lower() in ("true", "1", "yes") if isinstance(mcp_http_raw, str) else bool(mcp_http_raw)
+    mcp_port_raw = get_val("MCP_HTTP_PORT", ["mcp", "http_port"], 8900)
+    try:
+        mcp_http_port = int(mcp_port_raw)
+    except (ValueError, TypeError):
+        mcp_http_port = 8900
+
     provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
     base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
 
@@ -230,6 +245,9 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         tagging_enabled=tagging_enabled,
         memory_enabled=memory_enabled,
         cognee_enabled=cognee_enabled,
+        mcp_enabled=mcp_enabled,
+        mcp_http_enabled=mcp_http_enabled,
+        mcp_http_port=mcp_http_port,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         access_token="",
     )
