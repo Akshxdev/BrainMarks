@@ -41,6 +41,13 @@ export interface paths {
      */
     post: operations["retry_bookmark_api_bookmarks__bookmark_id__retry_post"];
   };
+  "/api/bookmarks/{bookmark_id}/recommendations": {
+    /**
+     * Get Recommendations
+     * @description Embedding-proximity recommendations for a bookmark (P2-F3).
+     */
+    get: operations["get_recommendations_api_bookmarks__bookmark_id__recommendations_get"];
+  };
   "/api/bookmarks/{bookmark_id}": {
     /** Get Bookmark Detail */
     get: operations["get_bookmark_detail_api_bookmarks__bookmark_id__get"];
@@ -501,6 +508,39 @@ export interface operations {
    */
   retry_bookmark_api_bookmarks__bookmark_id__retry_post: {
     parameters: {
+      path: {
+        bookmark_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Get Recommendations
+   * @description Embedding-proximity recommendations for a bookmark (P2-F3).
+   */
+  get_recommendations_api_bookmarks__bookmark_id__recommendations_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        topics?: string;
+        folder_path?: string;
+        source_type?: string;
+      };
       path: {
         bookmark_id: string;
       };
