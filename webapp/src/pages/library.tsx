@@ -17,10 +17,13 @@ import {
   clearSessionDocuments,
   probeDeadLinks,
   retryBookmark,
+  listDuplicates,
+  mergeDuplicates,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
   type SessionDocument,
+  type DuplicateGroup,
 } from "@/lib/api"
 
 const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
@@ -30,7 +33,7 @@ export function LibraryView() {
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchChunk[] | null>(null)
   const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState<"bookmarks" | "sources" | "documents">("bookmarks")
+  const [activeTab, setActiveTab] = useState<"bookmarks" | "sources" | "documents" | "duplicates">("bookmarks")
   const [showAddModal, setShowAddModal] = useState(false)
   const [newUrl, setNewUrl] = useState("")
   const [adding, setAdding] = useState(false)
@@ -46,6 +49,9 @@ export function LibraryView() {
   const [includeDead, setIncludeDead] = useState(false)
   const [probing, setProbing] = useState(false)
   const [retryingId, setRetryingId] = useState<string | null>(null)
+  const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([])
+  const [duplicatesLoading, setDuplicatesLoading] = useState(false)
+  const [mergingId, setMergingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
@@ -115,6 +121,34 @@ export function LibraryView() {
       setErrorMsg("Retry failed — the source is still unreachable")
     } finally {
       setRetryingId(null)
+    }
+  }
+
+  async function loadDuplicates() {
+    setDuplicatesLoading(true)
+    try {
+      setDuplicates(await listDuplicates())
+    } catch {
+      setDuplicates([])
+    } finally {
+      setDuplicatesLoading(false)
+    }
+  }
+
+  async function handleMerge(group: DuplicateGroup) {
+    const keepId = group.bookmark_ids[0]
+    if (!keepId) return
+    setMergingId(keepId)
+    setErrorMsg(null)
+    try {
+      const res = await mergeDuplicates(keepId, group.bookmark_ids.slice(1))
+      setStatusMsg(`Merged ${res.removed_ids.length} duplicate(s) into ${res.tags.length} tags`)
+      setDuplicates((prev) => prev.filter((g) => g.bookmark_ids[0] !== keepId))
+      await loadData()
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Merge failed")
+    } finally {
+      setMergingId(null)
     }
   }
 
@@ -242,6 +276,17 @@ export function LibraryView() {
           onClick={() => setActiveTab("documents")}
         >
           Documents
+        </Button>
+        <Button
+          variant={activeTab === "duplicates" ? "outline" : "ghost"}
+          size="sm"
+          className={activeTab === "duplicates" ? "bg-muted/30" : ""}
+          onClick={() => {
+            setActiveTab("duplicates")
+            void loadDuplicates()
+          }}
+        >
+          Duplicates
         </Button>
         <Button size="sm" variant="outline" onClick={() => void handleProbe()} disabled={probing}>
           {probing ? "Checking…" : "Check dead links"}
@@ -455,7 +500,47 @@ export function LibraryView() {
 
       <div className="flex flex-1 min-h-0">
         <ScrollArea className="flex-1">
-          {loading ? (
+          {activeTab === "duplicates" ? (
+            duplicatesLoading ? (
+              <p className="p-8 text-sm text-muted-foreground">Scanning for duplicates…</p>
+            ) : duplicates.length === 0 ? (
+              <div className="mx-auto max-w-md p-8 text-center">
+                <div className="rounded-lg border border-border/80 bg-card/60 p-6 shadow-md">
+                  <div className="mb-2 text-sm font-semibold text-foreground">No duplicates found</div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Sources are compared by content similarity (MinHash). Duplicates will appear here.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3 p-4">
+                {duplicates.map((g, gi) => (
+                  <div key={gi} className="rounded border border-warning/30 bg-warning/5 p-3">
+                    <div className="mb-2 flex items-center justify-between text-xs">
+                      <span className="text-warning">
+                        Group · similarity {Math.round(g.similarity * 100)}%
+                      </span>
+                      <Button
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => void handleMerge(g)}
+                        disabled={mergingId === g.bookmark_ids[0]}
+                      >
+                        {mergingId === g.bookmark_ids[0] ? "Merging…" : "Merge into first"}
+                      </Button>
+                    </div>
+                    {g.items.map((it) => (
+                      <div key={it.id} className="py-1 text-xs">
+                        <span className="mr-1 text-accent">{it.id === g.bookmark_ids[0] ? "★ keep" : "· dup"}</span>
+                        <span className="text-foreground">{it.title}</span>
+                        <span className="ml-1 text-muted-foreground/60">({it.url})</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )
+          ) : loading ? (
             <p className="p-8 text-sm text-muted-foreground">Loading…</p>
           ) : rows.length === 0 ? (
             <div className="mx-auto max-w-md p-8 text-center">
