@@ -127,6 +127,14 @@ export interface paths {
     /** Approve Tool */
     post: operations["approve_tool_api_approve_post"];
   };
+  "/api/duplicates": {
+    /** List Duplicates */
+    get: operations["list_duplicates_api_duplicates_get"];
+  };
+  "/api/duplicates/merge": {
+    /** Merge */
+    post: operations["merge_api_duplicates_merge_post"];
+  };
 }
 
 export type webhooks = Record<string, never>;
@@ -226,6 +234,13 @@ export interface components {
        * @default true
        */
       enabled?: boolean;
+    };
+    /** MergeRequest */
+    MergeRequest: {
+      /** Keep Id */
+      keep_id: string;
+      /** Remove Ids */
+      remove_ids: string[];
     };
     /** SearchFilters */
     SearchFilters: {
@@ -834,6 +849,54 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["ApproveRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** List Duplicates */
+  list_duplicates_api_duplicates_get: {
+    parameters: {
+      query?: {
+        threshold?: number;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** Merge */
+  merge_api_duplicates_merge_post: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MergeRequest"];
       };
     };
     responses: {

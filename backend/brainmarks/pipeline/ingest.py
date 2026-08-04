@@ -5,6 +5,7 @@ from brainmarks.pipeline.fetcher import fetch_url
 from brainmarks.pipeline.extractor import extract_content
 from brainmarks.pipeline.chunker import chunk_text
 from brainmarks.pipeline.tagger import Tagger
+from brainmarks.duplicates import minhash_sketch
 
 
 class IngestionPipeline:
@@ -77,6 +78,7 @@ class IngestionPipeline:
         if self.tagger is not None:
             tags = await self.tagger.tag(title=page_title, url=url, text=extracted_text)
         await self.sqlite_store.set_bookmark_tags(bookmark_id=bm_id, tags=tags)
+        await self.sqlite_store.set_bookmark_minhash(bookmark_id=bm_id, minhash=minhash_sketch(extracted_text))
 
         # 5. Chunk content
         chunks = chunk_text(extracted_text)
@@ -146,6 +148,7 @@ class IngestionPipeline:
         if self.tagger is not None and extracted_text:
             tags = await self.tagger.tag(title=title, url=url, text=extracted_text)
         await self.sqlite_store.set_bookmark_tags(bookmark_id=bm_id, tags=tags)
+        await self.sqlite_store.set_bookmark_minhash(bookmark_id=bm_id, minhash=minhash_sketch(extracted_text))
 
         chunks = chunk_text(extracted_text)
         for chunk in chunks:
