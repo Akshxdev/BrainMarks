@@ -14,6 +14,7 @@ from brainmarks.db.vector import VectorStore
 NUM_PERM = 128
 DEFAULT_THRESHOLD = 0.8
 MAX_SCAN_SOURCES = 500  # ponytail: O(n^2) pair scan capped; larger corpora need LSH
+MIN_CONTENT_TOKENS = 20  # skip near-empty sources (boilerplate/blank pages) that false-positive
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -71,9 +72,11 @@ async def detect_duplicates(
     urls: Dict[str, str] = {}
     for bm in active:
         bm_id = bm["id"]
+        text = await _source_text(store, bm_id)
+        if len(normalize_text(text).split()) < MIN_CONTENT_TOKENS:
+            continue  # near-empty source: not meaningful to compare (false-positives)
         sketch = bm.get("minhash")
         if not sketch:
-            text = await _source_text(store, bm_id)
             sketch = minhash_sketch(text)
             await store.set_bookmark_minhash(bm_id, sketch)
         sketches[bm_id] = sketch
