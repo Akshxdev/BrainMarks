@@ -72,6 +72,9 @@ class SQLiteStore:
             if "is_scanned" not in cols:
                 await conn.execute("ALTER TABLE bookmarks ADD COLUMN is_scanned INTEGER DEFAULT 0;")
                 await conn.commit()
+            if "minhash" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN minhash TEXT;")
+                await conn.commit()
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -172,6 +175,24 @@ class SQLiteStore:
         )
         await conn.commit()
 
+    async def set_bookmark_minhash(self, bookmark_id: str, minhash: List[int]) -> None:
+        conn = await self.get_connection()
+        await conn.execute(
+            "UPDATE bookmarks SET minhash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (json.dumps(minhash), bookmark_id)
+        )
+        await conn.commit()
+
+    @staticmethod
+    def _parse_minhash(value: Optional[str]) -> Optional[List[int]]:
+        if not value:
+            return None
+        try:
+            parsed = json.loads(value)
+            return [int(x) for x in parsed] if isinstance(parsed, list) else None
+        except Exception:
+            return None
+
     @staticmethod
     def _parse_tags(value: Optional[str]) -> List[str]:
         if not value:
@@ -235,6 +256,7 @@ class SQLiteStore:
             d = dict(row)
             d["tags"] = self._parse_tags(d.get("tags"))
             d["is_scanned"] = bool(d.get("is_scanned"))
+            d["minhash"] = self._parse_minhash(d.get("minhash"))
             return d
 
     async def get_bookmark_by_url(self, url: str) -> Optional[Dict[str, Any]]:
@@ -266,6 +288,7 @@ class SQLiteStore:
             d = dict(r)
             d["tags"] = self._parse_tags(d.get("tags"))
             d["is_scanned"] = bool(d.get("is_scanned"))
+            d["minhash"] = self._parse_minhash(d.get("minhash"))
             out.append(d)
         return out
 
