@@ -47,6 +47,9 @@ export function AdminView() {
   const [toolPolicies, setToolPolicies] = useState<Record<string, string>>({})
   const [probeEnabled, setProbeEnabled] = useState<boolean>(false)
   const [probeInterval, setProbeInterval] = useState<number>(168)
+  const [digestEnabled, setDigestEnabled] = useState<boolean>(false)
+  const [digestTopics, setDigestTopics] = useState<string>("")
+  const [digestInterval, setDigestInterval] = useState<number>(168)
   const [newServerName, setNewServerName] = useState("")
   const [newServerCommand, setNewServerCommand] = useState("")
   const [newServerArgs, setNewServerArgs] = useState("")
@@ -87,6 +90,9 @@ export function AdminView() {
         setToolPolicies(cfg.tool_policies ?? {})
         setProbeEnabled(cfg.dead_link_probe_enabled ?? false)
         setProbeInterval(cfg.dead_link_probe_interval_hours ?? 168)
+        setDigestEnabled(cfg.digest_enabled ?? false)
+        setDigestTopics((cfg.digest_topics ?? []).join(", "))
+        setDigestInterval(cfg.digest_interval_hours ?? 168)
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -181,6 +187,9 @@ export function AdminView() {
         tool_policies: toolPolicies,
         dead_link_probe_enabled: probeEnabled,
         dead_link_probe_interval_hours: probeInterval,
+        digest_enabled: digestEnabled,
+        digest_topics: digestTopics.split(",").map((t) => t.trim()).filter(Boolean),
+        digest_interval_hours: digestInterval,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -617,6 +626,43 @@ export function AdminView() {
                         type="number"
                         value={probeInterval}
                         onChange={(e) => setProbeInterval(parseInt(e.target.value) || 168)}
+                        className="w-40 bg-muted/30 text-xs"
+                      />
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Scheduled Digests</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Opt into a periodic, local summary of your saved topics (agent-synthesized, cited). Generated
+                    locally; view past digests on the Dashboard.
+                  </p>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm">Digests</div>
+                      <div className="text-xs text-muted-foreground">Generate on a schedule</div>
+                    </div>
+                    <Switch checked={digestEnabled} onCheckedChange={setDigestEnabled} />
+                  </div>
+                  {digestEnabled && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">Topics (comma-separated; empty = top tags)</Label>
+                      <Input
+                        value={digestTopics}
+                        onChange={(e) => setDigestTopics(e.target.value)}
+                        placeholder="python, ai, system-design"
+                        className="bg-muted/30 text-xs"
+                      />
+                      <Label className="text-xs text-muted-foreground">Interval (hours)</Label>
+                      <Input
+                        type="number"
+                        value={digestInterval}
+                        onChange={(e) => setDigestInterval(parseInt(e.target.value) || 168)}
                         className="w-40 bg-muted/30 text-xs"
                       />
                     </div>

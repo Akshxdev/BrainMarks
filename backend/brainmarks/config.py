@@ -109,6 +109,11 @@ class Settings(BaseModel):
     dead_link_probe_enabled: bool = Field(default=False)
     dead_link_probe_interval_hours: int = Field(default=168)
 
+    # Scheduled digests (P2-H3): opt-in periodic summaries of saved topics.
+    digest_enabled: bool = Field(default=False)
+    digest_topics: List[str] = Field(default_factory=list)
+    digest_interval_hours: int = Field(default=168)
+
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
 
@@ -258,6 +263,16 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         except Exception:
             mcp_servers = []
 
+    digest_topics_raw = get_val("DIGEST_TOPICS", ["digest", "topics"], "[]")
+    digest_topics: List[str] = []
+    if isinstance(digest_topics_raw, str) and digest_topics_raw.strip():
+        try:
+            parsed_topics = json.loads(digest_topics_raw)
+            if isinstance(parsed_topics, list):
+                digest_topics = [str(t) for t in parsed_topics if str(t).strip()]
+        except Exception:
+            digest_topics = []
+
     tool_policies_raw = get_val("TOOL_POLICIES", ["permissions", "tool_policies"], "{}")
     tool_policies: Dict[str, str] = {}
     if isinstance(tool_policies_raw, str) and tool_policies_raw.strip():
@@ -293,6 +308,9 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         tool_policies=tool_policies,
         dead_link_probe_enabled=str(get_val("DEAD_LINK_PROBE_ENABLED", ["probe", "enabled"], "false")).lower() in ("true", "1", "yes"),
         dead_link_probe_interval_hours=int(get_val("DEAD_LINK_PROBE_INTERVAL_HOURS", ["probe", "interval_hours"], 168)),
+        digest_enabled=str(get_val("DIGEST_ENABLED", ["digest", "enabled"], "false")).lower() in ("true", "1", "yes"),
+        digest_topics=digest_topics,
+        digest_interval_hours=int(get_val("DIGEST_INTERVAL_HOURS", ["digest", "interval_hours"], 168)),
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         backend_url=str(get_val("BACKEND_URL", ["server", "backend_url"], "http://127.0.0.1:8008")),
         access_token="",

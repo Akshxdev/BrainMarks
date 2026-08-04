@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, type Health, type MemoryItem } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, type Health, type MemoryItem } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -29,6 +29,9 @@ export function DashboardView() {
   })
   const [memories, setMemories] = useState<MemoryItem[]>([])
   const [clearing, setClearing] = useState(false)
+  const [digests, setDigests] = useState<{ id: string; title: string }[]>([])
+  const [digestBody, setDigestBody] = useState<string>("")
+  const [digesting, setDigesting] = useState(false)
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
@@ -42,7 +45,28 @@ export function DashboardView() {
       )
       .catch(() => setBookmarks({ total: 0, active: 0, dead: 0 }))
     getMemories().then(setMemories).catch(() => setMemories([]))
+    listDigests().then(setDigests).catch(() => setDigests([]))
   }, [])
+
+  async function handleGenerateDigest() {
+    setDigesting(true)
+    try {
+      const d = await generateDigest()
+      setDigestBody(d.body)
+      setDigests((prev) => [{ id: d.id, title: d.title }, ...prev])
+    } finally {
+      setDigesting(false)
+    }
+  }
+
+  async function handleViewDigest(id: string) {
+    try {
+      const d = await getDigest(id)
+      setDigestBody(d.body)
+    } catch {
+      setDigestBody("")
+    }
+  }
 
   async function handleClearMemory() {
     setClearing(true)
@@ -185,6 +209,53 @@ export function DashboardView() {
                       </li>
                     ))}
                   </ul>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.3 }}
+          >
+            <Card className="mt-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Digests</CardTitle>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-[10px]"
+                    onClick={() => void handleGenerateDigest()}
+                    disabled={digesting}
+                  >
+                    {digesting ? "Generating…" : "Generate now"}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {digests.length === 0 && !digestBody ? (
+                  <p className="text-xs text-muted-foreground">
+                    No digests yet — opt in under Admin → Scheduled Digests, or generate one now.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1">
+                    {digests.map((d) => (
+                      <button
+                        key={d.id}
+                        onClick={() => void handleViewDigest(d.id)}
+                        className="rounded bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-accent"
+                      >
+                        {d.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {digestBody && (
+                  <div className="max-h-64 overflow-y-auto rounded border border-accent/30 bg-accent/5 p-3 font-mono text-[11px] text-secondary-foreground whitespace-pre-wrap">
+                    {digestBody}
+                  </div>
                 )}
               </CardContent>
             </Card>

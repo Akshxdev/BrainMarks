@@ -93,6 +93,9 @@ export type AdminConfig = {
   tool_policies?: Record<string, string>
   dead_link_probe_enabled: boolean
   dead_link_probe_interval_hours: number
+  digest_enabled: boolean
+  digest_topics?: string[]
+  digest_interval_hours: number
   privacy_mode: string
   port?: number
   host?: string
@@ -313,6 +316,27 @@ export type GraphEdge = { source: string; target: string; type: string }
 export async function getGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
   const r = await bmFetch(`/api/graph`)
   if (!r.ok) throw new Error(`graph ${r.status}`)
+  return r.json()
+}
+
+export type Digest = { id: string; title: string; created_at?: string }
+
+export async function listDigests(): Promise<Digest[]> {
+  const r = await bmFetch(`/api/digests`)
+  if (!r.ok) throw new Error(`digests ${r.status}`)
+  const data = await r.json()
+  return data.digests ?? []
+}
+
+export async function generateDigest(): Promise<{ id: string; title: string; body: string }> {
+  const r = await bmFetch(`/api/digests/generate`, { method: "POST" })
+  if (!r.ok) throw new Error(`generate digest ${r.status}`)
+  return r.json()
+}
+
+export async function getDigest(id: string): Promise<{ id: string; title: string; body: string }> {
+  const r = await bmFetch(`/api/digests/${id}`)
+  if (!r.ok) throw new Error(`digest ${r.status}`)
   return r.json()
 }
 

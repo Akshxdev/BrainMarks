@@ -54,6 +54,13 @@ class SQLiteStore:
                 value TEXT NOT NULL,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS digests (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
         """)
         await conn.commit()
 
@@ -337,3 +344,22 @@ class SQLiteStore:
             (key, value)
         )
         await conn.commit()
+
+    async def add_digest(self, title: str, body: str) -> Dict[str, Any]:
+        import uuid
+        d_id = str(uuid.uuid4())
+        conn = await self.get_connection()
+        await conn.execute(
+            "INSERT INTO digests (id, title, body) VALUES (?, ?, ?)",
+            (d_id, title, body),
+        )
+        await conn.commit()
+        return {"id": d_id, "title": title, "body": body}
+
+    async def list_digests(self, limit: int = 20) -> List[Dict[str, Any]]:
+        conn = await self.get_connection()
+        async with conn.execute(
+            "SELECT id, title, created_at FROM digests ORDER BY created_at DESC LIMIT ?", (limit,)
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
