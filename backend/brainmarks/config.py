@@ -83,10 +83,11 @@ class Settings(BaseModel):
     embedding_provider: str = Field(default="local")
     embedding_model: str = Field(default="all-MiniLM-L6-v2")
 
-    # Tagger config
+    # Tagger config — categories (v5): one category per source across all source types.
+    # Default OFF: zero LLM calls and no category UI until a user enables it.
     tagger_model: Optional[str] = Field(default=None)
     tagger_base_url: Optional[str] = Field(default=None)
-    tagging_enabled: bool = Field(default=True)
+    tagging_enabled: bool = Field(default=False)
 
     # Memory config (local Mem0-style store; air-gapped by default)
     memory_enabled: bool = Field(default=True)
@@ -226,7 +227,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     except (ValueError, TypeError):
         port = 8008
 
-    tagging_raw = get_val("TAGGING_ENABLED", ["tagger", "enabled"], True)
+    tagging_raw = get_val("TAGGING_ENABLED", ["tagger", "enabled"], False)
     if isinstance(tagging_raw, str):
         tagging_enabled = tagging_raw.lower() in ("true", "1", "yes")
     else:

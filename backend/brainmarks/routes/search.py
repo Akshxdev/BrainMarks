@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api/search", tags=["search"])
 
 class SearchFilters(BaseModel):
     topics: List[str] = Field(default_factory=list)
+    categories: List[str] = Field(default_factory=list)
     folder_path: Optional[str] = None
     source_type: Optional[str] = None
     include_dead: bool = False
@@ -30,8 +31,11 @@ def filters_to_dict(filters: Optional[SearchFilters]) -> Optional[Dict[str, Any]
     if not filters:
         return None
     out: Dict[str, Any] = {}
-    if filters.topics:
-        out["topics"] = filters.topics
+    topics = list(filters.topics or [])
+    if filters.categories:
+        topics += [c for c in filters.categories if c and c != "Uncategorized"]
+    if topics:
+        out["topics"] = topics
     if filters.folder_path:
         out["folder_path"] = filters.folder_path
     if filters.source_type:

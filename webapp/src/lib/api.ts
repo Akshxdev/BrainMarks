@@ -112,6 +112,100 @@ export type SearchChunk = {
   score?: number | null
 }
 
+export type CategoryInfo = { name: string; count: number }
+export type CategoryList = {
+  enabled: boolean
+  categories: CategoryInfo[]
+  uncategorized: number
+}
+
+export type RetagStatus = {
+  status: string
+  total?: number
+  current?: number
+  moved?: number
+  error?: string | null
+}
+
+export async function getCategories(): Promise<CategoryList> {
+  const r = await bmFetch(`/api/categories`)
+  if (!r.ok) throw new Error(`categories ${r.status}`)
+  return r.json()
+}
+
+export async function suggestCategories(): Promise<string[]> {
+  const r = await bmFetch(`/api/categories/suggest`, { method: "POST" })
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `suggest categories ${r.status}`)
+  }
+  const data = await r.json()
+  return data.suggested ?? []
+}
+
+export async function saveCategories(categories: string[]): Promise<string[]> {
+  const r = await bmFetch(`/api/categories`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ categories }),
+  })
+  if (!r.ok) throw new Error(`save categories ${r.status}`)
+  const data = await r.json()
+  return data.categories ?? []
+}
+
+export async function renameCategory(oldName: string, newName: string): Promise<void> {
+  const r = await bmFetch(`/api/categories/${encodeURIComponent(oldName)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: newName }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `rename category ${r.status}`)
+  }
+}
+
+export async function mergeCategories(source: string, target: string): Promise<void> {
+  const r = await bmFetch(`/api/categories/merge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ source, target }),
+  })
+  if (!r.ok) throw new Error(`merge categories ${r.status}`)
+}
+
+export async function deleteCategory(name: string): Promise<{ moved_to_uncategorized: number }> {
+  const r = await bmFetch(`/api/categories/${encodeURIComponent(name)}`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`delete category ${r.status}`)
+  return r.json()
+}
+
+export async function retagAllSources(): Promise<{ status: string }> {
+  const r = await bmFetch(`/api/categories/retag`, { method: "POST" })
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `retag ${r.status}`)
+  }
+  return r.json()
+}
+
+export async function getRetagStatus(): Promise<RetagStatus> {
+  const r = await bmFetch(`/api/categories/status`)
+  if (!r.ok) throw new Error(`retag status ${r.status}`)
+  return r.json()
+}
+
+export async function setBookmarkCategory(id: string, category: string): Promise<Bookmark> {
+  const r = await bmFetch(`/api/bookmarks/${id}/category`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ category }),
+  })
+  if (!r.ok) throw new Error(`set category ${r.status}`)
+  return r.json()
+}
+
 export async function getHealth(): Promise<Health> {
   const r = await bmFetch(`/health`)
   if (!r.ok) throw new Error(`health ${r.status}`)

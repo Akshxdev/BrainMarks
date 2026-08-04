@@ -58,13 +58,47 @@ curl http://127.0.0.1:8008/api/memory
 ## Endpoints
 
 ### `POST /api/search`
-Hybrid retrieval (vector + BM25, RRF). Filters are metadata-based (`topics` any-match, `folder_path`, `source_type`, `include_dead`); dead sources excluded by default.
+Hybrid retrieval (vector + BM25, RRF). Filters are metadata-based (`topics` any-match, `categories` any-match, `folder_path`, `source_type`, `include_dead`); dead sources excluded by default. `categories` scope retrieval to selected category buckets (v5) — "All" = no category filter = full library.
 ```bash
 curl -X POST http://127.0.0.1:8008/api/search \
   -H 'Content-Type: application/json' \
-  -d '{"query":"python","top_k":5,"filters":{"topics":["python"]}}'
+  -d '{"query":"python","top_k":5,"filters":{"categories":["python"]}}'
 ```
 **200:** `{ "query", "count", "results": [{ id, text, bookmark_id, title, url, score }] }`
+
+### `GET /api/categories`
+Category taxonomy (v5): one curated category per source across all source types. **Default OFF** — when `TAGGING_ENABLED=false` the endpoint returns `enabled:false` with an empty taxonomy.
+```bash
+curl http://127.0.0.1:8008/api/categories
+```
+**200:** `{ "enabled": bool, "categories": [{ "name", "count" }], "uncategorized": int }`
+
+### `PUT /api/categories`
+Replace the taxonomy (user-curated; sources are NOT re-assigned here — use retag).
+```bash
+curl -X PUT http://127.0.0.1:8008/api/categories \
+  -H 'Content-Type: application/json' -d '{"categories":["ai","python"]}'
+```
+
+### `POST /api/categories/suggest`
+LLM proposes a starter taxonomy (~8–12) from a corpus sample. Returns the proposal; nothing is persisted until `PUT /api/categories`.
+**200:** `{ "suggested": ["ai", "python", ...] }`
+
+### `PATCH /api/categories/{name}`
+Rename a category; sources carrying it follow automatically.
+
+### `POST /api/categories/merge`
+Merge one category into another (`{ "source": "x", "target": "y" }`); the source name disappears.
+
+### `DELETE /api/categories/{name}`
+Delete a category; its sources move to "Uncategorized".
+**200:** `{ "deleted": name, "moved_to_uncategorized": int }`
+
+### `POST /api/categories/retag` / `GET /api/categories/status`
+Background re-tag of ALL active sources against the current taxonomy (updates SQLite tags + chunk metadata). Responds immediately; poll `status` for progress (`{ status: running|done|error, total, current, moved }`).
+
+### `POST /api/bookmarks/{id}/category`
+Manually re-assign a source's category (`{ "category": "python" }`; empty/`Uncategorized` clears the primary → moves to Uncategorized).
 
 ### `POST /api/chat`
 Agent endpoint (LangGraph). `stream:false` returns the synthesized cited answer.

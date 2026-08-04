@@ -60,7 +60,7 @@ export default function App() {
   const remote = isRemoteHost()
   const [needToken, setNeedToken] = useState(remote && !getApiToken())
 
-  function onGraphFilter(a: { kind: "tag" | "folder"; value: string }) {
+  function onGraphFilter(a: { kind: "category" | "folder"; value: string }) {
     setLibraryFilter({ [a.kind]: a.value })
     setView("library")
   }

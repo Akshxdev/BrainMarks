@@ -4,7 +4,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { PipelineViz, type Stage } from "@/components/pipeline"
 import { TracePanel, type TraceEvent } from "@/components/trace-panel"
-import { streamChat, getHealth, listTags, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
+import { streamChat, getHealth, listTags, getCategories, approveTool, type ChatEvent, type Health, type SearchFilters, type CategoryInfo } from "@/lib/api"
 
 type Entry =
   | { kind: "user"; text: string }
@@ -23,6 +23,8 @@ export function ChatView() {
   const [stage, setStage] = useState<Stage>("idle")
   const [topic, setTopic] = useState("all")
   const [tags, setTags] = useState<string[]>([])
+  const [categoriesEnabled, setCategoriesEnabled] = useState(false)
+  const [categories, setCategories] = useState<CategoryInfo[]>([])
   const [thinking, setThinking] = useState("")
   const [threadId, setThreadId] = useState<string | null>(null)
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
@@ -33,6 +35,12 @@ export function ChatView() {
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
     listTags().then(setTags).catch(() => setTags([]))
+    getCategories()
+      .then((cats) => {
+        setCategoriesEnabled(cats.enabled)
+        setCategories(cats.categories ?? [])
+      })
+      .catch(() => setCategoriesEnabled(false))
   }, [])
 
   useEffect(() => {
@@ -66,7 +74,7 @@ export function ChatView() {
     const q = input.trim()
     if (!q || busy) return
     const filters: SearchFilters | undefined =
-      topic !== "all" ? { topics: [topic] } : undefined
+      topic !== "all" ? (categoriesEnabled ? { categories: [topic] } : { topics: [topic] }) : undefined
 
     setInput("")
     setThinking("")
@@ -206,7 +214,7 @@ export function ChatView() {
         </div>
       </header>
 
-      {/* Topic scope — real tag chips from ingested tags */}
+      {/* Topic scope — category buckets (v5) when enabled, else real tag chips */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border/60 bg-background px-4 py-1.5 text-[11px]">
         <span className="mr-1 text-muted-foreground">--scope</span>
         <button
@@ -218,7 +226,7 @@ export function ChatView() {
         >
           all
         </button>
-        {tags.map((t) => (
+        {(categoriesEnabled ? categories.map((c) => c.name) : tags).map((t) => (
           <button
             key={t}
             onClick={() => setTopic(t)}

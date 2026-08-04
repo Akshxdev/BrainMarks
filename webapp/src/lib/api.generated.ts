@@ -34,6 +34,16 @@ export interface paths {
     /** List Tags */
     get: operations["list_tags_api_bookmarks_tags_get"];
   };
+  "/api/bookmarks/{bookmark_id}/category": {
+    /**
+     * Set Bookmark Category
+     * @description POST /api/bookmarks/{id}/category — manually re-assign a source's category.
+     *
+     * Empty/Uncategorized moves the source to the 'Uncategorized' bucket (clears its
+     * primary category). Other tags are preserved as secondary categories.
+     */
+    post: operations["set_bookmark_category_api_bookmarks__bookmark_id__category_post"];
+  };
   "/api/bookmarks/{bookmark_id}/retry": {
     /**
      * Retry Bookmark
@@ -151,19 +161,30 @@ export interface paths {
     /** Merge */
     post: operations["merge_api_duplicates_merge_post"];
   };
+  "/api/duplicates/undo": {
+    /** Undo */
+    post: operations["undo_api_duplicates_undo_post"];
+  };
   "/api/graph": {
     /**
      * Graph Data
-     * @description Graph data (P2-H2): bookmark, tag and folder nodes + membership/hierarchy edges.
+     * @description Graph data (P2-H2): bookmark, category and folder nodes + membership/hierarchy edges.
+     *
+     * Category nodes come from the curated taxonomy (v5) when present; otherwise the graph
+     * falls back to raw tags so pre-v5 libraries stay navigable. Folders remain.
      */
     get: operations["graph_data_api_graph_get"];
   };
   "/api/digests/generate": {
     /**
      * Generate
-     * @description Generate a digest now from recent bookmarks per configured topics.
+     * @description Start a digest generation in the background; poll GET /api/digests/status.
      */
     post: operations["generate_api_digests_generate_post"];
+  };
+  "/api/digests/status": {
+    /** Digest Status */
+    get: operations["digest_status_api_digests_status_get"];
   };
   "/api/digests": {
     /** List Digests */
@@ -172,6 +193,63 @@ export interface paths {
   "/api/digests/{digest_id}": {
     /** Get Digest */
     get: operations["get_digest_api_digests__digest_id__get"];
+  };
+  "/api/categories": {
+    /**
+     * List Categories
+     * @description GET /api/categories — taxonomy with per-category source counts + uncategorized count.
+     */
+    get: operations["list_categories_api_categories_get"];
+    /**
+     * Set Taxonomy
+     * @description PUT /api/categories — replace the taxonomy (user-curated). Existing sources are NOT
+     * re-assigned here; the UI offers POST /api/categories/retag afterwards.
+     */
+    put: operations["set_taxonomy_api_categories_put"];
+  };
+  "/api/categories/suggest": {
+    /**
+     * Suggest Taxonomy
+     * @description POST /api/categories/suggest — LLM proposes a starter taxonomy from a corpus sample.
+     *
+     * Returns the proposal only; nothing is persisted until the user saves it (PUT /api/categories).
+     */
+    post: operations["suggest_taxonomy_api_categories_suggest_post"];
+  };
+  "/api/categories/{name}": {
+    /**
+     * Delete Category
+     * @description DELETE /api/categories/{name} — remove from taxonomy; its sources move to 'Uncategorized'.
+     */
+    delete: operations["delete_category_api_categories__name__delete"];
+    /**
+     * Rename Category
+     * @description PATCH /api/categories/{name} — rename a category (sources follow).
+     */
+    patch: operations["rename_category_api_categories__name__patch"];
+  };
+  "/api/categories/merge": {
+    /**
+     * Merge Category
+     * @description POST /api/categories/merge — merge `source` into `target`; source disappears.
+     */
+    post: operations["merge_category_api_categories_merge_post"];
+  };
+  "/api/categories/retag": {
+    /**
+     * Retag Existing
+     * @description POST /api/categories/retag — background re-tag of ALL active sources against the
+     * current taxonomy (updates sqlite tags + chunk metadata). Responds immediately; poll
+     * GET /api/categories/status for progress.
+     */
+    post: operations["retag_existing_api_categories_retag_post"];
+  };
+  "/api/categories/status": {
+    /**
+     * Retag Status
+     * @description GET /api/categories/status — background re-tag progress.
+     */
+    get: operations["retag_status_api_categories_status_get"];
   };
 }
 
@@ -273,17 +351,17 @@ export interface components {
        */
       enabled?: boolean;
     };
-    /** MergeRequest */
-    MergeRequest: {
-      /** Keep Id */
-      keep_id: string;
-      /** Remove Ids */
-      remove_ids: string[];
+    /** RenameRequest */
+    RenameRequest: {
+      /** Name */
+      name: string;
     };
     /** SearchFilters */
     SearchFilters: {
       /** Topics */
       topics?: string[];
+      /** Categories */
+      categories?: string[];
       /** Folder Path */
       folder_path?: string | null;
       /** Source Type */
@@ -309,6 +387,24 @@ export interface components {
        */
       dedupe_by_parent?: boolean;
       filters?: components["schemas"]["SearchFilters"] | null;
+    };
+    /** SetCategoryRequest */
+    SetCategoryRequest: {
+      /**
+       * Category
+       * @default
+       */
+      category?: string;
+    };
+    /** SetTaxonomyRequest */
+    SetTaxonomyRequest: {
+      /** Categories */
+      categories: string[];
+    };
+    /** UndoRequest */
+    UndoRequest: {
+      /** Keep Id */
+      keep_id: string;
     };
     /** UpdateConfigRequest */
     UpdateConfigRequest: {
@@ -378,6 +474,20 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
+    };
+    /** MergeRequest */
+    brainmarks__routes__categories__MergeRequest: {
+      /** Source */
+      source: string;
+      /** Target */
+      target: string;
+    };
+    /** MergeRequest */
+    brainmarks__routes__duplicates__MergeRequest: {
+      /** Keep Id */
+      keep_id: string;
+      /** Remove Ids */
+      remove_ids: string[];
     };
   };
   responses: never;
@@ -535,6 +645,41 @@ export interface operations {
       200: {
         content: {
           "application/json": string[];
+        };
+      };
+    };
+  };
+  /**
+   * Set Bookmark Category
+   * @description POST /api/bookmarks/{id}/category — manually re-assign a source's category.
+   *
+   * Empty/Uncategorized moves the source to the 'Uncategorized' bucket (clears its
+   * primary category). Other tags are preserved as secondary categories.
+   */
+  set_bookmark_category_api_bookmarks__bookmark_id__category_post: {
+    parameters: {
+      path: {
+        bookmark_id: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SetCategoryRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -1024,7 +1169,31 @@ export interface operations {
   merge_api_duplicates_merge_post: {
     requestBody: {
       content: {
-        "application/json": components["schemas"]["MergeRequest"];
+        "application/json": components["schemas"]["brainmarks__routes__duplicates__MergeRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** Undo */
+  undo_api_duplicates_undo_post: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["UndoRequest"];
       };
     };
     responses: {
@@ -1046,7 +1215,10 @@ export interface operations {
   };
   /**
    * Graph Data
-   * @description Graph data (P2-H2): bookmark, tag and folder nodes + membership/hierarchy edges.
+   * @description Graph data (P2-H2): bookmark, category and folder nodes + membership/hierarchy edges.
+   *
+   * Category nodes come from the curated taxonomy (v5) when present; otherwise the graph
+   * falls back to raw tags so pre-v5 libraries stay navigable. Folders remain.
    */
   graph_data_api_graph_get: {
     responses: {
@@ -1062,9 +1234,22 @@ export interface operations {
   };
   /**
    * Generate
-   * @description Generate a digest now from recent bookmarks per configured topics.
+   * @description Start a digest generation in the background; poll GET /api/digests/status.
    */
   generate_api_digests_generate_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /** Digest Status */
+  digest_status_api_digests_status_get: {
     responses: {
       /** @description Successful Response */
       200: {
@@ -1109,6 +1294,188 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * List Categories
+   * @description GET /api/categories — taxonomy with per-category source counts + uncategorized count.
+   */
+  list_categories_api_categories_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Set Taxonomy
+   * @description PUT /api/categories — replace the taxonomy (user-curated). Existing sources are NOT
+   * re-assigned here; the UI offers POST /api/categories/retag afterwards.
+   */
+  set_taxonomy_api_categories_put: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SetTaxonomyRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Suggest Taxonomy
+   * @description POST /api/categories/suggest — LLM proposes a starter taxonomy from a corpus sample.
+   *
+   * Returns the proposal only; nothing is persisted until the user saves it (PUT /api/categories).
+   */
+  suggest_taxonomy_api_categories_suggest_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Delete Category
+   * @description DELETE /api/categories/{name} — remove from taxonomy; its sources move to 'Uncategorized'.
+   */
+  delete_category_api_categories__name__delete: {
+    parameters: {
+      path: {
+        name: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Rename Category
+   * @description PATCH /api/categories/{name} — rename a category (sources follow).
+   */
+  rename_category_api_categories__name__patch: {
+    parameters: {
+      path: {
+        name: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RenameRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Merge Category
+   * @description POST /api/categories/merge — merge `source` into `target`; source disappears.
+   */
+  merge_category_api_categories_merge_post: {
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["brainmarks__routes__categories__MergeRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Retag Existing
+   * @description POST /api/categories/retag — background re-tag of ALL active sources against the
+   * current taxonomy (updates sqlite tags + chunk metadata). Responds immediately; poll
+   * GET /api/categories/status for progress.
+   */
+  retag_existing_api_categories_retag_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Retag Status
+   * @description GET /api/categories/status — background re-tag progress.
+   */
+  retag_status_api_categories_status_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
         };
       };
     };
