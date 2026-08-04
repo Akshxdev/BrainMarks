@@ -1,8 +1,34 @@
-// BrainMarks API client — talks to the local backend (default :8008)
+// BrainMarks API client — talks to the local backend (default :8008).
+// Remote mode (P2-G1/G2): VITE_API_BASE at build, else localStorage
+// "brainmarks.apiBase" (set via Admin), else localhost. If a token is stored
+// in "brainmarks.token", every request carries `Authorization: Bearer <token>`.
 import type { components } from "./api.generated"
 
 export const API_BASE =
-  (import.meta.env.VITE_API_BASE as string | undefined) ?? "http://127.0.0.1:8008"
+  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (localStorage.getItem("brainmarks.apiBase") as string | null) ??
+  "http://127.0.0.1:8008"
+
+export function setApiToken(token: string | null) {
+  if (token) localStorage.setItem("brainmarks.token", token)
+  else localStorage.removeItem("brainmarks.token")
+}
+
+export function getApiToken(): string | null {
+  return localStorage.getItem("brainmarks.token")
+}
+
+export function authHeaders(): HeadersInit {
+  const token = getApiToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+export async function bmFetch(path: string, init?: RequestInit): Promise<Response> {
+  return bmFetch(`${path}`, {
+    ...init,
+    headers: { ...authHeaders(), ...(init?.headers ?? {}) },
+  })
+}
 
 export type Schemas = components["schemas"]
 export type CreateBookmarkPayload = Schemas["CreateBookmarkRequest"]
@@ -70,19 +96,19 @@ export type SearchChunk = {
 }
 
 export async function getHealth(): Promise<Health> {
-  const r = await fetch(`${API_BASE}/health`)
+  const r = await bmFetch(`/health`)
   if (!r.ok) throw new Error(`health ${r.status}`)
   return r.json()
 }
 
 export async function getAdminConfig(): Promise<AdminConfig> {
-  const r = await fetch(`${API_BASE}/api/admin/config`)
+  const r = await bmFetch(`/api/admin/config`)
   if (!r.ok) throw new Error(`admin config ${r.status}`)
   return r.json()
 }
 
 export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<AdminConfig> {
-  const r = await fetch(`${API_BASE}/api/admin/config`, {
+  const r = await bmFetch(`/api/admin/config`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
@@ -95,15 +121,29 @@ export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<Adm
 }
 
 export async function reindexAll(): Promise<{ status: string; reindexed_count: number }> {
-  const r = await fetch(`${API_BASE}/api/admin/reindex`, {
+  const r = await bmFetch(`/api/admin/reindex`, {
     method: "POST",
   })
   if (!r.ok) throw new Error(`reindex ${r.status}`)
   return r.json()
 }
 
+export async function getAccessToken(): Promise<string> {
+  const r = await bmFetch(`/api/admin/token`)
+  if (!r.ok) throw new Error(`token ${r.status}`)
+  const data = await r.json()
+  return data.access_token ?? ""
+}
+
+export async function regenerateAccessToken(): Promise<string> {
+  const r = await bmFetch(`/api/admin/token/regenerate`, { method: "POST" })
+  if (!r.ok) throw new Error(`regenerate token ${r.status}`)
+  const data = await r.json()
+  return data.access_token ?? ""
+}
+
 export async function listBookmarks(limit = 100, offset = 0): Promise<Bookmark[]> {
-  const r = await fetch(`${API_BASE}/api/bookmarks?limit=${limit}&offset=${offset}`)
+  const r = await bmFetch(`/api/bookmarks?limit=${limit}&offset=${offset}`)
   if (!r.ok) throw new Error(`bookmarks ${r.status}`)
   return r.json()
 }
@@ -114,7 +154,7 @@ export async function createBookmark(
   sourceType = "bookmark",
 ): Promise<Bookmark> {
   const payload: CreateBookmarkPayload = { url, title, source_type: sourceType }
-  const r = await fetch(`${API_BASE}/api/bookmarks`, {
+  const r = await bmFetch(`/api/bookmarks`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -129,7 +169,7 @@ export async function uploadDocument(
 ): Promise<Bookmark> {
   const form = new FormData()
   form.append("file", file)
-  const r = await fetch(`${API_BASE}/api/documents`, {
+  const r = await bmFetch(`/api/documents`, {
     method: "POST",
     body: form,
   })
@@ -146,7 +186,7 @@ export type SessionDocument = { id: string; title: string; chunk_count: number }
 export async function uploadSessionDocument(file: File): Promise<{ session_id: string; title: string }> {
   const form = new FormData()
   form.append("file", file)
-  const r = await fetch(`${API_BASE}/api/session/documents`, {
+  const r = await bmFetch(`/api/session/documents`, {
     method: "POST",
     body: form,
   })
@@ -158,21 +198,21 @@ export async function uploadSessionDocument(file: File): Promise<{ session_id: s
 }
 
 export async function listSessionDocuments(): Promise<SessionDocument[]> {
-  const r = await fetch(`${API_BASE}/api/session/documents`)
+  const r = await bmFetch(`/api/session/documents`)
   if (!r.ok) throw new Error(`session docs ${r.status}`)
   const data = await r.json()
   return data.documents ?? []
 }
 
 export async function clearSessionDocuments(): Promise<number> {
-  const r = await fetch(`${API_BASE}/api/session/documents`, { method: "DELETE" })
+  const r = await bmFetch(`/api/session/documents`, { method: "DELETE" })
   if (!r.ok) throw new Error(`clear session ${r.status}`)
   const data = await r.json()
   return data.cleared_count ?? 0
 }
 
 export async function deleteBookmarkByUrl(url: string): Promise<void> {
-  const r = await fetch(`${API_BASE}/api/bookmarks/by-url`, {
+  const r = await bmFetch(`/api/bookmarks/by-url`, {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url }),
@@ -181,7 +221,7 @@ export async function deleteBookmarkByUrl(url: string): Promise<void> {
 }
 
 export async function listTags(): Promise<string[]> {
-  const r = await fetch(`${API_BASE}/api/bookmarks/tags`)
+  const r = await bmFetch(`/api/bookmarks/tags`)
   if (!r.ok) throw new Error(`tags ${r.status}`)
   return r.json()
 }
@@ -189,21 +229,21 @@ export async function listTags(): Promise<string[]> {
 export type MemoryItem = { id: string; text: string; created_at?: string }
 
 export async function getMemories(): Promise<MemoryItem[]> {
-  const r = await fetch(`${API_BASE}/api/memory`)
+  const r = await bmFetch(`/api/memory`)
   if (!r.ok) throw new Error(`memory ${r.status}`)
   const data = await r.json()
   return data.memories ?? []
 }
 
 export async function clearMemories(): Promise<number> {
-  const r = await fetch(`${API_BASE}/api/memory`, { method: "DELETE" })
+  const r = await bmFetch(`/api/memory`, { method: "DELETE" })
   if (!r.ok) throw new Error(`clear memory ${r.status}`)
   const data = await r.json()
   return data.cleared_count ?? 0
 }
 
 export async function getBookmarkDetail(id: string): Promise<Bookmark> {
-  const r = await fetch(`${API_BASE}/api/bookmarks/${id}`)
+  const r = await bmFetch(`/api/bookmarks/${id}`)
   if (!r.ok) throw new Error(`bookmark detail ${r.status}`)
   return r.json()
 }
@@ -214,7 +254,7 @@ export async function searchBookmarks(
   filters?: SearchFilters,
 ): Promise<SearchChunk[]> {
   const payload: SearchPayload = { query, top_k, dedupe_by_parent: true, filters: filters ?? null }
-  const r = await fetch(`${API_BASE}/api/search`, {
+  const r = await bmFetch(`/api/search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -246,7 +286,7 @@ export async function streamChat(
   threadId?: string,
   filters?: SearchFilters,
 ): Promise<void> {
-  const r = await fetch(`${API_BASE}/api/chat`, {
+  const r = await bmFetch(`/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ query, stream: true, thread_id: threadId ?? null, filters: filters ?? null }),

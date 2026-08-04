@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, reindexAll } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE } from "@/lib/api"
 
 const PROVIDERS = [
   { id: "ollama", name: "Ollama (Local)", url: "http://localhost:11434/v1", isCloud: false },
@@ -39,6 +39,10 @@ export function AdminView() {
   const [cogneeEnabled, setCogneeEnabled] = useState<boolean>(false)
   const [mcpHttpEnabled, setMcpHttpEnabled] = useState<boolean>(false)
   const [mcpPort, setMcpPort] = useState<number>(8900)
+  const [accessToken, setAccessToken] = useState<string>("")
+  const [tokenLoading, setTokenLoading] = useState<boolean>(false)
+  const [backendUrl, setBackendUrl] = useState<string>("http://127.0.0.1:8008")
+  const [tokenSaved, setTokenSaved] = useState<boolean>(false)
 
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
@@ -70,10 +74,45 @@ export function AdminView() {
         setMcpHttpEnabled(cfg.mcp_http_enabled ?? false)
         setMcpPort(cfg.mcp_http_port ?? 8900)
         setStrict(cfg.privacy_mode === "strict")
+        setBackendUrl(window.location.origin ?? "http://127.0.0.1:8008")
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
   }, [])
+
+  async function loadToken() {
+    setTokenLoading(true)
+    try {
+      setAccessToken(await getAccessToken())
+    } catch {
+      setAccessToken("")
+    } finally {
+      setTokenLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void loadToken()
+  }, [])
+
+  async function handleRegenerate() {
+    if (!window.confirm("Regenerate the access token? The old token will stop working immediately.")) return
+    setTokenLoading(true)
+    try {
+      const token = await regenerateAccessToken()
+      setAccessToken(token)
+      setTokenSaved(true)
+    } catch {
+      setErrorMsg("Failed to regenerate token")
+    } finally {
+      setTokenLoading(false)
+    }
+  }
+
+  function handleUseTokenHere() {
+    setApiToken(accessToken)
+    setTokenSaved(true)
+  }
 
   function handleProviderChange(val: string) {
     setProvider(val)
@@ -379,9 +418,61 @@ export function AdminView() {
                 </CardContent>
               </Card>
 
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">4. Remote Access</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Access your library from another device. Requests to non-localhost hosts require the token below
+                    (localhost stays zero-auth). Share this URL + token with clients.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Backend URL</Label>
+                    <Input value={backendUrl} readOnly className="bg-muted/40 text-xs" spellCheck={false} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">Access token</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={accessToken}
+                        readOnly
+                        className="flex-1 bg-muted/40 font-mono text-xs"
+                        spellCheck={false}
+                        placeholder={tokenLoading ? "Loading…" : "not available"}
+                      />
+                      <Button size="sm" variant="outline" onClick={() => void handleRegenerate()} disabled={tokenLoading}>
+                        Regenerate
+                      </Button>
+                      <Button size="sm" onClick={handleUseTokenHere} disabled={!accessToken}>
+                        Use here
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-muted-foreground">API base for this browser</Label>
+                    <Input
+                      value={window.localStorage.getItem("brainmarks.apiBase") ?? API_BASE}
+                      readOnly
+                      className="bg-muted/40 text-xs"
+                      spellCheck={false}
+                    />
+                    <p className="text-[11px] text-muted-foreground/80">
+                      Set <code>brainmarks.apiBase</code> in localStorage to point this browser at a remote backend;
+                      the token above is then attached to every request.
+                    </p>
+                  </div>
+                  {tokenSaved && (
+                    <p className="rounded-md border border-accent/40 bg-accent/10 p-2 text-[11px] text-accent">
+                      Token saved for this browser.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
               <Card className="mt-6 border-t border-destructive/40 bg-destructive/5">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-destructive">4. Danger Zone</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-destructive">5. Danger Zone</CardTitle>
                 </CardHeader>
                 <CardContent className="flex gap-2">
                   <Button
