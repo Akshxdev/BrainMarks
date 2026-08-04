@@ -73,6 +73,10 @@ Set them in the Admin panel (persists across restarts) or `.env`.
 
 ## Architecture
 
+**API:** the stable, third-party-consumable REST surface (auth, curl quickstart,
+endpoint reference) is documented in [docs/api.md](docs/api.md). Interactive docs at
+`/docs` (Swagger) and `/openapi.json`.
+
 ```
 Browser Extension (vanilla MV3)  ─┐
 Webapp (React + Vite + shadcn + motion) ─┤── HTTP :8008
