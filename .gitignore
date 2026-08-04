@@ -17,6 +17,7 @@ backend/brainmarks/static/
 
 # Agents / IDE state
 .agents/
+.vscode/
 graphify-out/
 # Local tooling state
 .opencode/
