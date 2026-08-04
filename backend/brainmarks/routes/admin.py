@@ -2,7 +2,7 @@ import os
 import secrets
 import json
 from pathlib import Path
-from typing import Optional, List
+from typing import Optional, List, Dict
 from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
@@ -29,6 +29,7 @@ class UpdateConfigRequest(BaseModel):
     mcp_http_port: Optional[int] = None
     mcp_servers: Optional[List[McpServerConfig]] = None
     backend_url: Optional[str] = None
+    tool_policies: Optional[Dict[str, str]] = None
     privacy_mode: Optional[str] = None
 
 
@@ -97,6 +98,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"MCP_SERVERS={json.dumps([s.model_dump() for s in new_settings.mcp_servers])}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
             f"BACKEND_URL={new_settings.backend_url}\n",
+            f"TOOL_POLICIES={json.dumps(new_settings.tool_policies)}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")
