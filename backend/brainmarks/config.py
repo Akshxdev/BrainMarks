@@ -102,6 +102,9 @@ class Settings(BaseModel):
     # MCP client servers (P2-D2): external MCP servers whose tools join the agent loop.
     mcp_servers: List[McpServerConfig] = Field(default_factory=list)
 
+    # Tool-permission policies (P2-D3): tool name -> allow | ask | deny.
+    tool_policies: Dict[str, str] = Field(default_factory=dict)
+
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
 
@@ -251,6 +254,16 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         except Exception:
             mcp_servers = []
 
+    tool_policies_raw = get_val("TOOL_POLICIES", ["permissions", "tool_policies"], "{}")
+    tool_policies: Dict[str, str] = {}
+    if isinstance(tool_policies_raw, str) and tool_policies_raw.strip():
+        try:
+            parsed_pol = json.loads(tool_policies_raw)
+            if isinstance(parsed_pol, dict):
+                tool_policies = {str(k): str(v) for k, v in parsed_pol.items() if str(v) in ("allow", "ask", "deny")}
+        except Exception:
+            tool_policies = {}
+
     provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
     base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
 
@@ -273,6 +286,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         mcp_http_enabled=mcp_http_enabled,
         mcp_http_port=mcp_http_port,
         mcp_servers=mcp_servers,
+        tool_policies=tool_policies,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         backend_url=str(get_val("BACKEND_URL", ["server", "backend_url"], "http://127.0.0.1:8008")),
         access_token="",

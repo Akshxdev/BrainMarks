@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
@@ -134,6 +134,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.mcp_server = mcp_server
     app.state.mcp_registry = mcp_registry
     app.state.external_tools = external_tools
+    app.state.tool_registry = {}
     app.state.reindex_required = False
 
     # Register routes
@@ -145,6 +146,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(chat.router)
     app.include_router(admin.router)
     app.include_router(memory.router)
+    app.include_router(approve.router)
     app.include_router(memory.router)
 
     # Mount static webapp: installed package static dir first, dev repo path as fallback
