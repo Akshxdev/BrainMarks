@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from brainmarks.pipeline.ingest import IngestionPipeline
 from brainmarks.recommendations import recommend_for
+from brainmarks.archives import create_archive, remove_archive, has_archive
 
 
 router = APIRouter(prefix="/api/bookmarks", tags=["bookmarks"])
@@ -177,6 +178,34 @@ async def get_recommendations(
 
     recs = await recommend_for(sqlite_store, vector_store, bookmark_id, limit=limit, filters=filters or None)
     return {"bookmark_id": bookmark_id, "count": len(recs), "recommendations": recs}
+
+
+@router.post("/{bookmark_id}/archive", response_model=dict)
+async def archive_bookmark(bookmark_id: str, request: Request):
+    """Archive a bookmark's full page locally (P2-H1, opt-in)."""
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    settings = getattr(request.app.state, "settings", None)
+    if not sqlite_store or not settings:
+        raise HTTPException(status_code=500, detail="Store/settings not initialized")
+    bm = await sqlite_store.get_bookmark(bookmark_id)
+    if not bm:
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+    path = await create_archive(settings.data_dir, bm["url"], bookmark_id)
+    if not path:
+        raise HTTPException(status_code=502, detail="Could not fetch the page for archiving")
+    await sqlite_store.set_bookmark_archived(bookmark_id)
+    return {"status": "archived", "bookmark_id": bookmark_id, "path": path}
+
+
+@router.delete("/{bookmark_id}/archive", response_model=dict)
+async def remove_bookmark_archive(bookmark_id: str, request: Request):
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    settings = getattr(request.app.state, "settings", None)
+    if not sqlite_store or not settings:
+        raise HTTPException(status_code=500, detail="Store/settings not initialized")
+    removed = remove_archive(settings.data_dir, bookmark_id)
+    await sqlite_store.set_bookmark_archived(bookmark_id, archived_at="")
+    return {"status": "removed" if removed else "not_found", "bookmark_id": bookmark_id}
 
 
 @router.get("/{bookmark_id}", response_model=dict)
