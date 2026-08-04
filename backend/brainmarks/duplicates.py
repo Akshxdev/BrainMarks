@@ -115,7 +115,12 @@ async def merge_duplicates(
     keep_id: str,
     remove_ids: List[str],
 ) -> Dict[str, Any]:
-    """Merge duplicates: keep_id stays; tags unioned; removed sources + vectors deleted."""
+    """Merge duplicates: keep_id stays; tags unioned; others soft-merged (reversible).
+
+    Removed sources are NOT hard-deleted — they are marked `merged_into` (so they
+    disappear from the library) and their vectors are dropped. `undo_merge` restores
+    them (re-embedding from the saved source text).
+    """
     keep = await store.get_bookmark(keep_id)
     if not keep:
         raise ValueError("Canonical bookmark not found")
@@ -130,7 +135,32 @@ async def merge_duplicates(
             merged_tags.update(bm.get("tags") or [])
             removed.append(rid)
             vector_store.delete_bookmark_chunks(rid)
-            await store.delete_bookmark(rid)
+            await store.set_bookmark_merged(rid, keep_id)
 
     await store.set_bookmark_tags(keep_id, sorted(merged_tags))
-    return {"keep_id": keep_id, "removed_ids": removed, "tags": sorted(merged_tags)}
+    return {"keep_id": keep_id, "removed_ids": removed, "tags": sorted(merged_tags), "reversible": True}
+
+
+async def undo_merge(
+    store: SQLiteStore,
+    vector_store: VectorStore,
+    keep_id: str,
+) -> Dict[str, Any]:
+    """Undo a merge: restore every source previously merged into keep_id (reversible)."""
+    merged_away = await store.list_merged_away(keep_id)
+    restored = []
+    for bm in merged_away:
+        source = await store.get_source(bm["id"])
+        text = (source or {}).get("extracted_text") or ""
+        if text.strip():
+            chunks = __import__("brainmarks.pipeline.chunker", fromlist=["chunk_text"]).chunk_text(text)
+            for c in chunks:
+                c["title"] = bm.get("title") or ""
+                c["url"] = bm.get("url") or ""
+                c["tags"] = bm.get("tags") or []
+                c["folder_path"] = bm.get("folder_path")
+                c["source_type"] = bm.get("source_type")
+            vector_store.add_chunks(bm["id"], chunks)
+        await store.set_bookmark_merged(bm["id"], None)
+        restored.append(bm["id"])
+    return {"keep_id": keep_id, "restored_ids": restored}
