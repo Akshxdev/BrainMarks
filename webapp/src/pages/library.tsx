@@ -19,11 +19,13 @@ import {
   retryBookmark,
   listDuplicates,
   mergeDuplicates,
+  getRecommendations,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
   type SessionDocument,
   type DuplicateGroup,
+  type Recommendation,
 } from "@/lib/api"
 
 const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
@@ -52,6 +54,8 @@ export function LibraryView() {
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([])
   const [duplicatesLoading, setDuplicatesLoading] = useState(false)
   const [mergingId, setMergingId] = useState<string | null>(null)
+  const [similarFor, setSimilarFor] = useState<{ id: string; items: Recommendation[] } | null>(null)
+  const [similarLoading, setSimilarLoading] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
@@ -149,6 +153,27 @@ export function LibraryView() {
       setErrorMsg(e.message ?? "Merge failed")
     } finally {
       setMergingId(null)
+    }
+  }
+
+  async function handleSimilar(bm: Bookmark) {
+    if (!bm.id) return
+    if (similarFor?.id === bm.id) {
+      setSimilarFor(null)
+      return
+    }
+    setSimilarLoading(bm.id)
+    try {
+      const filters: SearchFilters | undefined =
+        filterTag !== "all" || filterFolder
+          ? { topics: filterTag !== "all" ? [filterTag] : [], folder_path: filterFolder || null }
+          : undefined
+      const recs = await getRecommendations(bm.id, filters)
+      setSimilarFor({ id: bm.id, items: recs })
+    } catch {
+      setSimilarFor({ id: bm.id, items: [] })
+    } finally {
+      setSimilarLoading(null)
     }
   }
 
@@ -608,6 +633,44 @@ export function LibraryView() {
                       >
                         {retryingId === (b as Bookmark).id ? "Retrying…" : "Retry"}
                       </Button>
+                    )}
+
+                    {!isSearch && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleSimilar(b as Bookmark)
+                        }}
+                        title="You might also like"
+                        className="rounded p-1 text-xs text-muted-foreground/50 hover:bg-accent/10 hover:text-accent"
+                      >
+                        {similarLoading === (b as Bookmark).id ? "…" : "⧉"}
+                      </button>
+                    )}
+
+                    {similarFor?.id === (b as Bookmark).id && (
+                      <div
+                        className="flex-1 basis-full"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="mt-1 rounded border border-accent/30 bg-accent/5 p-2">
+                          <div className="mb-1 text-[10px] uppercase tracking-wider text-accent">
+                            You might also like
+                          </div>
+                          {similarFor.items.length === 0 ? (
+                            <div className="text-[11px] text-muted-foreground/60">No related bookmarks found.</div>
+                          ) : (
+                            similarFor.items.map((r) => (
+                              <div key={r.bookmark_id} className="py-0.5 text-[11px]">
+                                <span className="text-accent">❯ </span>
+                                <a href={r.url} target="_blank" rel="noreferrer" className="text-secondary-foreground hover:text-accent">
+                                  {r.title}
+                                </a>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
                     )}
 
                     {bmUrl && (

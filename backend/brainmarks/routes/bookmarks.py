@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel
 
 from brainmarks.pipeline.ingest import IngestionPipeline
+from brainmarks.recommendations import recommend_for
 
 
 router = APIRouter(prefix="/api/bookmarks", tags=["bookmarks"])
@@ -149,6 +150,33 @@ async def retry_bookmark(bookmark_id: str, request: Request):
         source_type=bm.get("source_type") or "bookmark",
     )
     return fresh
+
+
+@router.get("/{bookmark_id}/recommendations", response_model=dict)
+async def get_recommendations(
+    bookmark_id: str,
+    request: Request,
+    limit: int = 5,
+    topics: str = "",
+    folder_path: str = "",
+    source_type: str = "",
+):
+    """Embedding-proximity recommendations for a bookmark (P2-F3)."""
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    vector_store = getattr(request.app.state, "vector_store", None)
+    if not sqlite_store or not vector_store:
+        raise HTTPException(status_code=500, detail="Store not initialized")
+
+    filters: dict = {}
+    if topics:
+        filters["topics"] = [t.strip() for t in topics.split(",") if t.strip()]
+    if folder_path:
+        filters["folder_path"] = folder_path
+    if source_type:
+        filters["source_type"] = source_type
+
+    recs = await recommend_for(sqlite_store, vector_store, bookmark_id, limit=limit, filters=filters or None)
+    return {"bookmark_id": bookmark_id, "count": len(recs), "recommendations": recs}
 
 
 @router.get("/{bookmark_id}", response_model=dict)
