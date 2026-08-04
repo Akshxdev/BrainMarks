@@ -132,7 +132,7 @@ export function ChatView() {
         setEntries((prev) => [...prev, { kind: "tool", text: "[aborted]" }])
       } else {
         setStage("error")
-        setEntries((e2) => [...e2, { kind: "error", text: "[error] backend unreachable" }])
+        setEntries((e2) => [...e2, { kind: "error", text: `[error] ${e instanceof Error ? e.message : String(e)}` }])
       }
     } finally {
       setBusy(false)

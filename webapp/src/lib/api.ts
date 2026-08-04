@@ -24,7 +24,7 @@ export function authHeaders(): HeadersInit {
 }
 
 export async function bmFetch(path: string, init?: RequestInit): Promise<Response> {
-  return bmFetch(`${path}`, {
+  return fetch(`${API_BASE}${path}`, {
     ...init,
     headers: { ...authHeaders(), ...(init?.headers ?? {}) },
   })
