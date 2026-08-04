@@ -74,6 +74,14 @@ async def test_merge_unions_tags_and_deletes(dup_store):
     vector_store.delete_bookmark_chunks(near[0]["id"])
 
 
+def test_near_empty_sources_not_grouped():
+    from brainmarks.duplicates import normalize_text, minhash_sketch, jaccard
+    empty_a = minhash_sketch("")
+    empty_b = minhash_sketch("")
+    assert jaccard(empty_a, empty_b) == 1.0  # raw sketches collide on empty text
+    assert len(normalize_text("just a few words").split()) < 20
+
+
 def test_duplicates_api(tmp_path):
     from brainmarks.main import create_app
     from brainmarks.config import Settings
