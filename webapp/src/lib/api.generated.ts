@@ -48,6 +48,15 @@ export interface paths {
      */
     get: operations["get_recommendations_api_bookmarks__bookmark_id__recommendations_get"];
   };
+  "/api/bookmarks/{bookmark_id}/archive": {
+    /**
+     * Archive Bookmark
+     * @description Archive a bookmark's full page locally (P2-H1, opt-in).
+     */
+    post: operations["archive_bookmark_api_bookmarks__bookmark_id__archive_post"];
+    /** Remove Bookmark Archive */
+    delete: operations["remove_bookmark_archive_api_bookmarks__bookmark_id__archive_delete"];
+  };
   "/api/bookmarks/{bookmark_id}": {
     /** Get Bookmark Detail */
     get: operations["get_bookmark_detail_api_bookmarks__bookmark_id__get"];
@@ -541,6 +550,57 @@ export interface operations {
         folder_path?: string;
         source_type?: string;
       };
+      path: {
+        bookmark_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Archive Bookmark
+   * @description Archive a bookmark's full page locally (P2-H1, opt-in).
+   */
+  archive_bookmark_api_bookmarks__bookmark_id__archive_post: {
+    parameters: {
+      path: {
+        bookmark_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /** Remove Bookmark Archive */
+  remove_bookmark_archive_api_bookmarks__bookmark_id__archive_delete: {
+    parameters: {
       path: {
         bookmark_id: string;
       };
