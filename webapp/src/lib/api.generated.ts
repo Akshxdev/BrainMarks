@@ -151,6 +151,28 @@ export interface paths {
     /** Merge */
     post: operations["merge_api_duplicates_merge_post"];
   };
+  "/api/graph": {
+    /**
+     * Graph Data
+     * @description Graph data (P2-H2): bookmark, tag and folder nodes + membership/hierarchy edges.
+     */
+    get: operations["graph_data_api_graph_get"];
+  };
+  "/api/digests/generate": {
+    /**
+     * Generate
+     * @description Generate a digest now from recent bookmarks per configured topics.
+     */
+    post: operations["generate_api_digests_generate_post"];
+  };
+  "/api/digests": {
+    /** List Digests */
+    get: operations["list_digests_api_digests_get"];
+  };
+  "/api/digests/{digest_id}": {
+    /** Get Digest */
+    get: operations["get_digest_api_digests__digest_id__get"];
+  };
 }
 
 export type webhooks = Record<string, never>;
@@ -328,6 +350,12 @@ export interface components {
       dead_link_probe_enabled?: boolean | null;
       /** Dead Link Probe Interval Hours */
       dead_link_probe_interval_hours?: number | null;
+      /** Digest Enabled */
+      digest_enabled?: boolean | null;
+      /** Digest Topics */
+      digest_topics?: string[] | null;
+      /** Digest Interval Hours */
+      digest_interval_hours?: number | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
@@ -997,6 +1025,75 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": components["schemas"]["MergeRequest"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Graph Data
+   * @description Graph data (P2-H2): bookmark, tag and folder nodes + membership/hierarchy edges.
+   */
+  graph_data_api_graph_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Generate
+   * @description Generate a digest now from recent bookmarks per configured topics.
+   */
+  generate_api_digests_generate_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /** List Digests */
+  list_digests_api_digests_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /** Get Digest */
+  get_digest_api_digests__digest_id__get: {
+    parameters: {
+      path: {
+        digest_id: string;
       };
     };
     responses: {
