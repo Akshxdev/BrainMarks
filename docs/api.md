@@ -1,0 +1,117 @@
+# BrainMarks REST API
+
+Local-first agentic bookmark RAG. This is the public, third-party-consumable API
+surface. Interactive docs: `/docs` (Swagger) and `/openapi.json` are served by the
+backend. This page documents the **stable** endpoints with curl quickstarts.
+
+Base URL: `http://127.0.0.1:8008` (default). Remote access: your backend URL
+(configured in Admin → Remote Access) plus the access token.
+
+## Authentication
+
+- **Localhost (127.0.0.1 / localhost):** zero-auth. No token needed.
+- **Remote (any other host):** every request must carry the access token:
+  `Authorization: Bearer <token>` (or `?token=<token>`). Get/rotate it in
+  Admin → Remote Access or `brainmarks token show`. Regenerating invalidates the old token.
+
+```bash
+# Local (no auth)
+curl http://127.0.0.1:8008/health
+
+# Remote (token required)
+curl -H "Authorization: Bearer <token>" https://your-host:8008/api/search ...
+```
+
+- `/health`, `/openapi.json`, `/docs` stay open (no auth) so clients can probe availability.
+
+## Quickstart
+
+```bash
+# 1. Health
+curl http://127.0.0.1:8008/health
+
+# 2. Search your library (hybrid vector + BM25)
+curl -X POST http://127.0.0.1:8008/api/search \
+  -H 'Content-Type: application/json' \
+  -d '{"query": "local-first architecture", "top_k": 5}'
+
+# 3. Chat (non-streaming answer with citations)
+curl -X POST http://127.0.0.1:8008/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"query": "what did I save about vector databases?", "stream": false}'
+
+# 4. Add a bookmark
+curl -X POST http://127.0.0.1:8008/api/bookmarks \
+  -H 'Content-Type: application/json' \
+  -d '{"url": "https://example.com/article", "title": "Example"}'
+
+# 5. List bookmarks
+curl http://127.0.0.1:8008/api/bookmarks?limit=20
+
+# 6. Get the tags used across your library
+curl http://127.0.0.1:8008/api/bookmarks/tags
+
+# 7. Memory — recent facts
+curl http://127.0.0.1:8008/api/memory
+```
+
+## Endpoints
+
+### `POST /api/search`
+Hybrid retrieval (vector + BM25, RRF). Filters are metadata-based (`topics` any-match, `folder_path`, `source_type`, `include_dead`); dead sources excluded by default.
+```bash
+curl -X POST http://127.0.0.1:8008/api/search \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"python","top_k":5,"filters":{"topics":["python"]}}'
+```
+**200:** `{ "query", "count", "results": [{ id, text, bookmark_id, title, url, score }] }`
+
+### `POST /api/chat`
+Agent endpoint (LangGraph). `stream:false` returns the synthesized cited answer.
+```bash
+curl -X POST http://127.0.0.1:8008/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"summarize my python bookmarks","stream":false}'
+```
+**200 (non-stream):** `{ thread_id, query, answer, plan, goal, reasoning, thinking, tool_calls, messages }`
+`stream:true` returns SSE frames: `thread_id, plan, reasoning, thinking_delta, tool_start, tool_end, token, interrupt, end, error`.
+
+### `POST /api/bookmarks`
+Ingest a URL (fetch → extract → chunk → embed → tag). `source_type` default `bookmark`.
+**200:** bookmark record (`{ id, url, title, status: "active|dead|failed", tags, ... }`)
+
+### `GET /api/bookmarks`
+List bookmarks (merged-away duplicates hidden). Query: `?limit=&offset=`.
+**200:** array of bookmark records.
+
+### `GET /api/bookmarks/{id}` / `POST /api/bookmarks/{id}/retry`
+Detail (+ source body). Retry re-fetches and re-ingests a dead source.
+
+### `POST /api/documents`
+Upload a document (PDF/DOCX/MD/TXT/HTML, ≤20MB, multipart `file`).
+```bash
+curl -X POST http://127.0.0.1:8008/api/documents -F 'file=@notes.md'
+```
+**200:** document bookmark record (`source_type: "document"`; scanned PDFs get `is_scanned: true`).
+
+### `GET /api/memory` / `DELETE /api/memory`
+Conversational memory (facts/preferences — never bookmark content). Recent list; clear all.
+
+## API-only surfaces (no webapp consumer)
+
+Per the AGENTS.md Integration rule these are deliberate API-only endpoints:
+
+- `PATCH /api/bookmarks/folder-path` — internal extension sync.
+- `POST /api/bookmarks/batch` — extension full/selective import.
+- MCP server (`brainmarks mcp`, stdio / Streamable HTTP) — external AI clients (Claude, mcp-cli).
+- `GET /api/session/documents/search` — session-scoped querying (consumed via merged /api/search).
+
+## Rate / usage notes
+
+- Single-user, local-first. No rate limits by design; concurrent heavy requests share
+  the local LLM/embedding resources.
+- Remote mode is read-mostly: destructive actions (delete, re-index, config) are
+  available but gated; mutating agent tools (remember, delete, MCP side effects)
+  require approval (P2-D3).
+- All data stays on your machine unless you explicitly point the backend at a cloud
+  provider and disable strict privacy mode.
