@@ -1,12 +1,21 @@
 import os
 import ipaddress
 import secrets
+import json
 from urllib.parse import urlparse
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 from pathlib import Path
 from pydantic import BaseModel, Field, model_validator
 from dotenv import load_dotenv, dotenv_values
 import yaml
+
+
+class McpServerConfig(BaseModel):
+    name: str
+    command: Optional[str] = None
+    args: List[str] = Field(default_factory=list)
+    url: Optional[str] = None
+    enabled: bool = True
 
 
 
@@ -89,6 +98,9 @@ class Settings(BaseModel):
     mcp_enabled: bool = Field(default=True)
     mcp_http_enabled: bool = Field(default=False)
     mcp_http_port: int = Field(default=8900)
+
+    # MCP client servers (P2-D2): external MCP servers whose tools join the agent loop.
+    mcp_servers: List[McpServerConfig] = Field(default_factory=list)
 
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
@@ -227,6 +239,15 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     except (ValueError, TypeError):
         mcp_http_port = 8900
 
+    mcp_servers_raw = get_val("MCP_SERVERS", ["mcp", "servers"], "[]")
+    mcp_servers: List[McpServerConfig] = []
+    if isinstance(mcp_servers_raw, str) and mcp_servers_raw.strip():
+        try:
+            parsed = json.loads(mcp_servers_raw)
+            mcp_servers = [McpServerConfig(**s) for s in parsed if isinstance(s, dict)]
+        except Exception:
+            mcp_servers = []
+
     provider = str(get_val("PROVIDER", ["llm", "provider"], get_val("LLM_PROVIDER", ["llm", "provider"], "ollama")))
     base_url = str(get_val("LLM_BASE_URL", ["llm", "base_url"], PROVIDER_BASE_URLS.get(provider.lower(), "http://localhost:11434/v1")))
 
@@ -248,6 +269,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         mcp_enabled=mcp_enabled,
         mcp_http_enabled=mcp_http_enabled,
         mcp_http_port=mcp_http_port,
+        mcp_servers=mcp_servers,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         access_token="",
     )

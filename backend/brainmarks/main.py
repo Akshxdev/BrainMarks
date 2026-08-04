@@ -1,7 +1,7 @@
 from contextlib import asynccontextmanager
 import asyncio
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List, Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -19,6 +19,7 @@ from brainmarks.retrieval.session import SessionIndex
 from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.graph_store import GraphMemory
 from brainmarks.mcp_server import create_mcp_server
+from brainmarks.mcp_client import McpToolRegistry, build_external_tools
 from brainmarks.middleware import TokenAuthMiddleware
 
 
@@ -53,6 +54,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         pipeline=pipeline,
     ) if settings.mcp_enabled else None
 
+    mcp_registry = McpToolRegistry()
+    external_tools: List[Any] = []
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Startup
@@ -66,6 +70,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             mcp_task = asyncio.create_task(
                 mcp_server.run_http_async(host="127.0.0.1", port=settings.mcp_http_port)
             )
+
+        # Build external MCP tools from configured servers (P2-D2); failures degrade gracefully.
+        nonlocal external_tools
+        external_tools = await build_external_tools(
+            mcp_registry,
+            [s.model_dump() for s in settings.mcp_servers],
+        )
 
         # Check embedding model swap
         stored_model = await sqlite_store.get_system_metadata("embedding_model")
@@ -85,6 +96,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
                 await mcp_task
             except (asyncio.CancelledError, Exception):
                 pass
+        await mcp_registry.close()
         await sqlite_store.close()
 
     app = FastAPI(
@@ -120,6 +132,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.memory = memory_store
     app.state.session_index = session_index
     app.state.mcp_server = mcp_server
+    app.state.mcp_registry = mcp_registry
+    app.state.external_tools = external_tools
     app.state.reindex_required = False
 
     # Register routes
