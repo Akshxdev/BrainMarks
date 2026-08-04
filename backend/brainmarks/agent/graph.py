@@ -265,7 +265,6 @@ class ChatLiteLLM(BaseChatModel):
         )
         # Accumulate fragmented tool-call deltas (index-keyed) across stream chunks.
         tool_acc: Dict[int, Dict[str, str]] = {}
-        content_seen = False
         async for chunk in res:
             if chunk.choices and chunk.choices[0].delta:
                 delta = chunk.choices[0].delta
@@ -279,7 +278,6 @@ class ChatLiteLLM(BaseChatModel):
                     continue
                 content = getattr(delta, "content", "") or ""
                 if content:
-                    content_seen = True
                     cg_chunk = ChatGenerationChunk(message=AIMessageChunk(content=content))
                     if run_manager:
                         await run_manager.on_llm_new_token(content, chunk=cg_chunk)
@@ -295,9 +293,12 @@ class ChatLiteLLM(BaseChatModel):
                             tc["name"] = fn.name
                         if getattr(fn, "arguments", None):
                             tc["args"] += fn.arguments
-        # Tool-call turns stream no content; emit the assembled tool call so the
-        # graph can route to tools (and reasoning frames can be derived).
-        if tool_acc and not content_seen:
+        # Some models stream a content preamble AND tool calls in the same turn
+        # (e.g. deepseek-v4-flash). Always emit the assembled tool call so the
+        # graph can route to tools even when content was seen; otherwise the
+        # model's retrieval plan is silently dropped and the agent answers
+        # without ever calling a tool.
+        if tool_acc:
             tool_calls = []
             for index in sorted(tool_acc):
                 part = tool_acc[index]
