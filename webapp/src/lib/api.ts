@@ -245,6 +245,35 @@ export async function probeDeadLinks(): Promise<{ status: string; probed: number
   return r.json()
 }
 
+export type DuplicateGroup = {
+  bookmark_ids: string[]
+  items: { id: string; title: string; url: string }[]
+  similarity: number
+}
+
+export async function listDuplicates(): Promise<DuplicateGroup[]> {
+  const r = await bmFetch(`/api/duplicates`)
+  if (!r.ok) throw new Error(`duplicates ${r.status}`)
+  const data = await r.json()
+  return data.groups ?? []
+}
+
+export async function mergeDuplicates(
+  keepId: string,
+  removeIds: string[],
+): Promise<{ keep_id: string; removed_ids: string[]; tags: string[] }> {
+  const r = await bmFetch(`/api/duplicates/merge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ keep_id: keepId, remove_ids: removeIds }),
+  })
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `merge ${r.status}`)
+  }
+  return r.json()
+}
+
 export async function listTags(): Promise<string[]> {
   const r = await bmFetch(`/api/bookmarks/tags`)
   if (!r.ok) throw new Error(`tags ${r.status}`)
