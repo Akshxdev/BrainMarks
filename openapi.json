@@ -1238,6 +1238,17 @@
             ],
             "title": "Mcp Servers"
           },
+          "backend_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backend Url"
+          },
           "privacy_mode": {
             "anyOf": [
               {

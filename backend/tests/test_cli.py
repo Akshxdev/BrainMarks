@@ -80,6 +80,20 @@ def test_cli_setup_non_interactive(tmp_path, capsys):
         assert "LLM_MODEL=google/gemma-4-26b-a4b-it:free" in content
 
 
+def test_cli_setup_backend_url_persisted(tmp_path, capsys):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        main([
+            "setup",
+            "--yes",
+            "--provider", "ollama",
+            "--backend-url", "https://myhost.example.com:8008",
+            "--data-dir", str(tmp_path),
+            "--autostart", "off"
+        ])
+        content = (tmp_path / ".env").read_text()
+        assert "BACKEND_URL=https://myhost.example.com:8008" in content
+
+
 def test_cli_doctor(tmp_path, capsys):
     with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
         main(["doctor"])
