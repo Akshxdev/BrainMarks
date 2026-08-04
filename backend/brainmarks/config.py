@@ -111,6 +111,9 @@ class Settings(BaseModel):
     # Access token for API / extension auth
     access_token: str = Field(default="")
 
+    # Backend URL clients should use (remote mode P2-G2); default localhost.
+    backend_url: str = Field(default="http://127.0.0.1:8008")
+
 
     @model_validator(mode="after")
     def validate_provider_and_privacy(self) -> "Settings":
@@ -271,6 +274,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         mcp_http_port=mcp_http_port,
         mcp_servers=mcp_servers,
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
+        backend_url=str(get_val("BACKEND_URL", ["server", "backend_url"], "http://127.0.0.1:8008")),
         access_token="",
     )
 

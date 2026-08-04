@@ -26,6 +26,8 @@ KEY_MAP = {
     "privacy_mode": "PRIVACY_MODE",
     "port": "PORT",
     "host": "HOST",
+    "backend_url": "BACKEND_URL",
+    "backend-url": "BACKEND_URL",
     "access_token": "ACCESS_TOKEN",
     "token": "ACCESS_TOKEN",
 }
@@ -86,6 +88,7 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     setup_parser.add_argument("--privacy-mode", type=str, choices=["strict", "disabled"], help="Privacy mode (strict/disabled)")
     setup_parser.add_argument("--port", type=int, help="Port number (default: 8008)")
     setup_parser.add_argument("--data-dir", type=str, help="Path to data directory")
+    setup_parser.add_argument("--backend-url", type=str, help="Backend URL clients use for remote access (default: http://127.0.0.1:8008)")
     setup_parser.add_argument("--autostart", type=str, choices=["on", "off"], help="Configure autostart (on/off)")
     setup_parser.add_argument("-y", "--yes", action="store_true", help="Non-interactive setup using defaults/flags")
 
@@ -227,6 +230,7 @@ def save_settings_to_env(settings: Settings) -> None:
         f"PRIVACY_MODE={settings.privacy_mode}\n",
         f"PORT={settings.port}\n",
         f"HOST={settings.host}\n",
+        f"BACKEND_URL={settings.backend_url}\n",
     ]
     if settings.access_token:
         lines.append(f"ACCESS_TOKEN={settings.access_token}\n")
@@ -346,6 +350,7 @@ def run_setup(parsed: argparse.Namespace) -> None:
 
     port = parsed.port or current_settings.port or 8008
     data_dir_path = Path(parsed.data_dir) if parsed.data_dir else current_settings.data_dir
+    backend_url = parsed.backend_url or current_settings.backend_url or f"http://127.0.0.1:{port}"
 
     new_settings = Settings(
         llm_provider=provider,
@@ -360,6 +365,7 @@ def run_setup(parsed: argparse.Namespace) -> None:
         port=port,
         data_dir=data_dir_path,
         access_token=current_settings.access_token,
+        backend_url=backend_url,
     )
 
     save_settings_to_env(new_settings)
