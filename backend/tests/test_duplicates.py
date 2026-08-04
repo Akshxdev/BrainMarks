@@ -3,7 +3,7 @@ import pytest_asyncio
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 
-from brainmarks.duplicates import minhash_sketch, jaccard, detect_duplicates, merge_duplicates
+from brainmarks.duplicates import minhash_sketch, jaccard, detect_duplicates, merge_duplicates, undo_merge
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 
@@ -57,6 +57,7 @@ async def test_detect_duplicates_groups(dup_store):
 
 
 @pytest.mark.asyncio
+@pytest.mark.asyncio
 async def test_merge_unions_tags_and_deletes(dup_store):
     store, tmp_path = dup_store
     vector_store = VectorStore(chroma_dir=tmp_path / "chroma")
@@ -68,9 +69,34 @@ async def test_merge_unions_tags_and_deletes(dup_store):
     res = await merge_duplicates(store, vector_store, near[0]["id"], [near[1]["id"]])
     assert res["removed_ids"] == [near[1]["id"]]
     assert "python" in res["tags"] and "api" in res["tags"] and "web" in res["tags"]
+    assert res["reversible"] is True
 
-    # removed bookmark gone
-    assert await store.get_bookmark(near[1]["id"]) is None
+    # soft-merged: the row is hidden from the library but NOT hard-deleted
+    listed = await store.list_bookmarks()
+    assert all(b["id"] != near[1]["id"] for b in listed)
+    assert await store.get_bookmark(near[1]["id"]) is not None
+    assert (await store.get_bookmark(near[1]["id"]))["merged_into"] == near[0]["id"]
+    vector_store.delete_bookmark_chunks(near[0]["id"])
+
+
+@pytest.mark.asyncio
+async def test_undo_merge_restores(dup_store):
+    store, tmp_path = dup_store
+    vector_store = VectorStore(chroma_dir=tmp_path / "chroma")
+    bookmarks = await store.list_bookmarks()
+    near = [b for b in bookmarks if b["url"].startswith("https://a.example.com")]
+    await store.set_bookmark_tags(near[0]["id"], ["python"])
+    await store.set_bookmark_tags(near[1]["id"], ["web"])
+
+    await merge_duplicates(store, vector_store, near[0]["id"], [near[1]["id"]])
+
+    res = await undo_merge(store, vector_store, near[0]["id"])
+    assert near[1]["id"] in res["restored_ids"]
+
+    restored = await store.get_bookmark(near[1]["id"])
+    assert restored["merged_into"] is None
+    listed = await store.list_bookmarks()
+    assert any(b["id"] == near[1]["id"] for b in listed)
     vector_store.delete_bookmark_chunks(near[0]["id"])
 
 

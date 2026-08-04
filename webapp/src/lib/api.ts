@@ -255,17 +255,16 @@ export type DuplicateGroup = {
   similarity: number
 }
 
-export async function listDuplicates(): Promise<DuplicateGroup[]> {
+export async function listDuplicates(): Promise<{ groups: DuplicateGroup[]; merged: Record<string, { id: string; title: string }[]> }> {
   const r = await bmFetch(`/api/duplicates`)
   if (!r.ok) throw new Error(`duplicates ${r.status}`)
-  const data = await r.json()
-  return data.groups ?? []
+  return r.json()
 }
 
 export async function mergeDuplicates(
   keepId: string,
   removeIds: string[],
-): Promise<{ keep_id: string; removed_ids: string[]; tags: string[] }> {
+): Promise<{ keep_id: string; removed_ids: string[]; tags: string[]; reversible: boolean }> {
   const r = await bmFetch(`/api/duplicates/merge`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -275,6 +274,16 @@ export async function mergeDuplicates(
     const err = await r.json().catch(() => null)
     throw new Error(err?.detail ?? `merge ${r.status}`)
   }
+  return r.json()
+}
+
+export async function undoMerge(keepId: string): Promise<{ keep_id: string; restored_ids: string[] }> {
+  const r = await bmFetch(`/api/duplicates/undo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ keep_id: keepId }),
+  })
+  if (!r.ok) throw new Error(`undo merge ${r.status}`)
   return r.json()
 }
 
