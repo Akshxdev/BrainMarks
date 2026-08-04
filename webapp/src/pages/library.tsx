@@ -20,6 +20,8 @@ import {
   listDuplicates,
   mergeDuplicates,
   getRecommendations,
+  archiveBookmark,
+  removeBookmarkArchive,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
@@ -56,6 +58,7 @@ export function LibraryView() {
   const [mergingId, setMergingId] = useState<string | null>(null)
   const [similarFor, setSimilarFor] = useState<{ id: string; items: Recommendation[] } | null>(null)
   const [similarLoading, setSimilarLoading] = useState<string | null>(null)
+  const [archivingId, setArchivingId] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [selectedBookmark, setSelectedBookmark] = useState<Bookmark | null>(null)
@@ -174,6 +177,26 @@ export function LibraryView() {
       setSimilarFor({ id: bm.id, items: [] })
     } finally {
       setSimilarLoading(null)
+    }
+  }
+
+  async function handleArchive(bm: Bookmark) {
+    if (!bm.id) return
+    setArchivingId(bm.id)
+    setErrorMsg(null)
+    try {
+      if (bm.archived_at) {
+        await removeBookmarkArchive(bm.id)
+        setStatusMsg(`Removed local archive`)
+      } else {
+        await archiveBookmark(bm.id)
+        setStatusMsg(`Archived ${bm.title ?? bm.url} locally`)
+      }
+      await loadData()
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Archive operation failed")
+    } finally {
+      setArchivingId(null)
     }
   }
 
@@ -645,6 +668,19 @@ export function LibraryView() {
                         className="rounded p-1 text-xs text-muted-foreground/50 hover:bg-accent/10 hover:text-accent"
                       >
                         {similarLoading === (b as Bookmark).id ? "…" : "⧉"}
+                      </button>
+                    )}
+
+                    {!isSearch && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void handleArchive(b as Bookmark)
+                        }}
+                        title={(b as Bookmark).archived_at ? "Remove local archive" : "Archive locally (snapshot)"}
+                        className={`rounded p-1 text-xs ${(b as Bookmark).archived_at ? "text-accent" : "text-muted-foreground/50 hover:text-accent"}`}
+                      >
+                        {archivingId === (b as Bookmark).id ? "…" : (b as Bookmark).archived_at ? "🗂" : "🕸"}
                       </button>
                     )}
 

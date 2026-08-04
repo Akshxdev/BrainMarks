@@ -1,4 +1,5 @@
 from typing import List, Dict, Any, Optional, AsyncGenerator
+from pathlib import Path
 import json
 import logging
 import uuid
@@ -367,13 +368,15 @@ def build_agent_graph(
     tool_policies: Optional[Dict[str, str]] = None,
     permission_holder: Optional[Dict[str, Any]] = None,
     tool_registry: Optional[Dict[str, Any]] = None,
+    data_dir: Optional[Path] = None,
+    sqlite_store: Optional[Any] = None,
 ):
     """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
         settings = load_settings()
 
     filters_holder: Dict[str, Any] = {"filters": filters}
-    tools = create_agent_tools(retriever=retriever, filters_holder=filters_holder)
+    tools = create_agent_tools(retriever=retriever, filters_holder=filters_holder, data_dir=data_dir, sqlite_store=sqlite_store)
     if memory is not None:
         tools += create_memory_tools(memory)
     if external_tools:
@@ -476,7 +479,9 @@ async def run_agent(
     external_tools: Optional[List[Any]] = None,
     tool_policies: Optional[Dict[str, str]] = None,
     permission_holder: Optional[Dict[str, Any]] = None,
-    tool_registry: Optional[Dict[str, Any]] = None
+    tool_registry: Optional[Dict[str, Any]] = None,
+    data_dir: Optional[Path] = None,
+    sqlite_store: Optional[Any] = None
 ) -> Dict[str, Any]:
     """Execute the agent graph for a given query, supporting thread checkpointing."""
     if not thread_id:
@@ -485,7 +490,7 @@ async def run_agent(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=permission_holder, tool_registry=tool_registry)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=permission_holder, tool_registry=tool_registry, data_dir=data_dir, sqlite_store=sqlite_store)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -540,7 +545,9 @@ async def stream_agent_events(
     external_tools: Optional[List[Any]] = None,
     tool_policies: Optional[Dict[str, str]] = None,
     permission_holder: Optional[Dict[str, Any]] = None,
-    tool_registry: Optional[Dict[str, Any]] = None
+    tool_registry: Optional[Dict[str, Any]] = None,
+    data_dir: Optional[Path] = None,
+    sqlite_store: Optional[Any] = None
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
     if not thread_id:

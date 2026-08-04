@@ -75,6 +75,9 @@ class SQLiteStore:
             if "minhash" not in cols:
                 await conn.execute("ALTER TABLE bookmarks ADD COLUMN minhash TEXT;")
                 await conn.commit()
+            if "archived_at" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN archived_at TEXT;")
+                await conn.commit()
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -180,6 +183,17 @@ class SQLiteStore:
         await conn.execute(
             "UPDATE bookmarks SET minhash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
             (json.dumps(minhash), bookmark_id)
+        )
+        await conn.commit()
+
+    async def set_bookmark_archived(self, bookmark_id: str, archived_at: Optional[str] = None) -> None:
+        conn = await self.get_connection()
+        if archived_at is None:
+            import datetime
+            archived_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        await conn.execute(
+            "UPDATE bookmarks SET archived_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (archived_at, bookmark_id)
         )
         await conn.commit()
 
