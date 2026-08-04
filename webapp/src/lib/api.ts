@@ -88,6 +88,7 @@ export type AdminConfig = {
   mcp_http_enabled: boolean
   mcp_http_port: number
   mcp_servers?: McpServerConfig[]
+  backend_url?: string
   privacy_mode: string
   port?: number
   host?: string
