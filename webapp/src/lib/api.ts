@@ -307,6 +307,15 @@ export async function removeBookmarkArchive(id: string): Promise<{ status: strin
   return r.json()
 }
 
+export type GraphNode = { id: string; label: string; type: string; size: number; bookmark_id?: string }
+export type GraphEdge = { source: string; target: string; type: string }
+
+export async function getGraph(): Promise<{ nodes: GraphNode[]; edges: GraphEdge[] }> {
+  const r = await bmFetch(`/api/graph`)
+  if (!r.ok) throw new Error(`graph ${r.status}`)
+  return r.json()
+}
+
 export async function listTags(): Promise<string[]> {
   const r = await bmFetch(`/api/bookmarks/tags`)
   if (!r.ok) throw new Error(`tags ${r.status}`)

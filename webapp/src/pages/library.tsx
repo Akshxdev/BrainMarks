@@ -32,7 +32,9 @@ import {
 
 const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
 
-export function LibraryView() {
+export type LibraryFilter = { tag?: string; folder?: string }
+
+export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter | null }) {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchChunk[] | null>(null)
@@ -83,6 +85,10 @@ export function LibraryView() {
     void loadData()
     listTags().then(setTags).catch(() => setTags([]))
     void loadSessionDocs()
+    if (initialFilter) {
+      if (initialFilter.tag) setFilterTag(initialFilter.tag)
+      if (initialFilter.folder) setFilterFolder(initialFilter.folder)
+    }
   }, [])
 
   async function loadSessionDocs() {
