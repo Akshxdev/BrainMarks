@@ -337,9 +337,25 @@ export async function listDigests(): Promise<Digest[]> {
   return data.digests ?? []
 }
 
-export async function generateDigest(): Promise<{ id: string; title: string; body: string }> {
+export async function generateDigest(): Promise<{ status: string; total_topics?: number }> {
   const r = await bmFetch(`/api/digests/generate`, { method: "POST" })
-  if (!r.ok) throw new Error(`generate digest ${r.status}`)
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `generate digest ${r.status}`)
+  }
+  return r.json()
+}
+
+export async function getDigestStatus(): Promise<{
+  status: string
+  total_topics?: number
+  current_topic?: number
+  topic?: string
+  generated_id?: string | null
+  error?: string | null
+}> {
+  const r = await bmFetch(`/api/digests/status`)
+  if (!r.ok) throw new Error(`digest status ${r.status}`)
   return r.json()
 }
 

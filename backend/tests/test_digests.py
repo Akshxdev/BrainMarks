@@ -34,16 +34,21 @@ async def test_recent_topics_falls_back_to_tags(digest_store):
 
 
 @pytest.mark.asyncio
-async def test_generate_digest_persists(digest_store):
+async def test_generate_digest_persists_and_reports_progress(digest_store):
     from brainmarks.agent.graph import run_agent
+    progress = {}
     with patch("brainmarks.digests.run_agent", new_callable=AsyncMock) as m:
         m.return_value = {"answer": "Python bookmarks discuss the language ecosystem. [Source](https://example.com/d1)"}
-        digest = await generate_digest(digest_store, ["python"], settings=None)
+        digest = await generate_digest(digest_store, ["python"], settings=None, progress=progress)
     assert digest["title"]
     assert "## python" in digest["body"]
     assert "https://example.com/d1" in digest["body"]
     listed = await digest_store.list_digests()
     assert any(d["id"] == digest["id"] for d in listed)
+    assert progress["status"] == "done"
+    assert progress["generated_id"] == digest["id"]
+    assert progress["total_topics"] == 1
+    assert progress["current_topic"] == 1
 
 
 def test_digests_api(tmp_path):
@@ -70,10 +75,13 @@ def test_digests_api(tmp_path):
         assert res2.status_code == 200
         assert "hello digest body" in res2.json()["body"]
 
-        # generate endpoint (mocked agent)
-        from brainmarks.digests import generate_digest as real_gen
+        # generate endpoint (background start + status)
         with patch("brainmarks.digests.run_agent", new_callable=AsyncMock) as m:
             m.return_value = {"answer": "summarized content"}
             gen = client.post("/api/digests/generate")
             assert gen.status_code == 200
-            assert gen.json()["title"]
+            assert gen.json()["status"] == "started"
+
+        status = client.get("/api/digests/status")
+        assert status.status_code == 200
+        assert status.json()["status"] in ("running", "idle", "done")

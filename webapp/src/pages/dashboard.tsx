@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, type Health, type MemoryItem } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, getDigestStatus, type Health, type MemoryItem } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -32,6 +32,7 @@ export function DashboardView() {
   const [digests, setDigests] = useState<{ id: string; title: string }[]>([])
   const [digestBody, setDigestBody] = useState<string>("")
   const [digesting, setDigesting] = useState(false)
+  const [digestProgress, setDigestProgress] = useState<string>("")
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
@@ -48,13 +49,43 @@ export function DashboardView() {
     listDigests().then(setDigests).catch(() => setDigests([]))
   }, [])
 
+  async function pollDigestStatus() {
+    let running = true
+    while (running) {
+      await new Promise((r) => setTimeout(r, 2000))
+      try {
+        const st = await getDigestStatus()
+        if (st.status === "running") {
+          const pct = st.total_topics ? `topic ${st.current_topic ?? 0}/${st.total_topics}` : "…"
+          setDigestProgress(`Summarizing ${pct}${st.topic ? `: ${st.topic}` : ""}`)
+          setDigesting(true)
+        } else if (st.status === "done" && st.generated_id) {
+          setDigesting(false)
+          setDigestProgress("")
+          const d = await getDigest(st.generated_id)
+          setDigestBody(d.body)
+          await listDigests().then(setDigests).catch(() => {})
+          running = false
+        } else {
+          setDigesting(false)
+          setDigestProgress("")
+          running = false
+        }
+      } catch {
+        setDigesting(false)
+        running = false
+      }
+    }
+  }
+
   async function handleGenerateDigest() {
     setDigesting(true)
+    setDigestProgress("Starting…")
     try {
-      const d = await generateDigest()
-      setDigestBody(d.body)
-      setDigests((prev) => [{ id: d.id, title: d.title }, ...prev])
-    } finally {
+      await generateDigest()
+      void pollDigestStatus()
+    } catch {
+      setDigestProgress("")
       setDigesting(false)
     }
   }
@@ -230,11 +261,14 @@ export function DashboardView() {
                     onClick={() => void handleGenerateDigest()}
                     disabled={digesting}
                   >
-                    {digesting ? "Generating…" : "Generate now"}
+                    {digesting ? `Generating… ${digestProgress || ""}` : "Generate now"}
                   </Button>
                 </div>
               </CardHeader>
               <CardContent className="space-y-2">
+                {digestProgress && (
+                  <div className="text-[11px] text-accent animate-pulse">{digestProgress}…</div>
+                )}
                 {digests.length === 0 && !digestBody ? (
                   <p className="text-xs text-muted-foreground">
                     No digests yet — opt in under Admin → Scheduled Digests, or generate one now.
