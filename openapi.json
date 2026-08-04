@@ -406,6 +406,93 @@
         }
       }
     },
+    "/api/bookmarks/{bookmark_id}/archive": {
+      "post": {
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Archive Bookmark",
+        "description": "Archive a bookmark's full page locally (P2-H1, opt-in).",
+        "operationId": "archive_bookmark_api_bookmarks__bookmark_id__archive_post",
+        "parameters": [
+          {
+            "name": "bookmark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bookmark Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Archive Bookmark Api Bookmarks  Bookmark Id  Archive Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Remove Bookmark Archive",
+        "operationId": "remove_bookmark_archive_api_bookmarks__bookmark_id__archive_delete",
+        "parameters": [
+          {
+            "name": "bookmark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bookmark Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Remove Bookmark Archive Api Bookmarks  Bookmark Id  Archive Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bookmarks/{bookmark_id}": {
       "get": {
         "tags": [

@@ -57,6 +57,7 @@ export type Bookmark = {
   http_status?: number | null
   tags?: string[] | null
   is_scanned?: boolean | null
+  archived_at?: string | null
   created_at?: string
   source?: {
     raw_html?: string
@@ -289,6 +290,21 @@ export async function getRecommendations(
   if (!r.ok) throw new Error(`recommendations ${r.status}`)
   const data = await r.json()
   return data.recommendations ?? []
+}
+
+export async function archiveBookmark(id: string): Promise<{ status: string }> {
+  const r = await bmFetch(`/api/bookmarks/${id}/archive`, { method: "POST" })
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `archive ${r.status}`)
+  }
+  return r.json()
+}
+
+export async function removeBookmarkArchive(id: string): Promise<{ status: string }> {
+  const r = await bmFetch(`/api/bookmarks/${id}/archive`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`remove archive ${r.status}`)
+  return r.json()
 }
 
 export async function listTags(): Promise<string[]> {

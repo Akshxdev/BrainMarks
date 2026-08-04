@@ -1,4 +1,5 @@
 from typing import List, Dict, Any, Optional, Tuple
+from pathlib import Path
 import httpx
 from bs4 import BeautifulSoup
 from readability import Document
@@ -7,6 +8,7 @@ from langchain_core.tools import tool, BaseTool
 
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.retriever import retrieve
+from brainmarks.archives import fetch_page_with_archive_fallback
 
 
 def format_untrusted_source(
@@ -52,12 +54,15 @@ def extract_page_text(html: str, max_chars: int = 80000) -> Tuple[str, str]:
 
 def create_agent_tools(
     retriever: Optional[HybridRetriever] = None,
-    filters_holder: Optional[Dict[str, Any]] = None
+    filters_holder: Optional[Dict[str, Any]] = None,
+    data_dir: Optional[Path] = None,
+    sqlite_store: Optional[Any] = None,
 ) -> List[BaseTool]:
     """Create and return agent tools (search_bookmarks, fetch_page, web_search).
 
     `filters_holder` is a mutable per-request holder of metadata filters applied to
-    search_bookmarks (set by the graph per chat request).
+    search_bookmarks (set by the graph per chat request). `data_dir` + `sqlite_store`
+    enable the fetch_page local-archive fallback (P2-H1).
     """
 
     @tool
@@ -94,10 +99,14 @@ def create_agent_tools(
 
     @tool
     async def fetch_page(url: str) -> str:
-        """Fetch a webpage by URL and extract its clean text content (capped at 80K chars)."""
+        """Fetch a webpage by URL and extract its clean text content (capped at 80K chars).
+
+        Falls back to a locally archived snapshot when the live URL is unreachable.
+        """
         if not url:
             return "Error: Invalid or empty URL provided."
-
+        if data_dir is not None:
+            return await fetch_page_with_archive_fallback(data_dir, sqlite_store, url)
         try:
             async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
                 response = await client.get(url, headers={"User-Agent": "BrainMarks/1.0"})
