@@ -276,6 +276,51 @@
         }
       }
     },
+    "/api/bookmarks/{bookmark_id}/retry": {
+      "post": {
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Retry Bookmark",
+        "description": "Re-fetch and re-ingest a dead/failed bookmark; recovers it if the URL is reachable again.",
+        "operationId": "retry_bookmark_api_bookmarks__bookmark_id__retry_post",
+        "parameters": [
+          {
+            "name": "bookmark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bookmark Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Retry Bookmark Api Bookmarks  Bookmark Id  Retry Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bookmarks/{bookmark_id}": {
       "get": {
         "tags": [
@@ -730,6 +775,26 @@
         }
       }
     },
+    "/api/admin/probe": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Probe Dead Links",
+        "description": "POST /api/admin/probe \u2014 run a dead-link probe pass over active sources now.",
+        "operationId": "probe_dead_links_api_admin_probe_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/reindex": {
       "post": {
         "tags": [
@@ -1124,6 +1189,11 @@
               }
             ],
             "title": "Source Type"
+          },
+          "include_dead": {
+            "type": "boolean",
+            "title": "Include Dead",
+            "default": false
           }
         },
         "type": "object",
@@ -1345,6 +1415,28 @@
               }
             ],
             "title": "Tool Policies"
+          },
+          "dead_link_probe_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dead Link Probe Enabled"
+          },
+          "dead_link_probe_interval_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dead Link Probe Interval Hours"
           },
           "privacy_mode": {
             "anyOf": [

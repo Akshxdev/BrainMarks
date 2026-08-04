@@ -129,6 +129,28 @@ async def list_tags(request: Request):
     return await sqlite_store.list_distinct_tags()
 
 
+@router.post("/{bookmark_id}/retry", response_model=dict)
+async def retry_bookmark(bookmark_id: str, request: Request):
+    """Re-fetch and re-ingest a dead/failed bookmark; recovers it if the URL is reachable again."""
+    pipeline = getattr(request.app.state, "pipeline", None)
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    if not pipeline or not sqlite_store:
+        raise HTTPException(status_code=500, detail="Pipeline/store not initialized")
+
+    bm = await sqlite_store.get_bookmark(bookmark_id)
+    if not bm:
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+
+    fresh = await pipeline.ingest_url(
+        url=bm["url"],
+        title=bm.get("title"),
+        description=bm.get("description"),
+        folder_path=bm.get("folder_path"),
+        source_type=bm.get("source_type") or "bookmark",
+    )
+    return fresh
+
+
 @router.get("/{bookmark_id}", response_model=dict)
 async def get_bookmark_detail(bookmark_id: str, request: Request):
     sqlite_store = getattr(request.app.state, "sqlite_store", None)
