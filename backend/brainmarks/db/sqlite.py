@@ -192,6 +192,12 @@ class SQLiteStore:
                 seen[tag] = True
         return sorted(seen.keys())
 
+    async def list_dead_bookmark_ids(self) -> List[str]:
+        conn = await self.get_connection()
+        async with conn.execute("SELECT id FROM bookmarks WHERE status IN ('dead', 'failed')") as cursor:
+            rows = await cursor.fetchall()
+        return [r["id"] for r in rows]
+
     async def save_source(
         self,
         bookmark_id: str,

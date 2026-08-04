@@ -105,6 +105,10 @@ class Settings(BaseModel):
     # Tool-permission policies (P2-D3): tool name -> allow | ask | deny.
     tool_policies: Dict[str, str] = Field(default_factory=dict)
 
+    # Dead-link probe (P2-F1): opt-in background health check of stored sources.
+    dead_link_probe_enabled: bool = Field(default=False)
+    dead_link_probe_interval_hours: int = Field(default=168)
+
     # Data storage path
     data_dir: Path = Field(default_factory=lambda: Path.home() / ".brainmarks")
 
@@ -287,6 +291,8 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         mcp_http_port=mcp_http_port,
         mcp_servers=mcp_servers,
         tool_policies=tool_policies,
+        dead_link_probe_enabled=str(get_val("DEAD_LINK_PROBE_ENABLED", ["probe", "enabled"], "false")).lower() in ("true", "1", "yes"),
+        dead_link_probe_interval_hours=int(get_val("DEAD_LINK_PROBE_INTERVAL_HOURS", ["probe", "interval_hours"], 168)),
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         backend_url=str(get_val("BACKEND_URL", ["server", "backend_url"], "http://127.0.0.1:8008")),
         access_token="",

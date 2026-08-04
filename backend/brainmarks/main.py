@@ -78,6 +78,22 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             [s.model_dump() for s in settings.mcp_servers],
         )
 
+        # Background dead-link probe (P2-F1) — opt-in schedule.
+        probe_task = None
+        if settings.dead_link_probe_enabled:
+            from brainmarks.probe import run_probe_pass
+            import asyncio as _asyncio
+
+            async def _probe_loop():
+                while True:
+                    await _asyncio.sleep(settings.dead_link_probe_interval_hours * 3600)
+                    try:
+                        await run_probe_pass(sqlite_store)
+                    except Exception:
+                        pass
+
+            probe_task = _asyncio.create_task(_probe_loop())
+
         # Check embedding model swap
         stored_model = await sqlite_store.get_system_metadata("embedding_model")
         if VectorStore.check_embedding_model_swap(settings.embedding_model, stored_model):
@@ -94,6 +110,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             mcp_task.cancel()
             try:
                 await mcp_task
+            except (asyncio.CancelledError, Exception):
+                pass
+        if probe_task is not None:
+            probe_task.cancel()
+            try:
+                await probe_task
             except (asyncio.CancelledError, Exception):
                 pass
         await mcp_registry.close()
