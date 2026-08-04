@@ -204,6 +204,10 @@ export interface components {
       memory_enabled?: boolean | null;
       /** Cognee Enabled */
       cognee_enabled?: boolean | null;
+      /** Mcp Http Enabled */
+      mcp_http_enabled?: boolean | null;
+      /** Mcp Http Port */
+      mcp_http_port?: number | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };

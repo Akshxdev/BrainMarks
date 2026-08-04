@@ -37,6 +37,8 @@ export function AdminView() {
   const [tagging, setTagging] = useState<boolean>(true)
   const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true)
   const [cogneeEnabled, setCogneeEnabled] = useState<boolean>(false)
+  const [mcpHttpEnabled, setMcpHttpEnabled] = useState<boolean>(false)
+  const [mcpPort, setMcpPort] = useState<number>(8900)
 
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
@@ -65,6 +67,8 @@ export function AdminView() {
         setTagging(cfg.tagging_enabled ?? true)
         setMemoryEnabled(cfg.memory_enabled ?? true)
         setCogneeEnabled(cfg.cognee_enabled ?? false)
+        setMcpHttpEnabled(cfg.mcp_http_enabled ?? false)
+        setMcpPort(cfg.mcp_http_port ?? 8900)
         setStrict(cfg.privacy_mode === "strict")
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
@@ -97,6 +101,8 @@ export function AdminView() {
         tagging_enabled: tagging,
         memory_enabled: memoryEnabled,
         cognee_enabled: cogneeEnabled,
+        mcp_http_enabled: mcpHttpEnabled,
+        mcp_http_port: mcpPort,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -337,6 +343,29 @@ export function AdminView() {
                       Graph memory enabled: entity-relation store grows with each remembered fact.
                       Requires additional local storage and processing; reversible from here.
                     </p>
+                  )}
+                  <div className="flex items-center justify-between border-t border-border/40 pt-3">
+                    <div>
+                      <div className="text-sm">MCP server (Streamable HTTP)</div>
+                      <div className="text-xs text-muted-foreground">
+                        Expose BrainMarks tools to external AI apps. Localhost only; stdio available via <code>brainmarks mcp</code>.
+                      </div>
+                    </div>
+                    <Switch checked={mcpHttpEnabled} onCheckedChange={setMcpHttpEnabled} />
+                  </div>
+                  {mcpHttpEnabled && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">MCP HTTP port</Label>
+                      <Input
+                        type="number"
+                        value={mcpPort}
+                        onChange={(e) => setMcpPort(parseInt(e.target.value) || 8900)}
+                        className="w-40 bg-muted/30 text-xs"
+                      />
+                      <p className="text-[11px] text-muted-foreground/80">
+                        Restart the backend for the HTTP MCP server to start.
+                      </p>
+                    </div>
                   )}
                   <div className="flex items-center justify-between">
                     <div>
