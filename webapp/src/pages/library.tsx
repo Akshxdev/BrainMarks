@@ -746,10 +746,12 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                           e.stopPropagation()
                           void handleSimilar(b as Bookmark)
                         }}
-                        title="You might also like"
-                        className="rounded p-1 text-xs text-muted-foreground/50 hover:bg-accent/10 hover:text-accent"
+                        aria-label="Show similar bookmarks"
+                        title="Show similar bookmarks (You might also like)"
+                        className={`flex items-center gap-1 rounded p-1 text-xs ${similarLoading === (b as Bookmark).id ? "text-accent" : "text-muted-foreground/60 hover:bg-accent/10 hover:text-accent"}`}
                       >
-                        {similarLoading === (b as Bookmark).id ? "…" : "⧉"}
+                        <span aria-hidden="true">{similarLoading === (b as Bookmark).id ? "…" : "⧉"}</span>
+                        <span className="hidden text-[10px] sm:inline">similar</span>
                       </button>
                     )}
 
@@ -759,10 +761,12 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                           e.stopPropagation()
                           void handleArchive(b as Bookmark)
                         }}
+                        aria-label={(b as Bookmark).archived_at ? "Remove local archive" : "Archive locally (snapshot)"}
                         title={(b as Bookmark).archived_at ? "Remove local archive" : "Archive locally (snapshot)"}
-                        className={`rounded p-1 text-xs ${(b as Bookmark).archived_at ? "text-accent" : "text-muted-foreground/50 hover:text-accent"}`}
+                        className={`flex items-center gap-1 rounded p-1 text-xs ${(b as Bookmark).archived_at ? "text-accent" : "text-muted-foreground/60 hover:bg-accent/10 hover:text-accent"}`}
                       >
-                        {archivingId === (b as Bookmark).id ? "…" : (b as Bookmark).archived_at ? "🗂" : "🕸"}
+                        <span aria-hidden="true">{archivingId === (b as Bookmark).id ? "…" : (b as Bookmark).archived_at ? "🗂" : "🕸"}</span>
+                        <span className="hidden text-[10px] sm:inline">{(b as Bookmark).archived_at ? "archived" : "archive"}</span>
                       </button>
                     )}
 
