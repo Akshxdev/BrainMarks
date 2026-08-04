@@ -82,6 +82,20 @@ export interface paths {
      */
     put: operations["update_config_api_admin_config_put"];
   };
+  "/api/admin/token": {
+    /**
+     * Get Token
+     * @description GET /api/admin/token — current access token for remote mode.
+     */
+    get: operations["get_token_api_admin_token_get"];
+  };
+  "/api/admin/token/regenerate": {
+    /**
+     * Regenerate Token
+     * @description POST /api/admin/token/regenerate — rotate the access token; old token is invalidated.
+     */
+    post: operations["regenerate_token_api_admin_token_regenerate_post"];
+  };
   "/api/admin/reindex": {
     /**
      * Reindex All
@@ -627,6 +641,34 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Get Token
+   * @description GET /api/admin/token — current access token for remote mode.
+   */
+  get_token_api_admin_token_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": unknown;
+        };
+      };
+    };
+  };
+  /**
+   * Regenerate Token
+   * @description POST /api/admin/token/regenerate — rotate the access token; old token is invalidated.
+   */
+  regenerate_token_api_admin_token_regenerate_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": unknown;
         };
       };
     };

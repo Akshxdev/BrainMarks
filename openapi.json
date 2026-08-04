@@ -690,6 +690,46 @@
         }
       }
     },
+    "/api/admin/token": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Token",
+        "description": "GET /api/admin/token \u2014 current access token for remote mode.",
+        "operationId": "get_token_api_admin_token_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/token/regenerate": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Regenerate Token",
+        "description": "POST /api/admin/token/regenerate \u2014 rotate the access token; old token is invalidated.",
+        "operationId": "regenerate_token_api_admin_token_regenerate_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/reindex": {
       "post": {
         "tags": [
