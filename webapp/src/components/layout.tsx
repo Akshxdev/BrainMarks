@@ -4,11 +4,12 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { getHealth, type Health } from "@/lib/api"
 
-export type View = "chat" | "library" | "dashboard" | "admin"
+export type View = "chat" | "library" | "dashboard" | "admin" | "graph"
 
 const NAV: { view: View; label: string }[] = [
   { view: "chat", label: "Chat" },
   { view: "library", label: "Library" },
+  { view: "graph", label: "Graph" },
   { view: "dashboard", label: "Dashboard" },
   { view: "admin", label: "Admin" },
 ]
