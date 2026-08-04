@@ -32,11 +32,27 @@ async def generate_digest(
     topics: List[str],
     settings: Optional[Any] = None,
     retriever: Optional[Any] = None,
+    progress: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Generate a digest: per-topic agent summaries over recent bookmarks, persisted."""
+    """Generate a digest: per-topic agent summaries over recent bookmarks, persisted.
+
+    `progress` (optional shared dict) is updated as the job runs so callers can
+    surface progress without blocking the request.
+    """
+    if progress is not None:
+        progress["status"] = "running"
+        progress["total_topics"] = len(topics)
+        progress["current_topic"] = 0
+        progress["topic"] = ""
+        progress["generated_id"] = None
+        progress["error"] = None
+
     recent = await store.list_bookmarks(limit=1000)
     sections = []
-    for topic in topics:
+    for idx, topic in enumerate(topics, start=1):
+        if progress is not None:
+            progress["current_topic"] = idx
+            progress["topic"] = topic
         try:
             result = await run_agent(
                 query=f"Summarize what my saved bookmarks say about '{topic}'. Cite sources with links.",
@@ -52,4 +68,10 @@ async def generate_digest(
 
     title = f"Digest — {datetime.now(timezone.utc).strftime('%Y-%m-%d')}"
     body = "\n\n".join(sections) if sections else "No bookmarks to summarize yet."
-    return await store.add_digest(title, body)
+    digest = await store.add_digest(title, body)
+    if progress is not None:
+        progress["status"] = "done"
+        progress["generated_id"] = digest["id"]
+        progress["current_topic"] = len(topics)
+        progress["topic"] = ""
+    return digest
