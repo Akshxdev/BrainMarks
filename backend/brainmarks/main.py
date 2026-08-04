@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
@@ -94,6 +94,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
             probe_task = _asyncio.create_task(_probe_loop())
 
+        # Background digest scheduler (P2-H3) — opt-in.
+        digest_task = None
+        if settings.digest_enabled:
+            from brainmarks.digests import generate_digest, recent_topics
+            import asyncio as _asyncio
+
+            async def _digest_loop():
+                while True:
+                    await _asyncio.sleep(settings.digest_interval_hours * 3600)
+                    try:
+                        topics = await recent_topics(sqlite_store, settings.digest_topics or [])
+                        await generate_digest(sqlite_store, topics, settings=settings, retriever=retriever)
+                    except Exception:
+                        pass
+
+            digest_task = _asyncio.create_task(_digest_loop())
+
         # Check embedding model swap
         stored_model = await sqlite_store.get_system_metadata("embedding_model")
         if VectorStore.check_embedding_model_swap(settings.embedding_model, stored_model):
@@ -116,6 +133,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             probe_task.cancel()
             try:
                 await probe_task
+            except (asyncio.CancelledError, Exception):
+                pass
+        if digest_task is not None:
+            digest_task.cancel()
+            try:
+                await digest_task
             except (asyncio.CancelledError, Exception):
                 pass
         await mcp_registry.close()
@@ -171,6 +194,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(approve.router)
     app.include_router(duplicates.router)
     app.include_router(graph.router)
+    app.include_router(digests.router)
 
     # Mount static webapp: installed package static dir first, dev repo path as fallback
     package_static = Path(__file__).parent / "static"
