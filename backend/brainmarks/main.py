@@ -19,6 +19,7 @@ from brainmarks.retrieval.session import SessionIndex
 from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.graph_store import GraphMemory
 from brainmarks.mcp_server import create_mcp_server
+from brainmarks.middleware import TokenAuthMiddleware
 
 
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
@@ -106,6 +107,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # Remote-mode token auth (P2-G1): localhost is zero-auth; non-localhost
+    # requires a valid bearer token (Authorization header or ?token=).
+    app.add_middleware(TokenAuthMiddleware)
 
     app.state.settings = settings
     app.state.sqlite_store = sqlite_store

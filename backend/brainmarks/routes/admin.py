@@ -1,4 +1,5 @@
 import os
+import secrets
 from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Request, HTTPException
@@ -114,6 +115,38 @@ async def update_config(request: Request, body: UpdateConfigRequest):
         res["llm_api_key"] = "******"
 
     return res
+
+
+@router.get("/token")
+async def get_token(request: Request):
+    """GET /api/admin/token — current access token for remote mode."""
+    settings: Settings = request.app.state.settings
+    return {"access_token": settings.access_token}
+
+
+@router.post("/token/regenerate")
+async def regenerate_token(request: Request):
+    """POST /api/admin/token/regenerate — rotate the access token; old token is invalidated."""
+    settings: Settings = request.app.state.settings
+    new_token = secrets.token_hex(16)
+    settings.access_token = new_token
+    request.app.state.settings = settings
+
+    # Persist to data_dir/.env
+    try:
+        env_file = settings.data_dir / ".env"
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
+        lines = []
+        if env_file.exists():
+            lines = [ln for ln in env_file.read_text().splitlines(keepends=True)
+                     if not ln.strip().startswith("ACCESS_TOKEN=")]
+        lines.append(f"ACCESS_TOKEN={new_token}\n")
+        env_file.write_text("".join(lines), encoding="utf-8")
+        os.chmod(env_file, 0o600)
+    except Exception:
+        pass
+
+    return {"status": "ok", "access_token": new_token}
 
 
 @router.post("/reindex")
