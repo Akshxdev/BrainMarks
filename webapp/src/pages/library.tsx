@@ -30,12 +30,14 @@ import {
   type DuplicateGroup,
   type Recommendation,
 } from "@/lib/api"
+import { isReadOnly } from "@/lib/remote"
 
 const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
 
 export type LibraryFilter = { tag?: string; folder?: string }
 
 export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter | null }) {
+  const readOnly = isReadOnly()
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([])
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<SearchChunk[] | null>(null)
@@ -340,6 +342,9 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
   return (
     <>
       <Topbar title="Library">
+        {readOnly && (
+          <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent">read-only</span>
+        )}
         <Button
           variant={activeTab === "bookmarks" ? "outline" : "ghost"}
           size="sm"
@@ -725,7 +730,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
 
                     {!isSearch && <StatusPill status={(b as Bookmark).status} />}
 
-                    {!isSearch && (b as Bookmark).status === "dead" && (
+                    {!isSearch && !readOnly && (b as Bookmark).status === "dead" && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -755,7 +760,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                       </button>
                     )}
 
-                    {!isSearch && (
+                    {!isSearch && !readOnly && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation()
@@ -795,7 +800,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                       </div>
                     )}
 
-                    {bmUrl && (
+                    {bmUrl && !readOnly && (
                       confirmingUrl === bmUrl ? (
                         <div
                           onClick={(e) => e.stopPropagation()}
