@@ -195,15 +195,17 @@ async def reindex_all(request: Request):
         if bm.get("status") in ("active", "completed"):
             source = await sqlite_store.get_source(bm["id"])
             if source and source.get("extracted_text"):
-                # Re-run LLM tagging for sources ingested without tags (best-effort).
+                # Re-run LLM categorization for sources ingested without a category (best-effort).
                 tags = bm.get("tags") or []
                 tagger = getattr(pipeline, "tagger", None)
                 if not tags and tagger is not None:
                     try:
+                        taxonomy = await sqlite_store.list_categories()
                         tags = await tagger.tag(
                             title=bm.get("title") or "",
                             url=bm.get("url") or "",
                             text=source["extracted_text"],
+                            taxonomy=taxonomy,
                         )
                         await sqlite_store.set_bookmark_tags(bm["id"], tags)
                     except Exception:

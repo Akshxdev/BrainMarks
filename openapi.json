@@ -276,6 +276,61 @@
         }
       }
     },
+    "/api/bookmarks/{bookmark_id}/category": {
+      "post": {
+        "tags": [
+          "bookmarks"
+        ],
+        "summary": "Set Bookmark Category",
+        "description": "POST /api/bookmarks/{id}/category \u2014 manually re-assign a source's category.\n\nEmpty/Uncategorized moves the source to the 'Uncategorized' bucket (clears its\nprimary category). Other tags are preserved as secondary categories.",
+        "operationId": "set_bookmark_category_api_bookmarks__bookmark_id__category_post",
+        "parameters": [
+          {
+            "name": "bookmark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Bookmark Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Set Bookmark Category Api Bookmarks  Bookmark Id  Category Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/bookmarks/{bookmark_id}/retry": {
       "post": {
         "tags": [
@@ -1130,7 +1185,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MergeRequest"
+                "$ref": "#/components/schemas/brainmarks__routes__duplicates__MergeRequest"
               }
             }
           },
@@ -1162,13 +1217,56 @@
         }
       }
     },
+    "/api/duplicates/undo": {
+      "post": {
+        "tags": [
+          "duplicates"
+        ],
+        "summary": "Undo",
+        "operationId": "undo_api_duplicates_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Undo Api Duplicates Undo Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/graph": {
       "get": {
         "tags": [
           "graph"
         ],
         "summary": "Graph Data",
-        "description": "Graph data (P2-H2): bookmark, tag and folder nodes + membership/hierarchy edges.",
+        "description": "Graph data (P2-H2): bookmark, category and folder nodes + membership/hierarchy edges.\n\nCategory nodes come from the curated taxonomy (v5) when present; otherwise the graph\nfalls back to raw tags so pre-v5 libraries stay navigable. Folders remain.",
         "operationId": "graph_data_api_graph_get",
         "responses": {
           "200": {
@@ -1192,7 +1290,7 @@
           "digests"
         ],
         "summary": "Generate",
-        "description": "Generate a digest now from recent bookmarks per configured topics.",
+        "description": "Start a digest generation in the background; poll GET /api/digests/status.",
         "operationId": "generate_api_digests_generate_post",
         "responses": {
           "200": {
@@ -1203,6 +1301,29 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Generate Api Digests Generate Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/digests/status": {
+      "get": {
+        "tags": [
+          "digests"
+        ],
+        "summary": "Digest Status",
+        "operationId": "digest_status_api_digests_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Digest Status Api Digests Status Get"
                 }
               }
             }
@@ -1270,6 +1391,286 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "List Categories",
+        "description": "GET /api/categories \u2014 taxonomy with per-category source counts + uncategorized count.",
+        "operationId": "list_categories_api_categories_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Categories Api Categories Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Set Taxonomy",
+        "description": "PUT /api/categories \u2014 replace the taxonomy (user-curated). Existing sources are NOT\nre-assigned here; the UI offers POST /api/categories/retag afterwards.",
+        "operationId": "set_taxonomy_api_categories_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTaxonomyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Set Taxonomy Api Categories Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/suggest": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Suggest Taxonomy",
+        "description": "POST /api/categories/suggest \u2014 LLM proposes a starter taxonomy from a corpus sample.\n\nReturns the proposal only; nothing is persisted until the user saves it (PUT /api/categories).",
+        "operationId": "suggest_taxonomy_api_categories_suggest_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Suggest Taxonomy Api Categories Suggest Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/{name}": {
+      "patch": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Rename Category",
+        "description": "PATCH /api/categories/{name} \u2014 rename a category (sources follow).",
+        "operationId": "rename_category_api_categories__name__patch",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Rename Category Api Categories  Name  Patch"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Delete Category",
+        "description": "DELETE /api/categories/{name} \u2014 remove from taxonomy; its sources move to 'Uncategorized'.",
+        "operationId": "delete_category_api_categories__name__delete",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Category Api Categories  Name  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/merge": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Merge Category",
+        "description": "POST /api/categories/merge \u2014 merge `source` into `target`; source disappears.",
+        "operationId": "merge_category_api_categories_merge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/brainmarks__routes__categories__MergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Merge Category Api Categories Merge Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/retag": {
+      "post": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Retag Existing",
+        "description": "POST /api/categories/retag \u2014 background re-tag of ALL active sources against the\ncurrent taxonomy (updates sqlite tags + chunk metadata). Responds immediately; poll\nGET /api/categories/status for progress.",
+        "operationId": "retag_existing_api_categories_retag_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Retag Existing Api Categories Retag Post"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/categories/status": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "Retag Status",
+        "description": "GET /api/categories/status \u2014 background re-tag progress.",
+        "operationId": "retag_status_api_categories_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Retag Status Api Categories Status Get"
                 }
               }
             }
@@ -1534,26 +1935,18 @@
         ],
         "title": "McpServerConfig"
       },
-      "MergeRequest": {
+      "RenameRequest": {
         "properties": {
-          "keep_id": {
+          "name": {
             "type": "string",
-            "title": "Keep Id"
-          },
-          "remove_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Remove Ids"
+            "title": "Name"
           }
         },
         "type": "object",
         "required": [
-          "keep_id",
-          "remove_ids"
+          "name"
         ],
-        "title": "MergeRequest"
+        "title": "RenameRequest"
       },
       "SearchFilters": {
         "properties": {
@@ -1563,6 +1956,13 @@
             },
             "type": "array",
             "title": "Topics"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories"
           },
           "folder_path": {
             "anyOf": [
@@ -1627,6 +2027,46 @@
           "query"
         ],
         "title": "SearchRequest"
+      },
+      "SetCategoryRequest": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "SetCategoryRequest"
+      },
+      "SetTaxonomyRequest": {
+        "properties": {
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Categories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "categories"
+        ],
+        "title": "SetTaxonomyRequest"
+      },
+      "UndoRequest": {
+        "properties": {
+          "keep_id": {
+            "type": "string",
+            "title": "Keep Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "keep_id"
+        ],
+        "title": "UndoRequest"
       },
       "UpdateConfigRequest": {
         "properties": {
@@ -1942,6 +2382,45 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "brainmarks__routes__categories__MergeRequest": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "target"
+        ],
+        "title": "MergeRequest"
+      },
+      "brainmarks__routes__duplicates__MergeRequest": {
+        "properties": {
+          "keep_id": {
+            "type": "string",
+            "title": "Keep Id"
+          },
+          "remove_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Remove Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "keep_id",
+          "remove_ids"
+        ],
+        "title": "MergeRequest"
       }
     }
   }

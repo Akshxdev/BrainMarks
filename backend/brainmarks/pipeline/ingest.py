@@ -73,10 +73,11 @@ class IngestionPipeline:
             is_truncated=is_truncated
         )
 
-        # 4. LLM tagging (best-effort: 1-3 tags, never blocks ingestion)
+        # 4. LLM categorization (best-effort: primary category, optional second; never blocks)
         tags: List[str] = []
         if self.tagger is not None:
-            tags = await self.tagger.tag(title=page_title, url=url, text=extracted_text)
+            taxonomy = await self.sqlite_store.list_categories()
+            tags = await self.tagger.tag(title=page_title, url=url, text=extracted_text, taxonomy=taxonomy)
         await self.sqlite_store.set_bookmark_tags(bookmark_id=bm_id, tags=tags)
         await self.sqlite_store.set_bookmark_minhash(bookmark_id=bm_id, minhash=minhash_sketch(extracted_text))
 
@@ -146,7 +147,8 @@ class IngestionPipeline:
 
         tags: List[str] = []
         if self.tagger is not None and extracted_text:
-            tags = await self.tagger.tag(title=title, url=url, text=extracted_text)
+            taxonomy = await self.sqlite_store.list_categories()
+            tags = await self.tagger.tag(title=title, url=url, text=extracted_text, taxonomy=taxonomy)
         await self.sqlite_store.set_bookmark_tags(bookmark_id=bm_id, tags=tags)
         await self.sqlite_store.set_bookmark_minhash(bookmark_id=bm_id, minhash=minhash_sketch(extracted_text))
 
