@@ -5,10 +5,60 @@ import { ChatView } from "@/pages/chat"
 import { DashboardView } from "@/pages/dashboard"
 import { LibraryView, type LibraryFilter } from "@/pages/library"
 import { GraphView } from "@/pages/graph"
+import { API_BASE, getApiToken, setApiToken } from "@/lib/api"
+import { isRemoteHost } from "@/lib/remote"
+
+function ConnectOverlay({ onClose }: { onClose: () => void }) {
+  const [token, setToken] = useState("")
+  const [err, setErr] = useState("")
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="w-full max-w-sm rounded-lg border border-accent/40 bg-card p-5 shadow-2xl">
+        <div className="mb-1 text-sm font-semibold text-accent">Remote access</div>
+        <p className="mb-3 text-xs text-muted-foreground">
+          This is a remote BrainMarks backend. Enter the access token (Admin → Remote Access) to read, search and chat.
+        </p>
+        <div className="mb-2 text-[11px] text-muted-foreground/60 truncate">{API_BASE}</div>
+        <input
+          type="password"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder="Access token"
+          className="w-full rounded border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
+          autoFocus
+        />
+        {err && <div className="mt-1 text-[11px] text-destructive">{err}</div>}
+        <div className="mt-3 flex justify-end gap-2">
+          <button
+            onClick={onClose}
+            className="rounded px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+          >
+            Later
+          </button>
+          <button
+            onClick={() => {
+              if (!token.trim()) {
+                setErr("Token is required.")
+                return
+              }
+              setApiToken(token.trim())
+              window.location.reload()
+            }}
+            className="rounded bg-accent px-3 py-1.5 text-xs font-medium text-background"
+          >
+            Connect
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function App() {
   const [view, setView] = useState<View>("chat")
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter | null>(null)
+  const remote = isRemoteHost()
+  const [needToken, setNeedToken] = useState(remote && !getApiToken())
 
   function onGraphFilter(a: { kind: "tag" | "folder"; value: string }) {
     setLibraryFilter({ [a.kind]: a.value })
@@ -17,13 +67,14 @@ export default function App() {
 
   return (
     <Shell view={view} onNavigate={setView}>
+      {needToken && <ConnectOverlay onClose={() => setNeedToken(false)} />}
       <div className={view === "chat" ? "flex flex-1 flex-col h-full overflow-hidden" : "hidden"}>
         <ChatView />
       </div>
       {view === "library" && <LibraryView initialFilter={libraryFilter} />}
       {view === "graph" && <GraphView onFilter={onGraphFilter} />}
       {view === "dashboard" && <DashboardView />}
-      {view === "admin" && <AdminView />}
+      {view === "admin" && <AdminView readOnly={remote} />}
     </Shell>
   )
 }
