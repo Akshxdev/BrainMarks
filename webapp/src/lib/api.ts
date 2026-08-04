@@ -274,6 +274,23 @@ export async function mergeDuplicates(
   return r.json()
 }
 
+export type Recommendation = { bookmark_id: string; title: string; url: string; distance?: number }
+
+export async function getRecommendations(
+  id: string,
+  filters?: SearchFilters,
+): Promise<Recommendation[]> {
+  const params = new URLSearchParams()
+  if (filters?.topics?.length) params.set("topics", filters.topics.join(","))
+  if (filters?.folder_path) params.set("folder_path", filters.folder_path)
+  if (filters?.source_type) params.set("source_type", filters.source_type)
+  const qs = params.toString()
+  const r = await bmFetch(`/api/bookmarks/${id}/recommendations?limit=5${qs ? `&${qs}` : ""}`)
+  if (!r.ok) throw new Error(`recommendations ${r.status}`)
+  const data = await r.json()
+  return data.recommendations ?? []
+}
+
 export async function listTags(): Promise<string[]> {
   const r = await bmFetch(`/api/bookmarks/tags`)
   if (!r.ok) throw new Error(`tags ${r.status}`)
