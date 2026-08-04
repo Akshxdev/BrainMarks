@@ -34,6 +34,13 @@ export interface paths {
     /** List Tags */
     get: operations["list_tags_api_bookmarks_tags_get"];
   };
+  "/api/bookmarks/{bookmark_id}/retry": {
+    /**
+     * Retry Bookmark
+     * @description Re-fetch and re-ingest a dead/failed bookmark; recovers it if the URL is reachable again.
+     */
+    post: operations["retry_bookmark_api_bookmarks__bookmark_id__retry_post"];
+  };
   "/api/bookmarks/{bookmark_id}": {
     /** Get Bookmark Detail */
     get: operations["get_bookmark_detail_api_bookmarks__bookmark_id__get"];
@@ -95,6 +102,13 @@ export interface paths {
      * @description POST /api/admin/token/regenerate — rotate the access token; old token is invalidated.
      */
     post: operations["regenerate_token_api_admin_token_regenerate_post"];
+  };
+  "/api/admin/probe": {
+    /**
+     * Probe Dead Links
+     * @description POST /api/admin/probe — run a dead-link probe pass over active sources now.
+     */
+    post: operations["probe_dead_links_api_admin_probe_post"];
   };
   "/api/admin/reindex": {
     /**
@@ -221,6 +235,11 @@ export interface components {
       folder_path?: string | null;
       /** Source Type */
       source_type?: string | null;
+      /**
+       * Include Dead
+       * @default false
+       */
+      include_dead?: boolean;
     };
     /** SearchRequest */
     SearchRequest: {
@@ -274,6 +293,10 @@ export interface components {
       tool_policies?: {
         [key: string]: string;
       } | null;
+      /** Dead Link Probe Enabled */
+      dead_link_probe_enabled?: boolean | null;
+      /** Dead Link Probe Interval Hours */
+      dead_link_probe_interval_hours?: number | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
@@ -453,6 +476,33 @@ export interface operations {
       200: {
         content: {
           "application/json": string[];
+        };
+      };
+    };
+  };
+  /**
+   * Retry Bookmark
+   * @description Re-fetch and re-ingest a dead/failed bookmark; recovers it if the URL is reachable again.
+   */
+  retry_bookmark_api_bookmarks__bookmark_id__retry_post: {
+    parameters: {
+      path: {
+        bookmark_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -716,6 +766,20 @@ export interface operations {
    * @description POST /api/admin/token/regenerate — rotate the access token; old token is invalidated.
    */
   regenerate_token_api_admin_token_regenerate_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": unknown;
+        };
+      };
+    };
+  };
+  /**
+   * Probe Dead Links
+   * @description POST /api/admin/probe — run a dead-link probe pass over active sources now.
+   */
+  probe_dead_links_api_admin_probe_post: {
     responses: {
       /** @description Successful Response */
       200: {

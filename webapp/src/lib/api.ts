@@ -90,6 +90,8 @@ export type AdminConfig = {
   mcp_servers?: McpServerConfig[]
   backend_url?: string
   tool_policies?: Record<string, string>
+  dead_link_probe_enabled: boolean
+  dead_link_probe_interval_hours: number
   privacy_mode: string
   port?: number
   host?: string
@@ -229,6 +231,18 @@ export async function deleteBookmarkByUrl(url: string): Promise<void> {
     body: JSON.stringify({ url }),
   })
   if (!r.ok) throw new Error(`delete bookmark ${r.status}`)
+}
+
+export async function retryBookmark(id: string): Promise<Bookmark> {
+  const r = await bmFetch(`/api/bookmarks/${id}/retry`, { method: "POST" })
+  if (!r.ok) throw new Error(`retry bookmark ${r.status}`)
+  return r.json()
+}
+
+export async function probeDeadLinks(): Promise<{ status: string; probed: number; dead: number }> {
+  const r = await bmFetch(`/api/admin/probe`, { method: "POST" })
+  if (!r.ok) throw new Error(`probe ${r.status}`)
+  return r.json()
 }
 
 export async function listTags(): Promise<string[]> {

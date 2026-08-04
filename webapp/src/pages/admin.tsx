@@ -45,6 +45,8 @@ export function AdminView() {
   const [tokenSaved, setTokenSaved] = useState<boolean>(false)
   const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([])
   const [toolPolicies, setToolPolicies] = useState<Record<string, string>>({})
+  const [probeEnabled, setProbeEnabled] = useState<boolean>(false)
+  const [probeInterval, setProbeInterval] = useState<number>(168)
   const [newServerName, setNewServerName] = useState("")
   const [newServerCommand, setNewServerCommand] = useState("")
   const [newServerArgs, setNewServerArgs] = useState("")
@@ -83,6 +85,8 @@ export function AdminView() {
         setBackendUrl(cfg.backend_url ?? window.location.origin ?? "http://127.0.0.1:8008")
         setMcpServers(cfg.mcp_servers ?? [])
         setToolPolicies(cfg.tool_policies ?? {})
+        setProbeEnabled(cfg.dead_link_probe_enabled ?? false)
+        setProbeInterval(cfg.dead_link_probe_interval_hours ?? 168)
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -175,6 +179,8 @@ export function AdminView() {
         mcp_servers: mcpServers,
         backend_url: backendUrl,
         tool_policies: toolPolicies,
+        dead_link_probe_enabled: probeEnabled,
+        dead_link_probe_interval_hours: probeInterval,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -585,6 +591,36 @@ export function AdminView() {
                     </Button>
                     <p className="text-[10px] text-muted-foreground/70">Restart the backend to load newly added servers.</p>
                   </div>
+                </CardContent>
+              </Card>
+
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Dead-link Probe</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Periodically probe stored sources and mark unreachable ones dead. This makes network requests to
+                    each stored URL (opt-in; default off).
+                  </p>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-sm">Background probe</div>
+                      <div className="text-xs text-muted-foreground">Check sources on a schedule</div>
+                    </div>
+                    <Switch checked={probeEnabled} onCheckedChange={setProbeEnabled} />
+                  </div>
+                  {probeEnabled && (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs text-muted-foreground">Interval (hours)</Label>
+                      <Input
+                        type="number"
+                        value={probeInterval}
+                        onChange={(e) => setProbeInterval(parseInt(e.target.value) || 168)}
+                        className="w-40 bg-muted/30 text-xs"
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 

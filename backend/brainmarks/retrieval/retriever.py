@@ -7,12 +7,14 @@ async def retrieve(
     retriever: HybridRetriever,
     top_k: int = 10,
     dedupe_by_parent: bool = True,
-    filters: Optional[Dict[str, Any]] = None
+    filters: Optional[Dict[str, Any]] = None,
+    include_dead: bool = False,
 ) -> List[Dict[str, Any]]:
     """Callable retrieval function wrapper for AI agent tools.
 
     Session-scoped docs (if any) are merged into results so they are queryable
     via the agent and /api/search without persisting to the library.
+    Dead/failed sources are excluded by default (P2-F1) unless include_dead.
     """
     results = await retriever.search(
         query=query,
@@ -20,6 +22,13 @@ async def retrieve(
         dedupe_by_parent=dedupe_by_parent,
         filters=filters
     )
+    if not include_dead and getattr(retriever, "sqlite_store", None) is not None:
+        try:
+            dead_ids = await retriever.sqlite_store.list_dead_bookmark_ids()
+            dead = set(dead_ids)
+            results = [r for r in results if r.get("bookmark_id") not in dead]
+        except Exception:
+            pass
     session_index = getattr(retriever, "session_index", None)
     if session_index is not None and session_index.is_active:
         try:

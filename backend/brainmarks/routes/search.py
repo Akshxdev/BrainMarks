@@ -15,6 +15,7 @@ class SearchFilters(BaseModel):
     topics: List[str] = Field(default_factory=list)
     folder_path: Optional[str] = None
     source_type: Optional[str] = None
+    include_dead: bool = False
 
 
 class SearchRequest(BaseModel):
@@ -50,7 +51,8 @@ async def search_endpoint(payload: SearchRequest, request: Request):
             retriever=retriever,
             top_k=payload.top_k,
             dedupe_by_parent=payload.dedupe_by_parent,
-            filters=filters_to_dict(payload.filters)
+            filters=filters_to_dict(payload.filters),
+            include_dead=bool(payload.filters and payload.filters.include_dead),
         )
         return {
             "query": payload.query,
