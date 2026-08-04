@@ -3,8 +3,16 @@ import pytest_asyncio
 from fastapi.testclient import TestClient
 from unittest.mock import patch, AsyncMock
 
-from brainmarks.probe import run_probe_pass, probe_sources
+from brainmarks.probe import run_probe_pass, probe_sources, _probeable
 from brainmarks.db.sqlite import SQLiteStore
+
+
+def test_probeable_only_web_urls():
+    assert _probeable("https://example.com/x")
+    assert _probeable("http://example.com/x")
+    assert not _probeable("file://notes.md")
+    assert not _probeable("doc://abc123")
+    assert not _probeable("session://xyz")
 
 
 @pytest_asyncio.fixture
