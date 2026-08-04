@@ -169,6 +169,22 @@ export interface components {
       /** Detail */
       detail?: components["schemas"]["ValidationError"][];
     };
+    /** McpServerConfig */
+    McpServerConfig: {
+      /** Name */
+      name: string;
+      /** Command */
+      command?: string | null;
+      /** Args */
+      args?: string[];
+      /** Url */
+      url?: string | null;
+      /**
+       * Enabled
+       * @default true
+       */
+      enabled?: boolean;
+    };
     /** SearchFilters */
     SearchFilters: {
       /** Topics */
@@ -222,6 +238,8 @@ export interface components {
       mcp_http_enabled?: boolean | null;
       /** Mcp Http Port */
       mcp_http_port?: number | null;
+      /** Mcp Servers */
+      mcp_servers?: components["schemas"]["McpServerConfig"][] | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
