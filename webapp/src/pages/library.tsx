@@ -19,6 +19,7 @@ import {
   retryBookmark,
   listDuplicates,
   mergeDuplicates,
+  undoMerge,
   getRecommendations,
   archiveBookmark,
   removeBookmarkArchive,
@@ -56,8 +57,11 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
   const [probing, setProbing] = useState(false)
   const [retryingId, setRetryingId] = useState<string | null>(null)
   const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([])
+  const [mergedGroups, setMergedGroups] = useState<Record<string, { id: string; title: string }[]>>({})
   const [duplicatesLoading, setDuplicatesLoading] = useState(false)
   const [mergingId, setMergingId] = useState<string | null>(null)
+  const [confirmingMerge, setConfirmingMerge] = useState<string | null>(null)
+  const [undoingId, setUndoingId] = useState<string | null>(null)
   const [similarFor, setSimilarFor] = useState<{ id: string; items: Recommendation[] } | null>(null)
   const [similarLoading, setSimilarLoading] = useState<string | null>(null)
   const [archivingId, setArchivingId] = useState<string | null>(null)
@@ -140,7 +144,9 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
   async function loadDuplicates() {
     setDuplicatesLoading(true)
     try {
-      setDuplicates(await listDuplicates())
+      const data = await listDuplicates()
+      setDuplicates(data.groups ?? [])
+      setMergedGroups(data.merged ?? {})
     } catch {
       setDuplicates([])
     } finally {
@@ -152,16 +158,43 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
     const keepId = group.bookmark_ids[0]
     if (!keepId) return
     setMergingId(keepId)
+    setConfirmingMerge(null)
     setErrorMsg(null)
     try {
       const res = await mergeDuplicates(keepId, group.bookmark_ids.slice(1))
-      setStatusMsg(`Merged ${res.removed_ids.length} duplicate(s) into ${res.tags.length} tags`)
+      setStatusMsg(`Merged ${res.removed_ids.length} duplicate(s) — reversible (undo available)`)
+      setMergedGroups((prev) => ({
+        ...prev,
+        [keepId]: group.bookmark_ids.slice(1).map((id) => {
+          const it = group.items.find((i) => i.id === id)
+          return { id, title: it?.title ?? id }
+        }),
+      }))
       setDuplicates((prev) => prev.filter((g) => g.bookmark_ids[0] !== keepId))
       await loadData()
     } catch (e: any) {
       setErrorMsg(e.message ?? "Merge failed")
     } finally {
       setMergingId(null)
+    }
+  }
+
+  async function handleUndoMerge(keepId: string) {
+    setUndoingId(keepId)
+    setErrorMsg(null)
+    try {
+      const res = await undoMerge(keepId)
+      setStatusMsg(`Restored ${res.restored_ids.length} source(s)`)
+      setMergedGroups((prev) => {
+        const next = { ...prev }
+        delete next[keepId]
+        return next
+      })
+      await loadData()
+    } catch {
+      setErrorMsg("Undo failed")
+    } finally {
+      setUndoingId(null)
     }
   }
 
@@ -557,7 +590,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           {activeTab === "duplicates" ? (
             duplicatesLoading ? (
               <p className="p-8 text-sm text-muted-foreground">Scanning for duplicates…</p>
-            ) : duplicates.length === 0 ? (
+            ) : duplicates.length === 0 && Object.keys(mergedGroups).length === 0 ? (
               <div className="mx-auto max-w-md p-8 text-center">
                 <div className="rounded-lg border border-border/80 bg-card/60 p-6 shadow-md">
                   <div className="mb-2 text-sm font-semibold text-foreground">No duplicates found</div>
@@ -568,30 +601,73 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
               </div>
             ) : (
               <div className="space-y-3 p-4">
-                {duplicates.map((g, gi) => (
-                  <div key={gi} className="rounded border border-warning/30 bg-warning/5 p-3">
-                    <div className="mb-2 flex items-center justify-between text-xs">
-                      <span className="text-warning">
-                        Group · similarity {Math.round(g.similarity * 100)}%
-                      </span>
-                      <Button
-                        size="sm"
-                        className="h-6 px-2 text-[11px]"
-                        onClick={() => void handleMerge(g)}
-                        disabled={mergingId === g.bookmark_ids[0]}
-                      >
-                        {mergingId === g.bookmark_ids[0] ? "Merging…" : "Merge into first"}
-                      </Button>
+                {duplicates.map((g, gi) => {
+                  const keepId = g.bookmark_ids[0]
+                  const confirming = confirmingMerge === keepId
+                  return (
+                    <div key={gi} className="rounded border border-warning/30 bg-warning/5 p-3">
+                      <div className="mb-2 flex items-center justify-between text-xs">
+                        <span className="text-warning">
+                          Group · similarity {Math.round(g.similarity * 100)}%
+                        </span>
+                        {!confirming && (
+                          <Button
+                            size="sm"
+                            className="h-6 px-2 text-[11px]"
+                            onClick={() => setConfirmingMerge(keepId)}
+                            disabled={mergingId === keepId}
+                          >
+                            Merge into first
+                          </Button>
+                        )}
+                      </div>
+                      {g.items.map((it) => (
+                        <div key={it.id} className="py-1 text-xs">
+                          <span className="mr-1 text-accent">{it.id === keepId ? "★ keep" : "· dup"}</span>
+                          <span className="text-foreground">{it.title}</span>
+                          <span className="ml-1 text-muted-foreground/60">({it.url})</span>
+                        </div>
+                      ))}
+                      {confirming && (
+                        <div className="mt-2 rounded border border-warning/40 bg-warning/10 p-2 text-center text-xs">
+                          <span className="text-warning">
+                            Merge {g.items.length - 1} duplicate(s) into the first? Sources below are kept but hidden
+                            (reversible — you can undo afterwards).
+                          </span>
+                          <div className="mt-2 flex justify-center gap-2">
+                            <Button size="sm" variant="outline" className="h-6 px-2 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => setConfirmingMerge(null)}>
+                              Cancel
+                            </Button>
+                            <Button size="sm" className="h-6 px-2 text-[11px]" onClick={() => void handleMerge(g)} disabled={mergingId === keepId}>
+                              {mergingId === keepId ? "Merging…" : "Confirm merge"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    {g.items.map((it) => (
-                      <div key={it.id} className="py-1 text-xs">
-                        <span className="mr-1 text-accent">{it.id === g.bookmark_ids[0] ? "★ keep" : "· dup"}</span>
-                        <span className="text-foreground">{it.title}</span>
-                        <span className="ml-1 text-muted-foreground/60">({it.url})</span>
+                  )
+                })}
+
+                {Object.keys(mergedGroups).length > 0 && (
+                  <div className="rounded border border-accent/30 bg-accent/5 p-3">
+                    <div className="mb-2 text-xs text-accent">Recently merged — reversible</div>
+                    {Object.entries(mergedGroups).map(([keepId, items]) => (
+                      <div key={keepId} className="py-1 text-xs">
+                        <span className="text-foreground">★ {items[0]?.title ?? keepId}</span>
+                        <span className="ml-1 text-muted-foreground/60">({items.length} hidden)</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="ml-2 h-6 px-2 text-[10px] border-accent/40 text-accent hover:bg-accent/10"
+                          onClick={() => void handleUndoMerge(keepId)}
+                          disabled={undoingId === keepId}
+                        >
+                          {undoingId === keepId ? "Restoring…" : "Undo"}
+                        </Button>
                       </div>
                     ))}
                   </div>
-                ))}
+                )}
               </div>
             )
           ) : loading ? (
