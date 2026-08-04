@@ -53,6 +53,14 @@ def test_default_settings():
     assert settings.llm_base_url == "http://localhost:11434/v1"
     assert settings.privacy_mode == "strict"
     assert settings.tagging_enabled is True
+    assert settings.backend_url == "http://127.0.0.1:8008"
+
+
+def test_backend_url_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("BACKEND_URL", "https://remote.example.com")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    s = load_settings()
+    assert s.backend_url == "https://remote.example.com"
 
 
 def test_provider_presets_resolution():

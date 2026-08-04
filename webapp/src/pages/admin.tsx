@@ -79,7 +79,7 @@ export function AdminView() {
         setMcpHttpEnabled(cfg.mcp_http_enabled ?? false)
         setMcpPort(cfg.mcp_http_port ?? 8900)
         setStrict(cfg.privacy_mode === "strict")
-        setBackendUrl(window.location.origin ?? "http://127.0.0.1:8008")
+        setBackendUrl(cfg.backend_url ?? window.location.origin ?? "http://127.0.0.1:8008")
         setMcpServers(cfg.mcp_servers ?? [])
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
@@ -171,6 +171,7 @@ export function AdminView() {
         mcp_http_enabled: mcpHttpEnabled,
         mcp_http_port: mcpPort,
         mcp_servers: mcpServers,
+        backend_url: backendUrl,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -457,8 +458,29 @@ export function AdminView() {
                     (localhost stays zero-auth). Share this URL + token with clients.
                   </p>
                   <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">Backend URL</Label>
-                    <Input value={backendUrl} readOnly className="bg-muted/40 text-xs" spellCheck={false} />
+                    <Label className="text-xs text-muted-foreground">Backend URL (what clients use)</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={backendUrl}
+                        onChange={(e) => setBackendUrl(e.target.value)}
+                        className="flex-1 bg-muted/30 text-xs"
+                        spellCheck={false}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          window.localStorage.setItem("brainmarks.apiBase", backendUrl)
+                          setTokenSaved(true)
+                        }}
+                      >
+                        Use here
+                      </Button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground/80">
+                      Saves <code>brainmarks.apiBase</code> in this browser so the webapp points at this backend;
+                      combine with the token below for remote access. Extension: use this URL + token in its settings.
+                    </p>
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Access token</Label>

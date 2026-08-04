@@ -240,6 +240,8 @@ export interface components {
       mcp_http_port?: number | null;
       /** Mcp Servers */
       mcp_servers?: components["schemas"]["McpServerConfig"][] | null;
+      /** Backend Url */
+      backend_url?: string | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
     };
