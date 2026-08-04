@@ -1,11 +1,12 @@
 import os
 import secrets
+import json
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
-from brainmarks.config import Settings
+from brainmarks.config import Settings, McpServerConfig
 
 from brainmarks.pipeline.chunker import chunk_text
 
@@ -26,6 +27,7 @@ class UpdateConfigRequest(BaseModel):
     cognee_enabled: Optional[bool] = None
     mcp_http_enabled: Optional[bool] = None
     mcp_http_port: Optional[int] = None
+    mcp_servers: Optional[List[McpServerConfig]] = None
     privacy_mode: Optional[str] = None
 
 
@@ -91,6 +93,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"COGNEE_ENABLED={'true' if new_settings.cognee_enabled else 'false'}\n",
             f"MCP_HTTP_ENABLED={'true' if new_settings.mcp_http_enabled else 'false'}\n",
             f"MCP_HTTP_PORT={new_settings.mcp_http_port}\n",
+            f"MCP_SERVERS={json.dumps([s.model_dump() for s in new_settings.mcp_servers])}\n",
             f"PRIVACY_MODE={new_settings.privacy_mode}\n",
         ]
         if new_settings.access_token:

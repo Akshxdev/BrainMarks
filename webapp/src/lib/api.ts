@@ -66,6 +66,14 @@ export type Bookmark = {
   } | null
 }
 
+export type McpServerConfig = {
+  name: string
+  command?: string | null
+  args?: string[]
+  url?: string | null
+  enabled: boolean
+}
+
 export type AdminConfig = {
   llm_provider: string
   llm_base_url: string
@@ -79,6 +87,7 @@ export type AdminConfig = {
   cognee_enabled: boolean
   mcp_http_enabled: boolean
   mcp_http_port: number
+  mcp_servers?: McpServerConfig[]
   privacy_mode: string
   port?: number
   host?: string

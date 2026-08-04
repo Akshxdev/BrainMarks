@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, type McpServerConfig } from "@/lib/api"
 
 const PROVIDERS = [
   { id: "ollama", name: "Ollama (Local)", url: "http://localhost:11434/v1", isCloud: false },
@@ -43,6 +43,11 @@ export function AdminView() {
   const [tokenLoading, setTokenLoading] = useState<boolean>(false)
   const [backendUrl, setBackendUrl] = useState<string>("http://127.0.0.1:8008")
   const [tokenSaved, setTokenSaved] = useState<boolean>(false)
+  const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([])
+  const [newServerName, setNewServerName] = useState("")
+  const [newServerCommand, setNewServerCommand] = useState("")
+  const [newServerArgs, setNewServerArgs] = useState("")
+  const [newServerUrl, setNewServerUrl] = useState("")
 
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
@@ -75,6 +80,7 @@ export function AdminView() {
         setMcpPort(cfg.mcp_http_port ?? 8900)
         setStrict(cfg.privacy_mode === "strict")
         setBackendUrl(window.location.origin ?? "http://127.0.0.1:8008")
+        setMcpServers(cfg.mcp_servers ?? [])
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -114,6 +120,28 @@ export function AdminView() {
     setTokenSaved(true)
   }
 
+  function addMcpServer() {
+    const name = newServerName.trim()
+    if (!name) return
+    const server: McpServerConfig = {
+      name,
+      command: newServerCommand.trim() || null,
+      args: newServerArgs.split(/\s+/).filter(Boolean),
+      url: newServerUrl.trim() || null,
+      enabled: true,
+    }
+    setMcpServers((prev) => [...prev, server])
+    setNewServerName(""); setNewServerCommand(""); setNewServerArgs(""); setNewServerUrl("")
+  }
+
+  function updateMcpServer(idx: number, patch: Partial<McpServerConfig>) {
+    setMcpServers((prev) => prev.map((s, i) => (i === idx ? { ...s, ...patch } : s)))
+  }
+
+  function removeMcpServer(idx: number) {
+    setMcpServers((prev) => prev.filter((_, i) => i !== idx))
+  }
+
   function handleProviderChange(val: string) {
     setProvider(val)
     const found = PROVIDERS.find((p) => p.id === val)
@@ -142,6 +170,7 @@ export function AdminView() {
         cognee_enabled: cogneeEnabled,
         mcp_http_enabled: mcpHttpEnabled,
         mcp_http_port: mcpPort,
+        mcp_servers: mcpServers,
         privacy_mode: strict ? "strict" : "disabled",
       })
       setSaved(true)
@@ -467,6 +496,70 @@ export function AdminView() {
                       Token saved for this browser.
                     </p>
                   )}
+                </CardContent>
+              </Card>
+
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">MCP Servers (external tools)</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Tools from these servers join the agent loop, prefixed <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>.
+                    Connect via stdio command or Streamable HTTP URL. Mutating tools will prompt for approval.
+                  </p>
+                  {mcpServers.map((s, idx) => (
+                    <div key={idx} className="flex items-center gap-2 rounded border border-border/60 bg-muted/20 px-2 py-1.5 text-xs">
+                      <span className="min-w-0 flex-1 truncate text-foreground">{s.name}</span>
+                      <span className="truncate text-muted-foreground/70">
+                        {s.url ? s.url : `${s.command ?? ""} ${(s.args ?? []).join(" ")}`}
+                      </span>
+                      <Switch
+                        checked={s.enabled}
+                        onCheckedChange={(v) => updateMcpServer(idx, { enabled: v })}
+                        aria-label={`Enable ${s.name}`}
+                      />
+                      <button
+                        onClick={() => removeMcpServer(idx)}
+                        aria-label={`Remove ${s.name}`}
+                        className="rounded p-0.5 text-muted-foreground/60 hover:text-destructive"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                  <div className="flex flex-col gap-1.5 rounded border border-border/40 p-2 text-xs">
+                    <Input
+                      value={newServerName}
+                      onChange={(e) => setNewServerName(e.target.value)}
+                      placeholder="Server name (e.g. filesystem)"
+                      className="bg-muted/30 text-xs"
+                    />
+                    <div className="flex gap-1.5">
+                      <Input
+                        value={newServerCommand}
+                        onChange={(e) => setNewServerCommand(e.target.value)}
+                        placeholder="stdio command (e.g. npx)"
+                        className="bg-muted/30 text-xs"
+                      />
+                      <Input
+                        value={newServerArgs}
+                        onChange={(e) => setNewServerArgs(e.target.value)}
+                        placeholder="args (e.g. -y @modelcontextprotocol/server-filesystem /tmp)"
+                        className="flex-1 bg-muted/30 text-xs"
+                      />
+                    </div>
+                    <Input
+                      value={newServerUrl}
+                      onChange={(e) => setNewServerUrl(e.target.value)}
+                      placeholder="…or Streamable HTTP URL"
+                      className="bg-muted/30 text-xs"
+                    />
+                    <Button size="sm" variant="outline" onClick={addMcpServer} disabled={!newServerName.trim()}>
+                      + Add server
+                    </Button>
+                    <p className="text-[10px] text-muted-foreground/70">Restart the backend to load newly added servers.</p>
+                  </div>
                 </CardContent>
               </Card>
 

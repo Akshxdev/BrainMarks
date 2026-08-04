@@ -316,7 +316,8 @@ def build_agent_graph(
     llm_override: Optional[Any] = None,
     checkpointer: Optional[Any] = agent_checkpointer,
     filters: Optional[Dict[str, Any]] = None,
-    memory: Optional[LocalMemory] = None
+    memory: Optional[LocalMemory] = None,
+    external_tools: Optional[List[Any]] = None,
 ):
     """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
@@ -326,6 +327,8 @@ def build_agent_graph(
     tools = create_agent_tools(retriever=retriever, filters_holder=filters_holder)
     if memory is not None:
         tools += create_memory_tools(memory)
+    if external_tools:
+        tools += list(external_tools)
 
     if llm_override is not None:
         llm = llm_override
@@ -416,7 +419,8 @@ async def run_agent(
     llm_override: Optional[Any] = None,
     thread_id: Optional[str] = None,
     filters: Optional[Dict[str, Any]] = None,
-    memory: Optional[Any] = None
+    memory: Optional[Any] = None,
+    external_tools: Optional[List[Any]] = None
 ) -> Dict[str, Any]:
     """Execute the agent graph for a given query, supporting thread checkpointing."""
     if not thread_id:
@@ -425,7 +429,7 @@ async def run_agent(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -476,7 +480,8 @@ async def stream_agent_events(
     llm_override: Optional[Any] = None,
     thread_id: Optional[str] = None,
     filters: Optional[Dict[str, Any]] = None,
-    memory: Optional[Any] = None
+    memory: Optional[Any] = None,
+    external_tools: Optional[List[Any]] = None
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
     if not thread_id:
@@ -485,7 +490,7 @@ async def stream_agent_events(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
