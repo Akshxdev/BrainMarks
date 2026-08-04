@@ -85,6 +85,9 @@ class SQLiteStore:
             if "archived_at" not in cols:
                 await conn.execute("ALTER TABLE bookmarks ADD COLUMN archived_at TEXT;")
                 await conn.commit()
+            if "merged_into" not in cols:
+                await conn.execute("ALTER TABLE bookmarks ADD COLUMN merged_into TEXT;")
+                await conn.commit()
 
     async def close(self) -> None:
         if self._conn is not None:
@@ -204,6 +207,43 @@ class SQLiteStore:
         )
         await conn.commit()
 
+    async def set_bookmark_merged(self, bookmark_id: str, merged_into: Optional[str]) -> None:
+        conn = await self.get_connection()
+        await conn.execute(
+            "UPDATE bookmarks SET merged_into = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (merged_into, bookmark_id)
+        )
+        await conn.commit()
+
+    async def list_merged_away(self, keep_id: str) -> List[Dict[str, Any]]:
+        conn = await self.get_connection()
+        async with conn.execute(
+            "SELECT * FROM bookmarks WHERE merged_into = ?", (keep_id,)
+        ) as cursor:
+            rows = await cursor.fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tags"] = self._parse_tags(d.get("tags"))
+            d["merged_into"] = d.get("merged_into")
+            out.append(d)
+        return out
+
+    async def list_all_merged(self) -> Dict[str, List[Dict[str, Any]]]:
+        conn = await self.get_connection()
+        async with conn.execute(
+            "SELECT * FROM bookmarks WHERE merged_into IS NOT NULL"
+        ) as cursor:
+            rows = await cursor.fetchall()
+        out: Dict[str, List[Dict[str, Any]]] = {}
+        for r in rows:
+            d = dict(r)
+            d["tags"] = self._parse_tags(d.get("tags"))
+            out.setdefault(d["merged_into"], []).append({
+                "id": d["id"], "title": d.get("title") or d.get("url"), "url": d.get("url"),
+            })
+        return out
+
     @staticmethod
     def _parse_minhash(value: Optional[str]) -> Optional[List[int]]:
         if not value:
@@ -278,6 +318,7 @@ class SQLiteStore:
             d["tags"] = self._parse_tags(d.get("tags"))
             d["is_scanned"] = bool(d.get("is_scanned"))
             d["minhash"] = self._parse_minhash(d.get("minhash"))
+            d["merged_into"] = d.get("merged_into")
             return d
 
     async def get_bookmark_by_url(self, url: str) -> Optional[Dict[str, Any]]:
@@ -302,7 +343,10 @@ class SQLiteStore:
 
     async def list_bookmarks(self, limit: int = 100, offset: int = 0) -> List[Dict[str, Any]]:
         conn = await self.get_connection()
-        async with conn.execute("SELECT * FROM bookmarks ORDER BY created_at DESC LIMIT ? OFFSET ?", (limit, offset)) as cursor:
+        async with conn.execute(
+            "SELECT * FROM bookmarks WHERE merged_into IS NULL ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            (limit, offset),
+        ) as cursor:
             rows = await cursor.fetchall()
         out = []
         for r in rows:
@@ -310,6 +354,7 @@ class SQLiteStore:
             d["tags"] = self._parse_tags(d.get("tags"))
             d["is_scanned"] = bool(d.get("is_scanned"))
             d["minhash"] = self._parse_minhash(d.get("minhash"))
+            d["merged_into"] = d.get("merged_into")
             out.append(d)
         return out
 
