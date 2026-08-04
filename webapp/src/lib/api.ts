@@ -89,6 +89,7 @@ export type AdminConfig = {
   mcp_http_port: number
   mcp_servers?: McpServerConfig[]
   backend_url?: string
+  tool_policies?: Record<string, string>
   privacy_mode: string
   port?: number
   host?: string
@@ -252,6 +253,21 @@ export async function clearMemories(): Promise<number> {
   return data.cleared_count ?? 0
 }
 
+export async function approveTool(
+  tool: string,
+  args: Record<string, unknown>,
+  decision: "allow" | "deny",
+  remember = false,
+): Promise<{ status: string; result?: string }> {
+  const r = await bmFetch(`/api/approve`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tool, args, decision, remember }),
+  })
+  if (!r.ok) throw new Error(`approve ${r.status}`)
+  return r.json()
+}
+
 export async function getBookmarkDetail(id: string): Promise<Bookmark> {
   const r = await bmFetch(`/api/bookmarks/${id}`)
   if (!r.ok) throw new Error(`bookmark detail ${r.status}`)
@@ -283,6 +299,7 @@ export type ChatEvent =
   | { type: "token"; content: string }
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }
+  | { type: "interrupt"; tool: string; args: Record<string, unknown> }
   | { type: "end" }
   | { type: "error"; error: string; code?: string }
 

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Button } from "@/components/ui/button"
 import { PipelineViz, type Stage } from "@/components/pipeline"
 import { TracePanel, type TraceEvent } from "@/components/trace-panel"
-import { streamChat, getHealth, listTags, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
+import { streamChat, getHealth, listTags, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
 
 type Entry =
   | { kind: "user"; text: string }
@@ -12,6 +13,8 @@ type Entry =
   | { kind: "plan"; text: string }
   | { kind: "reasoning"; text: string }
   | { kind: "error"; text: string }
+
+type PendingApproval = { tool: string; args: Record<string, unknown> }
 
 export function ChatView() {
   const [entries, setEntries] = useState<Entry[]>([])
@@ -22,6 +25,7 @@ export function ChatView() {
   const [tags, setTags] = useState<string[]>([])
   const [thinking, setThinking] = useState("")
   const [threadId, setThreadId] = useState<string | null>(null)
+  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -39,6 +43,23 @@ export function ChatView() {
     setThreadId(null)
     setEntries([])
     setStage("idle")
+    setPendingApproval(null)
+  }
+
+  async function handleApproval(decision: "allow" | "deny", remember = false) {
+    if (!pendingApproval) return
+    const { tool, args } = pendingApproval
+    setPendingApproval(null)
+    try {
+      const res = await approveTool(tool, args, decision, remember)
+      const line =
+        decision === "deny"
+          ? `[denied] ${tool} was not executed`
+          : `[approved] ${tool} ran → ${String(res.result ?? "").slice(0, 160)}`
+      setEntries((e) => [...e, { kind: "tool", text: line }])
+    } catch {
+      setEntries((e) => [...e, { kind: "error", text: "[error] approval failed" }])
+    }
   }
 
   async function send() {
@@ -93,6 +114,9 @@ export function ChatView() {
           } else if (ev.type === "tool_end") {
             setStage("fuse")
             setEntries((e) => [...e, { kind: "tool", text: `[done] ${ev.tool}` }])
+          } else if (ev.type === "interrupt") {
+            setPendingApproval({ tool: ev.tool, args: ev.args })
+            setEntries((e) => [...e, { kind: "tool", text: `[approval] ${ev.tool} needs your permission` }])
           } else if (ev.type === "error") {
             setStage("error")
             setEntries((e) => [...e, { kind: "error", text: `[error] ${ev.error}` }])
@@ -353,6 +377,35 @@ export function ChatView() {
           </AnimatePresence>
         </div>
       </ScrollArea>
+
+      {/* Composer — framed & pinned to bottom */}
+      {pendingApproval && (
+        <div className="shrink-0 border-t border-warning/40 bg-warning/10 px-4 py-2">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 text-xs">
+            <span className="text-warning">
+              Approve <code className="font-mono">{pendingApproval.tool}</code>
+              {Object.keys(pendingApproval.args).length > 0 && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  with {JSON.stringify(pendingApproval.args).slice(0, 120)}
+                </span>
+              )}
+              ?
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px] border-destructive/40 text-destructive hover:bg-destructive/10" onClick={() => void handleApproval("deny")}>
+                Deny
+              </Button>
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleApproval("allow", true)}>
+                Always allow
+              </Button>
+              <Button size="sm" className="h-6 px-2 text-[11px]" onClick={() => void handleApproval("allow")}>
+                Allow
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Composer — framed & pinned to bottom */}
       <div className="shrink-0 border-t border-border bg-card/90 px-4 py-3 shadow-2xl backdrop-blur-md">

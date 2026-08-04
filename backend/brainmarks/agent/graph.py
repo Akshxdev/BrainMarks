@@ -14,6 +14,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
+from langchain_core.tools import StructuredTool
 
 from brainmarks.config import Settings, load_settings, resolve_litellm_model
 from brainmarks.retrieval.hybrid import HybridRetriever
@@ -21,6 +22,7 @@ from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
 from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.tools import create_memory_tools
+from brainmarks.permissions import is_mutating, check_permission, REQUIRES_APPROVAL, USER_DENIED
 
 
 PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
@@ -310,6 +312,50 @@ class ChatLiteLLM(BaseChatModel):
 agent_checkpointer = MemorySaver()
 
 
+def _gated_tool(original: Any, holder: Dict[str, Any]) -> Any:
+    """Wrap a mutating tool with the allow/ask/deny permission gate (P2-D3)."""
+    name = getattr(original, "name", "tool")
+
+    async def _run(**kwargs: Any) -> str:
+        decision = check_permission(name, holder.get("policies") or {})
+        if decision == "deny":
+            return USER_DENIED
+        if decision == "ask" and is_mutating(name):
+            holder["pending"] = {
+                "thread_id": holder.get("thread_id"),
+                "tool": name,
+                "args": kwargs,
+            }
+            return REQUIRES_APPROVAL
+        try:
+            result = await original.ainvoke(kwargs)
+            return result if isinstance(result, str) else str(result)
+        except Exception as e:
+            return f"Error executing {name}: {e}"
+
+    return StructuredTool.from_function(
+        coroutine=_run,
+        name=name,
+        description=getattr(original, "description", "") or name,
+        args_schema=getattr(original, "args_schema", None),
+        return_direct=getattr(original, "return_direct", False),
+    )
+
+
+def apply_permissions(tools: List[Any], holder: Dict[str, Any], registry: Optional[Dict[str, Any]] = None) -> List[Any]:
+    """Gate mutating tools per policy; read-only tools pass through unchanged."""
+    wrapped: List[Any] = []
+    for t in tools:
+        name = getattr(t, "name", "tool")
+        if registry is not None:
+            registry[name] = t
+        if is_mutating(name):
+            wrapped.append(_gated_tool(t, holder))
+        else:
+            wrapped.append(t)
+    return wrapped
+
+
 def build_agent_graph(
     settings: Optional[Settings] = None,
     retriever: Optional[HybridRetriever] = None,
@@ -318,6 +364,9 @@ def build_agent_graph(
     filters: Optional[Dict[str, Any]] = None,
     memory: Optional[LocalMemory] = None,
     external_tools: Optional[List[Any]] = None,
+    tool_policies: Optional[Dict[str, str]] = None,
+    permission_holder: Optional[Dict[str, Any]] = None,
+    tool_registry: Optional[Dict[str, Any]] = None,
 ):
     """Build and compile the LangGraph agent state graph with checkpointer support."""
     if settings is None:
@@ -329,6 +378,10 @@ def build_agent_graph(
         tools += create_memory_tools(memory)
     if external_tools:
         tools += list(external_tools)
+
+    holder = permission_holder or {"policies": tool_policies or {}, "thread_id": None, "pending": None}
+    holder.setdefault("policies", tool_policies or {})
+    tools = apply_permissions(tools, holder, registry=tool_registry)
 
     if llm_override is not None:
         llm = llm_override
@@ -420,7 +473,10 @@ async def run_agent(
     thread_id: Optional[str] = None,
     filters: Optional[Dict[str, Any]] = None,
     memory: Optional[Any] = None,
-    external_tools: Optional[List[Any]] = None
+    external_tools: Optional[List[Any]] = None,
+    tool_policies: Optional[Dict[str, str]] = None,
+    permission_holder: Optional[Dict[str, Any]] = None,
+    tool_registry: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """Execute the agent graph for a given query, supporting thread checkpointing."""
     if not thread_id:
@@ -429,7 +485,7 @@ async def run_agent(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=permission_holder, tool_registry=tool_registry)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -481,7 +537,10 @@ async def stream_agent_events(
     thread_id: Optional[str] = None,
     filters: Optional[Dict[str, Any]] = None,
     memory: Optional[Any] = None,
-    external_tools: Optional[List[Any]] = None
+    external_tools: Optional[List[Any]] = None,
+    tool_policies: Optional[Dict[str, str]] = None,
+    permission_holder: Optional[Dict[str, Any]] = None,
+    tool_registry: Optional[Dict[str, Any]] = None
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
     if not thread_id:
@@ -490,7 +549,8 @@ async def stream_agent_events(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools)
+    holder = permission_holder or {"policies": tool_policies or {}, "thread_id": thread_id, "pending": None}
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=holder, tool_registry=tool_registry)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -540,6 +600,9 @@ async def stream_agent_events(
                 tool_name = event.get("name", "tool")
                 yield f"data: {json.dumps({'type': 'tool_end', 'tool': tool_name})}\n\n"
 
+        pending = holder.get("pending") if holder else None
+        if pending and pending.get("tool"):
+            yield f"data: {json.dumps({'type': 'interrupt', 'tool': pending['tool'], 'args': pending.get('args') or {}})}\n\n"
         yield f"data: {json.dumps({'type': 'end'})}\n\n"
     except Exception as e:
         logging.getLogger(__name__).exception("chat stream failed")
