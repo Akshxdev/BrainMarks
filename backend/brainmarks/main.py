@@ -180,6 +180,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.mcp_registry = mcp_registry
     app.state.external_tools = external_tools
     app.state.tool_registry = {}
+    app.state.digest_progress = {"status": "idle"}
     app.state.reindex_required = False
 
     # Register routes
