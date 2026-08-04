@@ -7,6 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
 import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, type McpServerConfig } from "@/lib/api"
+import { isReadOnly } from "@/lib/remote"
 
 const PROVIDERS = [
   { id: "ollama", name: "Ollama (Local)", url: "http://localhost:11434/v1", isCloud: false },
@@ -24,7 +25,8 @@ const EMBEDDING_PROVIDERS = [
   { id: "custom", name: "Custom Embedding API", isCloud: false },
 ]
 
-export function AdminView() {
+export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boolean }) {
+  const readOnly = readOnlyProp || isReadOnly()
   const [provider, setProvider] = useState<string>("ollama")
   const [baseUrl, setBaseUrl] = useState<string>("http://localhost:11434/v1")
   const [apiKey, setApiKey] = useState<string>("")
@@ -231,10 +233,15 @@ export function AdminView() {
   return (
     <>
       <Topbar title="Admin">
-        <Button variant="outline" size="sm" onClick={() => void handleReindex(false)} disabled={reindexing}>
-          {reindexing ? "Re-indexing…" : "Re-index all"}
-        </Button>
-        <Button size="sm" onClick={() => void handleSave()} disabled={saving}>
+        {readOnly && (
+          <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent">read-only</span>
+        )}
+        {!readOnly && (
+          <Button variant="outline" size="sm" onClick={() => void handleReindex(false)} disabled={reindexing}>
+            {reindexing ? "Re-indexing…" : "Re-index all"}
+          </Button>
+        )}
+        <Button size="sm" onClick={() => void handleSave()} disabled={saving || readOnly}>
           {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
         </Button>
       </Topbar>
@@ -708,6 +715,12 @@ export function AdminView() {
                   <CardTitle className="text-sm font-semibold text-destructive">6. Danger Zone</CardTitle>
                 </CardHeader>
                 <CardContent className="flex gap-2">
+                  {readOnly ? (
+                    <p className="text-xs text-muted-foreground">
+                      Read-only session — destructive actions (re-index, clear memory, token rotation) are disabled.
+                    </p>
+                  ) : (
+                    <>
                   <Button
                     variant="outline"
                     size="sm"
@@ -726,6 +739,8 @@ export function AdminView() {
                   >
                     Clear memory <span className="ml-1 text-[10px] text-muted-foreground/60">(Phase 2)</span>
                   </Button>
+                    </>
+                  )}
                 </CardContent>
               </Card>
             </>
