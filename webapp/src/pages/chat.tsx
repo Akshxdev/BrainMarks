@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
-import { StageStatus, type Stage } from "@/components/stage-status"
+import { StageStatus, stageLabel, type Stage } from "@/components/stage-status"
 import { streamChat, getHealth, listTags, getCategories, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
 import { ScopeSelector, type ScopeOption } from "@/components/scope-selector"
 
@@ -20,6 +20,7 @@ export function ChatView() {
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<Stage>("idle")
   const [activeTool, setActiveTool] = useState<string | null>(null)
+  const [statusVisible, setStatusVisible] = useState(false)
   const [topic, setTopic] = useState<string[]>([])
   const [tags, setTags] = useState<string[]>([])
   const [categoriesEnabled, setCategoriesEnabled] = useState(false)
@@ -30,6 +31,7 @@ export function ChatView() {
   const [health, setHealth] = useState<Health | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const pinnedRef = useRef(true)
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
@@ -43,9 +45,26 @@ export function ChatView() {
       .catch(() => setCategoriesEnabled(false))
   }, [])
 
+  // Scroll-pinning: auto-scroll to the bottom only while the user is already
+  // at/near the bottom. If they scroll up during generation, stop pinning so
+  // streamed tokens don't yank them back down (#165).
   useEffect(() => {
+    if (!pinnedRef.current) return
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
-  }, [entries, stage])
+  }, [entries, stage, statusVisible])
+
+  // Radix ScrollArea routes onScroll onto the Root, not the scrollable
+  // viewport — attach the listener to the viewport element directly.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const onScroll = () => {
+      const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+      pinnedRef.current = nearBottom
+    }
+    el.addEventListener("scroll", onScroll, { passive: true })
+    return () => el.removeEventListener("scroll", onScroll)
+  }, [])
 
   function resetSession() {
     setThreadId(null)
@@ -53,6 +72,8 @@ export function ChatView() {
     setStage("idle")
     setActiveTool(null)
     setPendingApproval(null)
+    setStatusVisible(false)
+    pinnedRef.current = true
   }
 
   async function handleApproval(decision: "allow" | "deny", remember = false) {
@@ -86,6 +107,8 @@ export function ChatView() {
     setBusy(true)
     setStage("plan")
     setActiveTool(null)
+    setStatusVisible(true)
+    pinnedRef.current = true
     const abort = new AbortController()
     abortRef.current = abort
 
@@ -104,6 +127,7 @@ export function ChatView() {
           } else if (ev.type === "token") {
             setStage("synthesize")
             setActiveTool(null)
+            setStatusVisible(false)
             setEntries((e) => {
               const next = [...e]
               for (let i = next.length - 1; i >= 0; i--) {
@@ -142,6 +166,7 @@ export function ChatView() {
     } finally {
       setBusy(false)
       setActiveTool(null)
+      setStatusVisible(false)
       setStage((prev) => (prev === "error" ? "error" : "idle"))
       abortRef.current = null
     }
@@ -408,16 +433,25 @@ export function ChatView() {
                   <div className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-secondary-foreground/80">
                     agent
                   </div>
-                  <div className="rounded-sm border-l-2 border-border bg-card/60 px-3 py-2 text-[13px] leading-relaxed text-secondary-foreground">
-                    {renderMarkdown(entry.text)}
-                    {busy && i === entries.length - 1 && (
-                      <motion.span
-                        animate={{ opacity: [1, 0.2, 1] }}
-                        transition={{ duration: 0.8, repeat: Infinity }}
-                        className="inline-block h-3.5 w-2 bg-accent align-middle"
-                      />
-                    )}
-                  </div>
+                  {statusVisible && i === entries.length - 1 && !entry.text ? (
+                    <div className="flex items-center gap-2 rounded-sm border-l-2 border-accent/50 bg-card/40 px-3 py-2 text-[12px]">
+                      <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
+                      <span className="font-mono text-accent" role="status" aria-live="polite">
+                        {stageLabel(stage, activeTool)}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-sm border-l-2 border-border bg-card/60 px-3 py-2 text-[13px] leading-relaxed text-secondary-foreground">
+                      {renderMarkdown(entry.text)}
+                      {busy && i === entries.length - 1 && (
+                        <motion.span
+                          animate={{ opacity: [1, 0.2, 1] }}
+                          transition={{ duration: 0.8, repeat: Infinity }}
+                          className="inline-block h-3.5 w-2 bg-accent align-middle"
+                        />
+                      )}
+                    </div>
+                  )}
                 </motion.div>
               )
             })}
