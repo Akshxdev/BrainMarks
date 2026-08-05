@@ -558,7 +558,7 @@ async def stream_agent_events(
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
     holder = permission_holder or {"policies": tool_policies or {}, "thread_id": thread_id, "pending": None}
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=holder, tool_registry=tool_registry)
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=holder, tool_registry=tool_registry, data_dir=data_dir, sqlite_store=sqlite_store)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],

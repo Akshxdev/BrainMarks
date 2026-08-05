@@ -144,4 +144,68 @@ def create_agent_tools(
         except Exception as e:
             return f"Error executing web search: {e}"
 
-    return [search_bookmarks, fetch_page, web_search]
+    def _scoped_kind(bm: Dict[str, Any], kind: str) -> bool:
+        """Match a source record to a library tab (bookmark / webpage / document).
+
+        Matches the Library UI semantics: 'bookmark' = default source_type
+        (not explicitly a web source or document)."""
+        st = (bm.get("source_type") or "bookmark").strip()
+        if kind == "webpage":
+            return st == "webpage"
+        if kind == "document":
+            return st == "document"
+        return st in ("", "bookmark")
+
+    async def _list_sources(kind: str, limit: int = 100) -> str:
+        """List sources of one kind with counts, honoring the active scope filter."""
+        if sqlite_store is None:
+            return "Error: Database store is not initialized."
+        try:
+            bookmarks = await sqlite_store.list_bookmarks(limit=10000)
+            scope = []
+            if filters_holder:
+                f = filters_holder.get("filters") or {}
+                scope = list(f.get("categories") or f.get("topics") or [])
+
+            matches = [b for b in bookmarks if _scoped_kind(b, kind)]
+            if scope:
+                scope_set = set(scope)
+                matches = [b for b in matches if set(b.get("tags") or []) & scope_set]
+
+            total = len(matches)
+            listed = matches[:max(0, min(limit, 100))]
+            label = {"bookmark": "bookmark", "webpage": "web source", "document": "document"}[kind]
+            scope_note = f" (scoped to {', '.join(scope)})" if scope else ""
+            lines = [f"Count: {total} {label}(s){scope_note}"]
+            for b in listed:
+                title = b.get("title") or b.get("url") or "untitled"
+                url = b.get("url") or ""
+                lines.append(f"- {title} ({url})")
+            if total > len(listed):
+                lines.append(f"… and {total - len(listed)} more")
+            return "\n".join(lines) if lines else f"Count: 0 {label}(s)"
+        except Exception as e:
+            return f"Error listing {kind}s: {e}"
+
+    @tool
+    async def list_bookmarks(limit: int = 100) -> str:
+        """List saved bookmarks (default sources) with their count.
+
+        Honors the active scope filter (selected category) when one is set."""
+        return await _list_sources("bookmark", limit)
+
+    @tool
+    async def list_web_sources(limit: int = 100) -> str:
+        """List saved web sources (pages added via URL) with their count.
+
+        Honors the active scope filter (selected category) when one is set."""
+        return await _list_sources("webpage", limit)
+
+    @tool
+    async def list_documents(limit: int = 100) -> str:
+        """List uploaded documents with their count.
+
+        Honors the active scope filter (selected category) when one is set."""
+        return await _list_sources("document", limit)
+
+    return [search_bookmarks, fetch_page, web_search, list_bookmarks, list_web_sources, list_documents]
