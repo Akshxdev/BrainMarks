@@ -4,7 +4,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
 import { getGraph, type GraphNode, type GraphEdge } from "@/lib/api"
 
-type FilterAction = { kind: "tag" | "folder"; value: string }
+type FilterAction = { kind: "category" | "folder"; value: string }
 
 function layoutPositions(nodes: GraphNode[]) {
   const bookmarks = nodes.filter((n) => n.type === "bookmark")
@@ -27,7 +27,7 @@ function layoutPositions(nodes: GraphNode[]) {
 
 const TYPE_COLOR: Record<string, string> = {
   bookmark: "#00d992",
-  tag: "#febc2e",
+  category: "#febc2e",
   folder: "#5b8def",
 }
 
@@ -117,7 +117,7 @@ export function GraphView({
                         fill="none"
                         stroke={color}
                         strokeWidth={1.5}
-                        onClick={() => onFilter({ kind: n.type === "tag" ? "tag" : "folder", value: n.label })}
+                        onClick={() => onFilter({ kind: n.type === "category" ? "category" : "folder", value: n.label })}
                       />
                     )}
                     <text
@@ -128,7 +128,7 @@ export function GraphView({
                       fill="#a1a1aa"
                       onClick={() =>
                         n.type !== "bookmark" &&
-                        onFilter({ kind: n.type === "tag" ? "tag" : "folder", value: n.label })
+                        onFilter({ kind: n.type === "category" ? "category" : "folder", value: n.label })
                       }
                       style={{ cursor: n.type !== "bookmark" ? "pointer" : "default" }}
                     >

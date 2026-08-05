@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, type McpServerConfig } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, type McpServerConfig, type CategoryInfo } from "@/lib/api"
 import { isReadOnly } from "@/lib/remote"
 
 const PROVIDERS = [
@@ -56,6 +56,11 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
   const [newServerCommand, setNewServerCommand] = useState("")
   const [newServerArgs, setNewServerArgs] = useState("")
   const [newServerUrl, setNewServerUrl] = useState("")
+  const [categories, setCategories] = useState<CategoryInfo[]>([])
+  const [catLoading, setCatLoading] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [retagging, setRetagging] = useState(false)
+  const [retagProgress, setRetagProgress] = useState<string>("")
 
   const [loading, setLoading] = useState<boolean>(true)
   const [saving, setSaving] = useState<boolean>(false)
@@ -95,6 +100,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
         setDigestEnabled(cfg.digest_enabled ?? false)
         setDigestTopics((cfg.digest_topics ?? []).join(", "))
         setDigestInterval(cfg.digest_interval_hours ?? 168)
+        if (cfg.tagging_enabled) void loadCategories()
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -229,6 +235,117 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
 
   const selectedEmbPreset = EMBEDDING_PROVIDERS.find((p) => p.id === embeddingProvider)
   const isEmbCloudSelected = selectedEmbPreset?.isCloud ?? false
+
+  async function loadCategories() {
+    setCatLoading(true)
+    try {
+      const cats = await getCategories()
+      setCategories(cats.categories ?? [])
+    } catch {
+      setCategories([])
+    } finally {
+      setCatLoading(false)
+    }
+  }
+
+  async function handleSuggest() {
+    setSuggesting(true)
+    setErrorMsg(null)
+    try {
+      const proposed = await suggestCategories()
+      setCategories(proposed.map((name) => ({ name, count: 0 })))
+      setStatusMsg("Starter taxonomy suggested — review below, then Save.")
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Taxonomy suggestion failed")
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  async function handleSaveCategories() {
+    setSaving(true)
+    setErrorMsg(null)
+    try {
+      const names = categories.map((c) => c.name).filter((n) => n.trim())
+      await saveCategories(names)
+      await loadCategories()
+      setStatusMsg("Categories saved. Existing sources are not re-assigned until you re-tag.")
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Failed to save categories")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleRenameCategory(name: string) {
+    const next = window.prompt(`Rename "${name}" to:`, name)
+    if (!next || next.trim() === name) return
+    setErrorMsg(null)
+    try {
+      await renameCategory(name, next.trim())
+      await loadCategories()
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Rename failed")
+    }
+  }
+
+  async function handleMergeCategory(source: string) {
+    const target = window.prompt(`Merge "${source}" into which category?`, "")
+    if (!target || target.trim() === source) return
+    setErrorMsg(null)
+    try {
+      await mergeCategories(source, target.trim())
+      await loadCategories()
+      setStatusMsg(`Merged "${source}" into "${target.trim()}"`)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Merge failed")
+    }
+  }
+
+  async function handleDeleteCategory(name: string) {
+    if (!window.confirm(`Delete category "${name}"? Its sources move to Uncategorized.`)) return
+    setErrorMsg(null)
+    try {
+      const res = await deleteCategory(name)
+      await loadCategories()
+      setStatusMsg(`Deleted "${name}" — ${res.moved_to_uncategorized} source(s) moved to Uncategorized.`)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Delete failed")
+    }
+  }
+
+  async function handleRetag() {
+    if (!window.confirm("Re-tag ALL existing sources against the current taxonomy? This makes LLM calls for every active source.")) return
+    setRetagging(true)
+    setRetagProgress("starting…")
+    setErrorMsg(null)
+    try {
+      await retagAllSources()
+      const poll = setInterval(async () => {
+        try {
+          const st = await getRetagStatus()
+          if (st.status === "done") {
+            clearInterval(poll)
+            setRetagProgress(`done — ${st.moved ?? 0} source(s) re-assigned`)
+            setRetagging(false)
+            await loadCategories()
+          } else if (st.status === "error") {
+            clearInterval(poll)
+            setRetagProgress(`failed — ${st.error ?? "unknown"}`)
+            setRetagging(false)
+          } else if (st.total) {
+            setRetagProgress(`${st.current ?? 0}/${st.total}`)
+          }
+        } catch {
+          clearInterval(poll)
+          setRetagging(false)
+        }
+      }, 1200)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Re-tag failed to start")
+      setRetagging(false)
+    }
+  }
 
   return (
     <>
@@ -380,7 +497,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
 
               <Card className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-foreground">3. Tagging & Privacy Controls</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">3. Categories & Privacy Controls</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="space-y-1.5">
@@ -393,19 +510,111 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                       placeholder="qwen2.5:1.5b"
                       spellCheck={false}
                     />
-                    <p className="text-[11px] text-muted-foreground/80">
-                      Cloud-cost notice: recommends a small local model, e.g. qwen2.5:1.5b.
-                      Cloud taggers charge per bookmark; a dedicated local tagger model keeps
-                      ingestion free and private.
-                    </p>
+                    {(isCloudSelected && !taggerModel) || (taggerModel && provider === "openrouter") ? (
+                      <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-[11px] text-warning">
+                        Cloud-cost note: a cloud tagger charges per bookmark. Recommend a small local model,
+                        e.g. qwen2.5:1.5b (Ollama), to keep ingestion free and private.
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-muted-foreground/80">
+                        Each source is assigned one primary category (optional second) at ingestion.
+                        A dedicated local tagger model keeps ingestion free and private.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-sm">Enable tagging</div>
-                      <div className="text-xs text-muted-foreground">LLM tags bookmarks at ingestion</div>
+                      <div className="text-sm">Enable categories</div>
+                      <div className="text-xs text-muted-foreground">One category per source, across bookmarks, web sources & documents. Off by default (zero LLM calls).</div>
                     </div>
-                    <Switch checked={tagging} onCheckedChange={setTagging} />
+                    <Switch
+                      checked={tagging}
+                      onCheckedChange={(v) => {
+                        setTagging(v)
+                        if (v) void loadCategories()
+                      }}
+                    />
                   </div>
+
+                  {tagging && (
+                    <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+                      <div className="mb-2 flex items-center justify-between">
+                        <div className="text-xs font-medium text-foreground">Taxonomy</div>
+                        <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleSuggest()} disabled={suggesting || catLoading}>
+                          {suggesting ? "Suggesting…" : "✨ Suggest starter taxonomy"}
+                        </Button>
+                      </div>
+                      <p className="mb-2 text-[11px] text-muted-foreground/80">
+                        Auto-suggests 8–12 categories from a corpus sample. Rename, merge, add or delete, then save.
+                        New sources are categorized automatically; existing sources need one re-tag.
+                      </p>
+                      {catLoading ? (
+                        <p className="py-1 text-[11px] text-muted-foreground">Loading…</p>
+                      ) : categories.length === 0 ? (
+                        <p className="py-1 text-[11px] text-muted-foreground">No categories yet — suggest a starter taxonomy, or add your own below.</p>
+                      ) : (
+                        <div className="space-y-1">
+                          {categories.map((c) => (
+                            <div key={c.name} className="flex items-center gap-2 rounded border border-border/50 bg-background/60 px-2 py-1 text-xs">
+                              <span className="min-w-0 flex-1 truncate text-foreground">{c.name}</span>
+                              <span className="text-muted-foreground/60">{c.count}</span>
+                              <button
+                                onClick={() => void handleRenameCategory(c.name)}
+                                className="rounded px-1 text-[10px] text-muted-foreground/70 hover:text-accent"
+                                aria-label={`Rename ${c.name}`}
+                              >
+                                rename
+                              </button>
+                              <button
+                                onClick={() => void handleMergeCategory(c.name)}
+                                className="rounded px-1 text-[10px] text-muted-foreground/70 hover:text-accent"
+                                aria-label={`Merge ${c.name}`}
+                              >
+                                merge
+                              </button>
+                              <button
+                                onClick={() => void handleDeleteCategory(c.name)}
+                                className="rounded px-1 text-[10px] text-muted-foreground/70 hover:text-destructive"
+                                aria-label={`Delete ${c.name}`}
+                              >
+                                delete
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-2 flex items-center gap-2">
+                        <Input
+                          placeholder="+ add category"
+                          className="flex-1 bg-muted/30 text-xs"
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter") return
+                            const v = (e.target as HTMLInputElement).value.trim()
+                            if (!v) return
+                            setCategories((prev) => [...prev, { name: v, count: 0 }])
+                            ;(e.target as HTMLInputElement).value = ""
+                          }}
+                        />
+                        <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleSaveCategories()} disabled={saving}>
+                          Save categories
+                        </Button>
+                      </div>
+                      {retagProgress && (
+                        <p className="mt-2 text-[11px] text-accent">re-tag: {retagProgress}</p>
+                      )}
+                      {categories.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/40 pt-2">
+                          <span className="text-[11px] text-muted-foreground/80">
+                            Taxonomy changed? Existing sources won't move until you re-tag them.
+                          </span>
+                          <Button size="sm" variant="outline" className="h-6 px-2 text-[11px] border-warning/40 text-warning hover:bg-warning/10" onClick={() => void handleRetag()} disabled={retagging}>
+                            {retagging ? "Re-tagging…" : "Re-tag existing sources now"}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-sm">Memory (local)</div>

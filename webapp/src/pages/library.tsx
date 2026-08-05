@@ -11,6 +11,7 @@ import {
   deleteBookmarkByUrl,
   getBookmarkDetail,
   listTags,
+  getCategories,
   uploadDocument,
   uploadSessionDocument,
   listSessionDocuments,
@@ -23,6 +24,7 @@ import {
   getRecommendations,
   archiveBookmark,
   removeBookmarkArchive,
+  setBookmarkCategory,
   type Bookmark,
   type SearchChunk,
   type SearchFilters,
@@ -30,11 +32,12 @@ import {
   type DuplicateGroup,
   type Recommendation,
 } from "@/lib/api"
+import { ScopeSelector, type ScopeOption } from "@/components/scope-selector"
 import { isReadOnly } from "@/lib/remote"
 
 const DOC_TYPES = ".pdf,.docx,.md,.txt,.html,.htm"
 
-export type LibraryFilter = { tag?: string; folder?: string }
+export type LibraryFilter = { tag?: string; folder?: string; category?: string }
 
 export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter | null }) {
   const readOnly = isReadOnly()
@@ -47,7 +50,10 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
   const [newUrl, setNewUrl] = useState("")
   const [adding, setAdding] = useState(false)
   const [tags, setTags] = useState<string[]>([])
-  const [filterTag, setFilterTag] = useState("all")
+  const [categoriesEnabled, setCategoriesEnabled] = useState(false)
+  const [categories, setCategories] = useState<ScopeOption[]>([])
+  const [uncategorized, setUncategorized] = useState(0)
+  const [filterTags, setFilterTags] = useState<string[]>([])
   const [filterFolder, setFilterFolder] = useState("")
   const [uploading, setUploading] = useState(false)
   const [uploadPct, setUploadPct] = useState(0)
@@ -87,12 +93,25 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
     }
   }
 
+  async function loadCategories() {
+    try {
+      const cats = await getCategories()
+      setCategoriesEnabled(cats.enabled)
+      setCategories(cats.categories ?? [])
+      setUncategorized(cats.uncategorized ?? 0)
+    } catch {
+      setCategoriesEnabled(false)
+    }
+  }
+
   useEffect(() => {
     void loadData()
     listTags().then(setTags).catch(() => setTags([]))
+    void loadCategories()
     void loadSessionDocs()
     if (initialFilter) {
-      if (initialFilter.tag) setFilterTag(initialFilter.tag)
+      if (initialFilter.tag) setFilterTags([initialFilter.tag])
+      if (initialFilter.category) setFilterTags([initialFilter.category])
       if (initialFilter.folder) setFilterFolder(initialFilter.folder)
     }
   }, [])
@@ -209,8 +228,8 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
     setSimilarLoading(bm.id)
     try {
       const filters: SearchFilters | undefined =
-        filterTag !== "all" || filterFolder
-          ? { topics: filterTag !== "all" ? [filterTag] : [], folder_path: filterFolder || null }
+        filterTags.length > 0 || filterFolder
+          ? categoryFilters(filterTags, filterFolder)
           : undefined
       const recs = await getRecommendations(bm.id, filters)
       setSimilarFor({ id: bm.id, items: recs })
@@ -248,14 +267,32 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
       return
     }
     const filters: SearchFilters | undefined =
-      filterTag !== "all" || filterFolder || includeDead
-        ? {
-            topics: filterTag !== "all" ? [filterTag] : [],
-            folder_path: filterFolder || null,
-            include_dead: includeDead,
-          }
+      filterTags.length > 0 || filterFolder || includeDead
+        ? categoryFilters(filterTags, filterFolder, includeDead)
         : undefined
     setResults(await searchBookmarks(q, 10, filters))
+  }
+
+  // Build the structured search filters: categories replace tags when the v5
+  // feature is enabled; otherwise fall back to the legacy topic chips.
+  // "Uncategorized" is a client-side browse filter, so it's excluded here.
+  function categoryFilters(
+    tags: string[],
+    folder: string,
+    includeDead = false,
+  ): SearchFilters | undefined {
+    const out: SearchFilters = {
+      topics: [],
+      categories: [],
+      folder_path: folder || null,
+      include_dead: includeDead,
+    }
+    const scoped = tags.filter((t) => t !== "Uncategorized")
+    if (scoped.length > 0) {
+      if (categoriesEnabled) out.categories = scoped
+      else out.topics = scoped
+    }
+    return out
   }
 
   async function handleAddSource() {
@@ -338,6 +375,21 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
     : activeTab === "documents"
       ? rawRows.filter((b) => ("source_type" in b ? b.source_type === "document" : false))
       : rawRows.filter((b) => ("source_type" in b ? b.source_type !== "webpage" && b.source_type !== "document" : true))
+
+  // Browse-list scoping by selected category buckets (when not searching).
+  // Multi-select: a source matches if its primary category is in the selection.
+  const knownCategories = new Set(categories.map((c) => c.name))
+  const uncatSelected = filterTags.includes("Uncategorized")
+  const catSelected = filterTags.filter((t) => t !== "Uncategorized")
+  const rowsByCategory =
+    results === null && categoriesEnabled && filterTags.length > 0
+      ? rows.filter((b) => {
+          const bm = b as Bookmark
+          const primary = (bm.tags ?? [])[0] ?? ""
+          if (uncatSelected && (!primary || !knownCategories.has(primary))) return true
+          return catSelected.includes(primary)
+        })
+      : rows
 
   return (
     <>
@@ -496,7 +548,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
             onClick={() => {
               setResults(null)
               setQuery("")
-              setFilterTag("all")
+              setFilterTags([])
               setFilterFolder("")
             }}
           >
@@ -505,29 +557,16 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
         )}
       </div>
 
-      {/* Tag + folder filters */}
+      {/* Category buckets (v5, when enabled) or legacy tags + folder filter */}
       <div className="flex flex-wrap items-center gap-1 border-b border-border/40 px-5 py-1.5 text-[11px]">
-        <span className="text-muted-foreground">filters</span>
-        <button
-          key="all"
-          onClick={() => setFilterTag("all")}
-          className={`rounded px-1.5 py-0.5 transition-colors ${
-            filterTag === "all" ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          all
-        </button>
-        {tags.map((t) => (
-          <button
-            key={t}
-            onClick={() => setFilterTag(t)}
-            className={`rounded px-1.5 py-0.5 transition-colors ${
-              filterTag === t ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
+        <ScopeSelector
+          label="filter"
+          options={categoriesEnabled ? categories : tags.map((t) => ({ name: t, count: 0 }))}
+          uncategorized={categoriesEnabled ? uncategorized : 0}
+          value={filterTags}
+          onChange={setFilterTags}
+          multi
+        />
         <Input
           value={filterFolder}
           onChange={(e) => setFilterFolder(e.target.value)}
@@ -543,13 +582,13 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           />
           include dead
         </label>
-        {(filterTag !== "all" || filterFolder || includeDead) && (
+        {(filterTags.length > 0 || filterFolder || includeDead) && (
           <Button
             variant="ghost"
             size="sm"
             className="h-6 px-1.5 text-[11px]"
             onClick={() => {
-              setFilterTag("all")
+              setFilterTags([])
               setFilterFolder("")
               setIncludeDead(false)
             }}
@@ -677,7 +716,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
             )
           ) : loading ? (
             <p className="p-8 text-sm text-muted-foreground">Loading…</p>
-          ) : rows.length === 0 ? (
+          ) : rowsByCategory.length === 0 ? (
             <div className="mx-auto max-w-md p-8 text-center">
               <div className="rounded-lg border border-border/80 bg-card/60 p-6 shadow-md">
                 <div className="mb-2 text-sm font-semibold text-foreground">No {activeTab} yet</div>
@@ -691,18 +730,21 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
             </div>
           ) : (
             <div className="p-2">
-              {results !== null && (filterTag !== "all" || filterFolder) && (
+              {results !== null && (filterTags.length > 0 || filterFolder) && (
                 <div className="mb-2 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
                   <span className="text-accent">filtered by</span>
-                  {filterTag !== "all" && (
-                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">tag: {filterTag}</span>
+                  {filterTags.length > 0 && (
+                    <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">
+                      {categoriesEnabled ? "category: " : "tag: "}
+                      {filterTags.join(", ")}
+                    </span>
                   )}
                   {filterFolder && (
                     <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">folder: {filterFolder}</span>
                   )}
                 </div>
               )}
-              {rows.map((b, idx) => {
+              {rowsByCategory.map((b, idx) => {
                 const isSearch = "text" in b
                 const bm = isSearch ? (b as unknown as SearchChunk) : (b as Bookmark)
                 const bmUrl = isSearch ? (bm as SearchChunk).url : (b as Bookmark).url
@@ -902,6 +944,29 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                     <div>
                       <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Folder Path</label>
                       <div className="text-foreground">{selectedBookmark.folder_path}</div>
+                    </div>
+                  )}
+
+                  {categoriesEnabled && (
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-wider">Category</label>
+                      <select
+                        value={(selectedBookmark.tags ?? [])[0] ?? "Uncategorized"}
+                        onChange={(e) => {
+                          const cat = e.target.value === "Uncategorized" ? "" : e.target.value
+                          if (!selectedBookmark.id) return
+                          void setBookmarkCategory(selectedBookmark.id, cat)
+                            .then((updated) => setSelectedBookmark({ ...selectedBookmark, tags: updated.tags }))
+                            .then(() => loadCategories())
+                            .catch(() => setErrorMsg("Failed to update category"))
+                        }}
+                        className="w-full rounded border border-input bg-background px-2 py-1.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
+                      >
+                        <option value="Uncategorized">Uncategorized</option>
+                        {categories.map((c) => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                      </select>
                     </div>
                   )}
 

@@ -125,6 +125,28 @@ class VectorStore:
         except Exception:
             pass
 
+    def update_bookmark_chunk_tags(self, bookmark_id: str, tags: List[str]) -> int:
+        """Update the tags metadata on a bookmark's existing chunks (no re-embedding).
+
+        Returns the number of chunks updated. Used by category re-tag so retrieval
+        filters see the new category immediately."""
+        tag_str = ",".join(tags or [])
+        try:
+            existing = self._collection.get(where=cast(Any, {"bookmark_id": bookmark_id}))
+        except Exception:
+            return 0
+        ids = existing.get("ids") or []
+        if not ids:
+            return 0
+        try:
+            self._collection.update(
+                ids=ids,
+                metadatas=[{"tags": tag_str} for _ in ids],
+            )
+        except Exception:
+            return 0
+        return len(ids)
+
     def clear_all(self) -> None:
         try:
             self._client.delete_collection(self.collection_name)

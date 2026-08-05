@@ -397,6 +397,68 @@ async def test_stream_agent_events_reasoning_frame():
 
 
 @pytest.mark.asyncio
+async def test_stream_agent_events_tool_calls_after_content_preamble():
+    """Regression: models that stream a content preamble AND tool calls in the same
+    turn (e.g. deepseek-v4-flash) must still route to tools. Previously the assembled
+    tool call was dropped once content was seen, so the agent answered without retrieval."""
+    settings = Settings(privacy_mode="strict")
+
+    def make_resp(content: str = ""):
+        msg = MagicMock()
+        msg.content = content
+        resp = MagicMock()
+        resp.choices = [MagicMock(message=msg)]
+        return resp
+
+    def tool_chunk(partial: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = ""
+        c.choices[0].delta.tool_calls = [MagicMock(index=0, id="call_1")]
+        fn = MagicMock()
+        fn.name = "search_bookmarks"
+        fn.arguments = partial
+        c.choices[0].delta.tool_calls[0].function = fn
+        return c
+
+    def content_chunk(text: str):
+        c = MagicMock()
+        c.choices = [MagicMock()]
+        c.choices[0].delta.content = text
+        c.choices[0].delta.tool_calls = None
+        return c
+
+    calls = []
+
+    async def fake_acompletion(*args, **kwargs):
+        calls.append(kwargs)
+        if not kwargs.get("stream"):
+            return make_resp(content='{"goal": "g", "steps": ["search_bookmarks"]}')
+        if len(calls) == 2:
+            # Preamble content FIRST, then fragmented tool-call deltas (the bug scenario).
+            async def gen1():
+                yield content_chunk("I'll take a look at your bookmarks. ")
+                yield tool_chunk('{"query": "F')
+                yield tool_chunk('astAPI"}')
+            return gen1()
+
+        async def gen2():
+            yield content_chunk("FastAPI is a framework.")
+        return gen2()
+
+    with patch("litellm.acompletion", side_effect=fake_acompletion):
+        events = []
+        async for ev in stream_agent_events("What is FastAPI?", settings=settings):
+            events.append(ev)
+
+    # Tool must actually run: tool_start frame emitted AND its output flows into the final answer.
+    assert any('"type": "tool_start"' in e and "search_bookmarks" in e for e in events)
+    assert any('"type": "tool_end"' in e and "search_bookmarks" in e for e in events)
+    answer = "".join(e.split('"content": "')[1].rstrip('"}') for e in events if '"type": "token"' in e)
+    assert "FastAPI is a framework." in answer
+
+
+@pytest.mark.asyncio
 async def test_stream_agent_events_plan_frame_order():
     settings = Settings(llm_provider="openrouter", llm_model="openai/gpt-4o", privacy_mode="disabled")
 

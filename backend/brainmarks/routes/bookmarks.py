@@ -32,6 +32,10 @@ class UpdateFolderPathRequest(BaseModel):
     folder_path: str
 
 
+class SetCategoryRequest(BaseModel):
+    category: str = ""  # empty/Uncategorized clears the primary category
+
+
 @router.post("", response_model=dict)
 async def create_bookmark(payload: CreateBookmarkRequest, request: Request):
     pipeline = getattr(request.app.state, "pipeline", None)
@@ -129,6 +133,35 @@ async def list_tags(request: Request):
     if not sqlite_store:
         raise HTTPException(status_code=500, detail="Database store not initialized")
     return await sqlite_store.list_distinct_tags()
+
+
+@router.post("/{bookmark_id}/category", response_model=dict)
+async def set_bookmark_category(bookmark_id: str, payload: SetCategoryRequest, request: Request):
+    """POST /api/bookmarks/{id}/category — manually re-assign a source's category.
+
+    Empty/Uncategorized moves the source to the 'Uncategorized' bucket (clears its
+    primary category). Other tags are preserved as secondary categories."""
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    vector_store = getattr(request.app.state, "vector_store", None)
+    if not sqlite_store:
+        raise HTTPException(status_code=500, detail="Database store not initialized")
+
+    bm = await sqlite_store.get_bookmark(bookmark_id)
+    if not bm:
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+
+    category = (payload.category or "").strip()
+    if category:
+        # Set primary; keep secondaries that aren't the new category.
+        existing = [t for t in (bm.get("tags") or []) if t != category]
+        tags = ([category] + existing)[:2]
+    else:
+        # Move to Uncategorized: keep secondaries but drop the primary slot.
+        tags = (bm.get("tags") or [])[1:2]
+    await sqlite_store.set_bookmark_tags(bookmark_id, tags)
+    if vector_store is not None:
+        vector_store.update_bookmark_chunk_tags(bookmark_id, tags)
+    return {"status": "ok", "bookmark_id": bookmark_id, "category": category, "tags": tags}
 
 
 @router.post("/{bookmark_id}/retry", response_model=dict)
