@@ -87,6 +87,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval,
+      categories.map((c) => c.name),
     ])
     setDirty(false)
   })
@@ -102,6 +103,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval,
+      categories.map((c) => c.name),
     ])
     setDirty(current !== snapshotRef.current)
   })
@@ -254,6 +256,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         strict, backendUrl, toolPolicies,
         probeEnabled, probeInterval,
         digestEnabled, digestTopics, digestInterval,
+        categories.map((c) => c.name),
       ])
       setDirty(false)
     } catch (e: any) {
@@ -323,6 +326,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       await saveCategories(names)
       await loadCategories()
       setStatusMsg("Categories saved. Existing sources are not re-assigned until you re-tag.")
+      setDirty(false)
     } catch (e: any) {
       setErrorMsg(e.message ?? "Failed to save categories")
     } finally {
@@ -406,11 +410,6 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         {readOnly && (
           <span className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-accent">read-only</span>
         )}
-        {!readOnly && (
-          <Button variant="outline" size="sm" onClick={() => void handleReindex(false)} disabled={reindexing}>
-            {reindexing ? "Re-indexing…" : "Re-index all"}
-          </Button>
-        )}
         <Button size="sm" onClick={() => void handleSave()} disabled={saving || readOnly} className={dirty ? "ring-1 ring-accent/50" : ""}>
           {saving ? "Saving…" : saved ? "Saved ✓" : dirty ? "Save config · unsaved" : "Save config"}
         </Button>
@@ -443,6 +442,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Provider Preset</Label>
                     <select
+                      name="provider"
+                      aria-label="Provider preset"
                       value={provider}
                       onChange={(e) => handleProviderChange(e.target.value)}
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
@@ -459,6 +460,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                     <Label className="text-xs text-muted-foreground">Base URL</Label>
                     {provider === "custom" ? (
                       <Input
+                        name="baseUrl"
+                        aria-label="Base URL"
                         value={baseUrl}
                         onChange={(e) => setBaseUrl(e.target.value)}
                         placeholder="https://my-custom-llm.com/v1"
@@ -466,6 +469,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       />
                     ) : (
                       <Input
+                        name="baseUrl"
+                        aria-label="Base URL"
                         value={baseUrl}
                         disabled
                         className="bg-muted/40 text-muted-foreground cursor-not-allowed"
@@ -484,6 +489,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">API key</Label>
                     <Input
+                      name="apiKey"
+                      aria-label="API key"
                       type="password"
                       value={apiKey}
                       onChange={(e) => setApiKey(e.target.value)}
@@ -499,6 +506,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Model Name</Label>
                     <Input
+                      name="model"
+                      aria-label="Model Name"
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                       placeholder="e.g. llama3.2:3b, gpt-4o, llama-3.3-70b-versatile"
@@ -516,6 +525,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Embedding Provider</Label>
                     <select
+                      name="embeddingProvider"
+                      aria-label="Embedding Provider"
                       value={embeddingProvider}
                       onChange={(e) => setEmbeddingProvider(e.target.value)}
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
@@ -538,6 +549,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Embedding Model</Label>
                     <Input
+                      name="embeddingModel"
+                      aria-label="Embedding Model"
                       value={embeddingModel}
                       onChange={(e) => setEmbeddingModel(e.target.value)}
                       placeholder="all-MiniLM-L6-v2"
@@ -556,6 +569,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         <Label className="text-xs text-muted-foreground">Embedding Base URL</Label>
                         {embeddingProvider === "custom" ? (
                           <Input
+                            name="embeddingBaseUrl"
+                            aria-label="Embedding Base URL"
                             value={embeddingBaseUrl}
                             onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
                             placeholder="https://my-embedding-endpoint.com/v1"
@@ -563,6 +578,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                           />
                         ) : (
                           <Input
+                            name="embeddingBaseUrl"
+                            aria-label="Embedding Base URL"
                             value={embeddingBaseUrl}
                             onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
                             placeholder={embeddingProvider === "openai" ? "https://api.openai.com/v1" : "provider endpoint"}
@@ -577,6 +594,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       <div className="space-y-1.5">
                         <Label className="text-xs text-muted-foreground">Embedding API key</Label>
                         <Input
+                          name="embeddingApiKey"
+                          aria-label="Embedding API key"
                           type="password"
                           value={embeddingApiKey}
                           onChange={(e) => setEmbeddingApiKey(e.target.value)}
@@ -630,6 +649,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       <div className="text-xs text-muted-foreground">One category per source, across bookmarks, web sources & documents. Off by default (zero LLM calls).</div>
                     </div>
                     <Switch
+                      aria-label="Enable categories"
                       checked={tagging}
                       onCheckedChange={(v) => {
                         setTagging(v)
@@ -731,7 +751,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         Agent remembers facts across sessions (SQLite + vectors, air-gapped)
                       </div>
                     </div>
-                    <Switch checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
+                    <Switch aria-label="Memory (local)" checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
@@ -741,6 +761,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       </div>
                     </div>
                     <Switch
+                      aria-label="Graph memory (Cognee)"
                       checked={cogneeEnabled}
                       onCheckedChange={(v) => {
                         if (cogneeEnabled && !v && !window.confirm("Disabling graph memory removes the graph store. Continue?")) {
@@ -774,7 +795,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         Expose BrainMarks tools to external AI apps. Localhost only; stdio available via <code>brainmarks mcp</code>.
                       </div>
                     </div>
-                    <Switch checked={mcpHttpEnabled} onCheckedChange={setMcpHttpEnabled} />
+                    <Switch aria-label="MCP server (Streamable HTTP)" checked={mcpHttpEnabled} onCheckedChange={setMcpHttpEnabled} />
                   </div>
                   {mcpHttpEnabled && (
                     <div className="space-y-1.5">
@@ -808,7 +829,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         Refuse non-localhost LLM/embedding endpoints
                       </div>
                     </div>
-                    <Switch checked={strict} onCheckedChange={setStrict} />
+                    <Switch aria-label="Strict privacy mode" checked={strict} onCheckedChange={setStrict} />
                   </div>
                 </CardContent>
               </Card>
@@ -922,12 +943,16 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   ))}
                   <div className="flex flex-col gap-1.5 rounded border border-border/40 p-2 text-xs">
                     <Input
+                      name="mcpServerName"
+                      aria-label="MCP server name"
                       value={newServerName}
                       onChange={(e) => setNewServerName(e.target.value)}
                       placeholder="Server name (e.g. filesystem)"
                       className="bg-muted/30 text-xs"
                     />
                     <Input
+                      name="mcpServerUrl"
+                      aria-label="MCP endpoint URL"
                       value={newServerUrl}
                       onChange={(e) => setNewServerUrl(e.target.value)}
                       placeholder="Endpoint URL (e.g. https://mcp.example.com/mcp)"
@@ -935,6 +960,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       spellCheck={false}
                     />
                     <Input
+                      name="mcpServerAuth"
+                      aria-label="MCP auth key"
                       value={newServerAuth}
                       onChange={(e) => setNewServerAuth(e.target.value)}
                       type="password"
@@ -967,7 +994,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       <div className="text-sm">Background probe</div>
                       <div className="text-xs text-muted-foreground">Check sources on a schedule</div>
                     </div>
-                    <Switch checked={probeEnabled} onCheckedChange={setProbeEnabled} />
+                    <Switch aria-label="Background dead-link probe" checked={probeEnabled} onCheckedChange={setProbeEnabled} />
                   </div>
                   {probeEnabled && (
                     <div className="space-y-1.5">
@@ -997,7 +1024,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       <div className="text-sm">Digests</div>
                       <div className="text-xs text-muted-foreground">Generate on a schedule</div>
                     </div>
-                    <Switch checked={digestEnabled} onCheckedChange={setDigestEnabled} />
+                    <Switch aria-label="Scheduled digests" checked={digestEnabled} onCheckedChange={setDigestEnabled} />
                   </div>
                   {digestEnabled && (
                     <div className="space-y-1.5">

@@ -469,6 +469,7 @@ export function ChatView() {
                 }
               }}
               placeholder="ask anything about your bookmarks…"
+              aria-label="Message the assistant"
               className="flex-1 rounded bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
               autoFocus
             />
