@@ -25,7 +25,7 @@ const EMBEDDING_PROVIDERS = [
   { id: "custom", name: "Custom Embedding API", isCloud: false },
 ]
 
-export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boolean }) {
+export function AdminView({ readOnly: readOnlyProp = false, section = "models" }: { readOnly?: boolean; section?: string }) {
   const readOnly = readOnlyProp || isReadOnly()
   const [provider, setProvider] = useState<string>("ollama")
   const [baseUrl, setBaseUrl] = useState<string>("http://localhost:11434/v1")
@@ -34,6 +34,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
   const [model, setModel] = useState<string>("llama3.2:3b")
   const [embeddingProvider, setEmbeddingProvider] = useState<string>("local")
   const [embeddingModel, setEmbeddingModel] = useState<string>("all-MiniLM-L6-v2")
+  const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState<string>("")
+  const [embeddingApiKey, setEmbeddingApiKey] = useState<string>("")
+  const [hasEmbeddingKey, setHasEmbeddingKey] = useState<boolean>(false)
   const [taggerModel, setTaggerModel] = useState<string>("")
   const [strict, setStrict] = useState<boolean>(true)
   const [tagging, setTagging] = useState<boolean>(true)
@@ -78,7 +81,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
     baselineCaptured.current = true
     snapshotRef.current = JSON.stringify([
       provider, baseUrl, apiKey, model,
-      embeddingProvider, embeddingModel, taggerModel,
+      embeddingProvider, embeddingModel, embeddingBaseUrl, embeddingApiKey, taggerModel,
       tagging, memoryEnabled, cogneeEnabled,
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
@@ -93,7 +96,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
     if (loading || !baselineCaptured.current) return
     const current = JSON.stringify([
       provider, baseUrl, apiKey, model,
-      embeddingProvider, embeddingModel, taggerModel,
+      embeddingProvider, embeddingModel, embeddingBaseUrl, embeddingApiKey, taggerModel,
       tagging, memoryEnabled, cogneeEnabled,
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
@@ -119,6 +122,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
         setModel(cfg.llm_model ?? "llama3.2:3b")
         setEmbeddingProvider(cfg.embedding_provider ?? "local")
         setEmbeddingModel(cfg.embedding_model ?? "all-MiniLM-L6-v2")
+        if (cfg.embedding_api_key) setHasEmbeddingKey(true)
+        setEmbeddingBaseUrl(cfg.embedding_base_url ?? "")
+        setEmbeddingApiKey("") // never prefill the key
         setTaggerModel(cfg.tagger_model ?? "")
         setTagging(cfg.tagging_enabled ?? true)
         setMemoryEnabled(cfg.memory_enabled ?? true)
@@ -217,6 +223,8 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
         llm_model: model,
         embedding_provider: embeddingProvider,
         embedding_model: embeddingModel,
+        embedding_base_url: embeddingBaseUrl || null,
+        embedding_api_key: embeddingApiKey.trim() ? embeddingApiKey.trim() : undefined,
         tagger_model: taggerModel || null,
         tagging_enabled: tagging,
         memory_enabled: memoryEnabled,
@@ -236,9 +244,11 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
       setSaved(true)
       if (res.llm_api_key) setHasExistingKey(true)
       setApiKey("") // Reset to blank after save
+      if (res.embedding_api_key) setHasEmbeddingKey(true)
+      setEmbeddingApiKey("")
       snapshotRef.current = JSON.stringify([
         provider, baseUrl, "", model,
-        embeddingProvider, embeddingModel, taggerModel,
+        embeddingProvider, embeddingModel, embeddingBaseUrl, "", taggerModel,
         tagging, memoryEnabled, cogneeEnabled,
         mcpHttpEnabled, mcpPort, mcpServers,
         strict, backendUrl, toolPolicies,
@@ -423,30 +433,8 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
             <p className="p-6 text-xs text-muted-foreground">Loading configuration…</p>
           ) : (
             <>
-              {/* Section navigation — jump to any config group without scrolling the whole panel */}
-              <nav className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap items-center gap-1 rounded-md border border-border/60 bg-card/95 px-2 py-1.5 backdrop-blur-sm">
-                {[
-                  { id: "sec-llm", label: "LLM" },
-                  { id: "sec-embedding", label: "Embedding" },
-                  { id: "sec-categories", label: "Categories" },
-                  { id: "sec-memory", label: "Memory" },
-                  { id: "sec-privacy", label: "Privacy" },
-                  { id: "sec-remote", label: "Remote" },
-                  { id: "sec-mcp", label: "MCP" },
-                  { id: "sec-maintenance", label: "Maintenance" },
-                  { id: "sec-permissions", label: "Permissions" },
-                  { id: "sec-danger", label: "Danger" },
-                ].map((s) => (
-                  <a
-                    key={s.id}
-                    href={`#${s.id}`}
-                    className="rounded px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
-                  >
-                    {s.label}
-                  </a>
-                ))}
-              </nav>
-
+              {section === "models" && (
+              <>
               <Card id="sec-llm">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">LLM Provider</CardTitle>
@@ -556,12 +544,59 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                       spellCheck={false}
                     />
                     <p className="text-[11px] text-muted-foreground/80">
-                      Downloads once from HuggingFace on first use; no API key required. Changing the model requires a full re-index (dimension mismatch).
+                      {embeddingProvider === "local"
+                        ? "Downloads once from HuggingFace on first use; no API key required. Changing the model requires a full re-index (dimension mismatch)."
+                        : "Model name as the provider expects (e.g. text-embedding-3-small). Changing it requires a full re-index (dimension mismatch)."}
                     </p>
                   </div>
+
+                  {embeddingProvider !== "local" && (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Embedding Base URL</Label>
+                        {embeddingProvider === "custom" ? (
+                          <Input
+                            value={embeddingBaseUrl}
+                            onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
+                            placeholder="https://my-embedding-endpoint.com/v1"
+                            spellCheck={false}
+                          />
+                        ) : (
+                          <Input
+                            value={embeddingBaseUrl}
+                            onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
+                            placeholder={embeddingProvider === "openai" ? "https://api.openai.com/v1" : "provider endpoint"}
+                            spellCheck={false}
+                          />
+                        )}
+                        <p className="text-[11px] text-muted-foreground/80">
+                          Leave blank to use the provider default.
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Embedding API key</Label>
+                        <Input
+                          type="password"
+                          value={embeddingApiKey}
+                          onChange={(e) => setEmbeddingApiKey(e.target.value)}
+                          placeholder={
+                            hasEmbeddingKey
+                              ? "key set (******) · leave blank to keep current"
+                              : "your embedding provider API key"
+                          }
+                          spellCheck={false}
+                        />
+                      </div>
+                    </>
+                  )}
                 </CardContent>
               </Card>
+              </>
+              )}
 
+              {section === "categories" && (
+              <>
               <Card id="sec-categories" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Categories & Taxonomy</CardTitle>
@@ -723,7 +758,10 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   )}
                 </CardContent>
               </Card>
+              </>
+              )}
 
+              {section === "mcp" && (
               <Card id="sec-mcp-http" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">MCP Server (HTTP)</CardTitle>
@@ -754,7 +792,10 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   )}
                 </CardContent>
               </Card>
+              )}
 
+              {section === "privacy" && (
+              <>
               <Card id="sec-privacy" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Privacy</CardTitle>
@@ -844,7 +885,10 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   )}
                 </CardContent>
               </Card>
+              </>
+              )}
 
+              {section === "mcp" && (
               <Card id="sec-mcp" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">MCP Servers (external tools)</CardTitle>
@@ -905,7 +949,10 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   </div>
                 </CardContent>
               </Card>
+              )}
 
+              {section === "maintenance" && (
+              <>
               <Card id="sec-maintenance" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Dead-link Probe</CardTitle>
@@ -972,7 +1019,10 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   )}
                 </CardContent>
               </Card>
+              </>
+              )}
 
+              {section === "permissions" && (
               <Card id="sec-permissions" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Tool Permissions</CardTitle>
@@ -1005,7 +1055,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   </p>
                 </CardContent>
               </Card>
+              )}
 
+              {section === "danger" && (
               <Card id="sec-danger" className="mt-6 border-t border-destructive/40 bg-destructive/5">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-destructive">Danger Zone</CardTitle>
@@ -1030,6 +1082,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                   )}
                 </CardContent>
               </Card>
+              )}
             </>
           )}
         </div>
