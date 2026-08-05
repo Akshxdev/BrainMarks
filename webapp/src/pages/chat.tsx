@@ -374,29 +374,43 @@ export function ChatView() {
 
       {/* Composer — framed & pinned to bottom */}
       <div className="shrink-0 border-t border-border bg-card/90 px-4 py-3 shadow-2xl backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-md border border-border/80 bg-background/80 px-3 py-2">
-          <span className="text-accent font-bold">{busy ? "…" : "❯"}</span>
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault()
-                void send()
-              }
-            }}
-            placeholder="ask anything about your bookmarks…"
-            className="flex-1 rounded bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-accent/50"
-            autoFocus
-          />
-          {busy && (
-            <button
-              className="text-[11px] text-muted-foreground hover:text-foreground"
-              onClick={() => abortRef.current?.abort()}
-            >
-              ^C abort
-            </button>
-          )}
+        <div className="mx-auto flex max-w-3xl items-end gap-2">
+          <div className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 transition-all focus-within:border-accent/60 focus-within:shadow-[0_0_0_1px_rgba(0,217,146,0.25),0_0_16px_rgba(0,217,146,0.12)]">
+            <span className="pb-0.5 text-accent font-bold">{busy ? "…" : "❯"}</span>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+              placeholder="ask anything about your bookmarks…"
+              className="flex-1 rounded bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+              autoFocus
+            />
+            {busy && (
+              <button
+                className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground"
+                onClick={() => abortRef.current?.abort()}
+              >
+                ^C abort
+              </button>
+            )}
+          </div>
+          <Button
+            size="sm"
+            onClick={() => void send()}
+            disabled={busy || !input.trim()}
+            className="h-10 shrink-0 rounded-lg px-4 text-xs"
+            aria-label="Send message"
+          >
+            Send
+          </Button>
+        </div>
+        <div className="mx-auto mt-1.5 max-w-3xl text-[10px] text-muted-foreground/50">
+          Enter to send · ^C to abort · answers grounded in your saved bookmarks
         </div>
       </div>
     </div>
