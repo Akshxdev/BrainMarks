@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Shell, type View } from "@/components/layout"
+import { Shell, type View, type AdminSection } from "@/components/layout"
 import { AdminView } from "@/pages/admin"
 import { ChatView } from "@/pages/chat"
 import { DashboardView } from "@/pages/dashboard"
@@ -56,6 +56,7 @@ function ConnectOverlay({ onClose }: { onClose: () => void }) {
 
 export default function App() {
   const [view, setView] = useState<View>("chat")
+  const [adminSection, setAdminSection] = useState<AdminSection>("models")
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter | null>(null)
   const remote = isRemoteHost()
   const [needToken, setNeedToken] = useState(remote && !getApiToken())
@@ -66,7 +67,12 @@ export default function App() {
   }
 
   return (
-    <Shell view={view} onNavigate={setView}>
+    <Shell
+      view={view}
+      onNavigate={setView}
+      adminSection={adminSection}
+      onAdminSection={setAdminSection}
+    >
       {needToken && <ConnectOverlay onClose={() => setNeedToken(false)} />}
       <div className={view === "chat" ? "flex flex-1 flex-col h-full overflow-hidden" : "hidden"}>
         <ChatView />
@@ -74,7 +80,7 @@ export default function App() {
       {view === "library" && <LibraryView initialFilter={libraryFilter} />}
       {view === "graph" && <GraphView onFilter={onGraphFilter} />}
       {view === "dashboard" && <DashboardView />}
-      {view === "admin" && <AdminView readOnly={remote} />}
+      {view === "admin" && <AdminView readOnly={remote} section={adminSection} />}
     </Shell>
   )
 }

@@ -345,6 +345,8 @@ export interface components {
       args?: string[];
       /** Url */
       url?: string | null;
+      /** Auth Token */
+      auth_token?: string | null;
       /**
        * Enabled
        * @default true
@@ -420,6 +422,10 @@ export interface components {
       embedding_provider?: string | null;
       /** Embedding Model */
       embedding_model?: string | null;
+      /** Embedding Base Url */
+      embedding_base_url?: string | null;
+      /** Embedding Api Key */
+      embedding_api_key?: string | null;
       /** Tagger Model */
       tagger_model?: string | null;
       /** Tagger Base Url */

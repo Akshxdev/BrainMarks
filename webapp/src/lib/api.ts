@@ -81,7 +81,10 @@ export type AdminConfig = {
   llm_base_url: string
   llm_api_key: string
   llm_model: string
+  embedding_provider: string
   embedding_model: string
+  embedding_base_url?: string | null
+  embedding_api_key?: string | null
   tagger_model?: string | null
   tagger_base_url?: string | null
   tagging_enabled: boolean
