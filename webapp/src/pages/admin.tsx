@@ -380,9 +380,33 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
             <p className="p-6 text-xs text-muted-foreground">Loading configuration…</p>
           ) : (
             <>
-              <Card>
+              {/* Section navigation — jump to any config group without scrolling the whole panel */}
+              <nav className="sticky top-0 z-10 -mx-1 mb-5 flex flex-wrap items-center gap-1 rounded-md border border-border/60 bg-card/95 px-2 py-1.5 backdrop-blur-sm">
+                {[
+                  { id: "sec-llm", label: "LLM" },
+                  { id: "sec-embedding", label: "Embedding" },
+                  { id: "sec-categories", label: "Categories" },
+                  { id: "sec-memory", label: "Memory" },
+                  { id: "sec-privacy", label: "Privacy" },
+                  { id: "sec-remote", label: "Remote" },
+                  { id: "sec-mcp", label: "MCP" },
+                  { id: "sec-maintenance", label: "Maintenance" },
+                  { id: "sec-permissions", label: "Permissions" },
+                  { id: "sec-danger", label: "Danger" },
+                ].map((s) => (
+                  <a
+                    key={s.id}
+                    href={`#${s.id}`}
+                    className="rounded px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent"
+                  >
+                    {s.label}
+                  </a>
+                ))}
+              </nav>
+
+              <Card id="sec-llm">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-foreground">1. LLM Provider</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">LLM Provider</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-1.5">
@@ -453,9 +477,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              <Card id="sec-embedding" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-foreground">2. Embedding Provider & Model</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">Embedding Provider & Model</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-1.5">
@@ -495,9 +519,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              <Card id="sec-categories" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-foreground">3. Categories & Privacy Controls</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">Categories & Taxonomy</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="space-y-1.5">
@@ -614,7 +638,14 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                       )}
                     </div>
                   )}
+                </CardContent>
+              </Card>
 
+              <Card id="sec-memory" className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Memory</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-sm">Memory (local)</div>
@@ -647,9 +678,17 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                       Requires additional local storage and processing; reversible from here.
                     </p>
                   )}
-                  <div className="flex items-center justify-between border-t border-border/40 pt-3">
+                </CardContent>
+              </Card>
+
+              <Card id="sec-mcp-http" className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">MCP Server (HTTP)</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex items-center justify-between">
                     <div>
-                      <div className="text-sm">MCP server (Streamable HTTP)</div>
+                      <div className="text-sm">Streamable HTTP server</div>
                       <div className="text-xs text-muted-foreground">
                         Expose BrainMarks tools to external AI apps. Localhost only; stdio available via <code>brainmarks mcp</code>.
                       </div>
@@ -670,6 +709,14 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                       </p>
                     </div>
                   )}
+                </CardContent>
+              </Card>
+
+              <Card id="sec-privacy" className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Privacy</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-sm">Strict privacy mode</div>
@@ -682,9 +729,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              <Card id="sec-remote" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-foreground">4. Remote Access</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-foreground">Remote Access</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <p className="text-[11px] text-muted-foreground/80">
@@ -755,7 +802,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              <Card id="sec-mcp" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">MCP Servers (external tools)</CardTitle>
                 </CardHeader>
@@ -819,7 +866,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              <Card id="sec-maintenance" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Dead-link Probe</CardTitle>
                 </CardHeader>
@@ -886,7 +933,7 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              <Card id="sec-permissions" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Tool Permissions</CardTitle>
                 </CardHeader>
@@ -919,9 +966,9 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 </CardContent>
               </Card>
 
-              <Card className="mt-6 border-t border-destructive/40 bg-destructive/5">
+              <Card id="sec-danger" className="mt-6 border-t border-destructive/40 bg-destructive/5">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-destructive">6. Danger Zone</CardTitle>
+                  <CardTitle className="text-sm font-semibold text-destructive">Danger Zone</CardTitle>
                 </CardHeader>
                 <CardContent className="flex gap-2">
                   {readOnly ? (
