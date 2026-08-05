@@ -82,6 +82,8 @@ class Settings(BaseModel):
     llm_model: str = Field(default="llama3.2:3b")
     embedding_provider: str = Field(default="local")
     embedding_model: str = Field(default="all-MiniLM-L6-v2")
+    embedding_base_url: Optional[str] = Field(default=None)
+    embedding_api_key: Optional[str] = Field(default=None)
 
     # Tagger config — categories (v5): one category per source across all source types.
     # Default OFF: zero LLM calls and no category UI until a user enables it.
@@ -155,6 +157,10 @@ class Settings(BaseModel):
             if emb_provider in ("openai", "voyage"):
                 raise ValueError(
                     f"PRIVACY_MODE=strict blocks non-localhost Embedding provider '{self.embedding_provider}'. Requires PRIVACY_MODE=disabled."
+                )
+            if self.embedding_base_url and not is_localhost_url(self.embedding_base_url):
+                raise ValueError(
+                    f"PRIVACY_MODE=strict blocks non-localhost Embedding endpoint: {self.embedding_base_url}"
                 )
             if self.tagger_base_url and not is_localhost_url(self.tagger_base_url):
                 raise ValueError(
@@ -297,6 +303,8 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         llm_model=str(get_val("LLM_MODEL", ["llm", "model"], "llama3.2:3b")),
         embedding_provider=str(get_val("EMBEDDING_PROVIDER", ["embedding", "provider"], "local")),
         embedding_model=str(get_val("EMBEDDING_MODEL", ["embedding", "model"], "all-MiniLM-L6-v2")),
+        embedding_base_url=get_val("EMBEDDING_BASE_URL", ["embedding", "base_url"], None) or None,
+        embedding_api_key=get_val("EMBEDDING_API_KEY", ["embedding", "api_key"], None) or None,
         tagger_model=get_val("TAGGER_MODEL", ["tagger", "model"], None) or None,
         tagger_base_url=get_val("TAGGER_BASE_URL", ["tagger", "base_url"], None) or None,
         tagging_enabled=tagging_enabled,

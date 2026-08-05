@@ -22,21 +22,58 @@ class VectorStore:
         self,
         chroma_dir: Union[str, Path],
         collection_name: str = "brainmarks_chunks",
-        embedding_model_name: str = "all-MiniLM-L6-v2"
+        embedding_model_name: str = "all-MiniLM-L6-v2",
+        embedding_provider: str = "local",
+        embedding_base_url: Optional[str] = None,
+        embedding_api_key: Optional[str] = None,
     ):
         self.chroma_dir = Path(chroma_dir)
         self.chroma_dir.mkdir(parents=True, exist_ok=True)
         self.collection_name = collection_name
         self.embedding_model_name = embedding_model_name
+        self.embedding_provider = (embedding_provider or "local").lower()
 
         self._client = chromadb.PersistentClient(path=str(self.chroma_dir))
-        self._embedding_fn = embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name=self.embedding_model_name
+        self._embedding_fn = self._build_embedding_function(
+            provider=self.embedding_provider,
+            model_name=self.embedding_model_name,
+            base_url=embedding_base_url,
+            api_key=embedding_api_key,
         )
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,
             embedding_function=cast(Any, self._embedding_fn),
             metadata={"embedding_model": self.embedding_model_name}
+        )
+
+    @staticmethod
+    def _build_embedding_function(
+        provider: str,
+        model_name: str,
+        base_url: Optional[str] = None,
+        api_key: Optional[str] = None,
+    ) -> Any:
+        """Pick the embedding function for the configured provider.
+
+        'local' → in-process sentence-transformers (no credentials).
+        'openai'/'custom' → OpenAI-compatible endpoint (api_base + key).
+        'voyage' → VoyageAI endpoint (api_base + key)."""
+        provider = (provider or "local").lower()
+        if provider in ("openai", "custom"):
+            return embedding_functions.OpenAIEmbeddingFunction(
+                api_key=api_key or "sk-local",
+                api_base=base_url or "http://localhost:11434/v1",
+                model_name=model_name,
+            )
+        if provider == "voyage":
+            # VoyageAIEmbeddingFunction has no api_base param; base_url is
+            # accepted only for OpenAI-compatible endpoints.
+            return embedding_functions.VoyageAIEmbeddingFunction(
+                api_key=api_key or "",
+                model_name=model_name,
+            )
+        return embedding_functions.SentenceTransformerEmbeddingFunction(
+            model_name=model_name
         )
 
     def add_chunks(self, bookmark_id: str, chunks: List[Dict[str, Any]]) -> List[str]:

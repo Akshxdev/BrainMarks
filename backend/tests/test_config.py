@@ -54,6 +54,33 @@ def test_default_settings():
     assert settings.privacy_mode == "strict"
     assert settings.tagging_enabled is False
     assert settings.backend_url == "http://127.0.0.1:8008"
+    assert settings.embedding_base_url is None
+    assert settings.embedding_api_key is None
+
+
+def test_embedding_cloud_fields(monkeypatch, tmp_path):
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "openai")
+    monkeypatch.setenv("EMBEDDING_BASE_URL", "https://api.openai.com/v1")
+    monkeypatch.setenv("EMBEDDING_API_KEY", "sk-emb-test")
+    monkeypatch.setenv("PRIVACY_MODE", "disabled")
+    s = load_settings()
+    assert s.embedding_provider == "openai"
+    assert s.embedding_base_url == "https://api.openai.com/v1"
+    assert s.embedding_api_key == "sk-emb-test"
+
+
+def test_embedding_strict_privacy_rejects_cloud_base_url(tmp_path):
+    from pydantic import ValidationError
+    try:
+        Settings(
+            data_dir=tmp_path / "emb",
+            privacy_mode="strict",
+            embedding_provider="openai",
+            embedding_base_url="https://api.openai.com/v1",
+        )
+        assert False, "expected ValidationError"
+    except ValidationError:
+        pass
 
 
 def test_backend_url_env(monkeypatch, tmp_path):
