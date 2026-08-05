@@ -1923,6 +1923,17 @@
             ],
             "title": "Url"
           },
+          "auth_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Token"
+          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -2135,6 +2146,28 @@
               }
             ],
             "title": "Embedding Model"
+          },
+          "embedding_base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Base Url"
+          },
+          "embedding_api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Api Key"
           },
           "tagger_model": {
             "anyOf": [

@@ -6,12 +6,33 @@ import { getHealth, type Health } from "@/lib/api"
 
 export type View = "chat" | "library" | "dashboard" | "admin" | "graph"
 
+export type AdminSection =
+  | "models"
+  | "categories"
+  | "privacy"
+  | "remote"
+  | "mcp"
+  | "maintenance"
+  | "permissions"
+  | "danger"
+
 const NAV: { view: View; label: string }[] = [
   { view: "chat", label: "Chat" },
   { view: "library", label: "Library" },
   { view: "graph", label: "Graph" },
   { view: "dashboard", label: "Dashboard" },
   { view: "admin", label: "Admin" },
+]
+
+export const ADMIN_SECTIONS: { id: AdminSection; label: string }[] = [
+  { id: "models", label: "Models" },
+  { id: "categories", label: "Categories" },
+  { id: "privacy", label: "Privacy" },
+  { id: "remote", label: "Remote" },
+  { id: "mcp", label: "MCP" },
+  { id: "maintenance", label: "Maintenance" },
+  { id: "permissions", label: "Permissions" },
+  { id: "danger", label: "Danger" },
 ]
 
 function BrandMark({ onClick, label = "brainmarks" }: { onClick?: () => void; label?: string }) {
@@ -64,16 +85,26 @@ function BackendStatus() {
 export function Shell({
   view,
   onNavigate,
+  adminSection,
+  onAdminSection,
   children,
 }: {
   view: View
   onNavigate: (v: View) => void
+  adminSection?: AdminSection
+  onAdminSection?: (s: AdminSection) => void
   children: React.ReactNode
 }) {
   const [navOpen, setNavOpen] = useState(false)
 
   function navigate(v: View) {
     onNavigate(v)
+    setNavOpen(false)
+  }
+
+  function navigateAdmin(s: AdminSection) {
+    onNavigate("admin")
+    onAdminSection?.(s)
     setNavOpen(false)
   }
 
@@ -99,18 +130,37 @@ export function Shell({
         </div>
         <nav className="flex flex-col gap-0.5">
           {NAV.map((item) => (
-            <button
-              key={item.view}
-              onClick={() => navigate(item.view)}
-              className={`flex items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] transition-colors ${
-                view === item.view
-                  ? "bg-accent/10 text-accent"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-              }`}
-            >
-              <span className="text-muted-foreground/50">{view === item.view ? "▸" : " "}</span>
-              {item.label.toLowerCase()}
-            </button>
+            <div key={item.view}>
+              <button
+                onClick={() => navigate(item.view)}
+                className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] transition-colors ${
+                  view === item.view
+                    ? "bg-accent/10 text-accent"
+                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                }`}
+              >
+                <span className="text-muted-foreground/50">{view === item.view ? "▸" : " "}</span>
+                {item.label.toLowerCase()}
+              </button>
+              {item.view === "admin" && view === "admin" && (
+                <div className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-border/50 pl-2">
+                  {ADMIN_SECTIONS.map((sec) => (
+                    <button
+                      key={sec.id}
+                      onClick={() => navigateAdmin(sec.id)}
+                      aria-current={adminSection === sec.id ? "page" : undefined}
+                      className={`rounded-sm px-2 py-1 text-left text-[12px] transition-colors ${
+                        adminSection === sec.id
+                          ? "bg-accent/10 text-accent"
+                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      }`}
+                    >
+                      {sec.label.toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           ))}
         </nav>
         <div className="flex-1" />
