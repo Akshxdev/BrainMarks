@@ -278,10 +278,14 @@ export function ChatView() {
                     initial={{ opacity: 0, x: -6 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.2 }}
-                    className="my-2 text-[13px] leading-relaxed"
+                    className="my-3 text-[13px] leading-relaxed"
                   >
-                    <span className="text-accent">❯ </span>
-                    <span className="text-foreground">{entry.text}</span>
+                    <div className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-accent/80">
+                      you
+                    </div>
+                    <div className="rounded-sm border-l-2 border-accent/50 bg-muted/20 px-3 py-1.5 text-foreground">
+                      {entry.text}
+                    </div>
                   </motion.div>
                 )
               }
@@ -317,16 +321,21 @@ export function ChatView() {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.3 }}
-                  className="my-2 whitespace-pre-wrap text-[13px] leading-relaxed text-secondary-foreground"
+                  className="my-3"
                 >
-                  {renderFormattedText(entry.text)}
-                  {busy && i === entries.length - 1 && (
-                    <motion.span
-                      animate={{ opacity: [1, 0.2, 1] }}
-                      transition={{ duration: 0.8, repeat: Infinity }}
-                      className="inline-block h-3.5 w-2 bg-accent align-middle"
-                    />
-                  )}
+                  <div className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-secondary-foreground/80">
+                    agent
+                  </div>
+                  <div className="whitespace-pre-wrap rounded-sm border-l-2 border-border bg-card/60 px-3 py-2 text-[13px] leading-relaxed text-secondary-foreground">
+                    {renderFormattedText(entry.text)}
+                    {busy && i === entries.length - 1 && (
+                      <motion.span
+                        animate={{ opacity: [1, 0.2, 1] }}
+                        transition={{ duration: 0.8, repeat: Infinity }}
+                        className="inline-block h-3.5 w-2 bg-accent align-middle"
+                      />
+                    )}
+                  </div>
                 </motion.div>
               )
             })}
