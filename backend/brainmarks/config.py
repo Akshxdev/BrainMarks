@@ -15,6 +15,7 @@ class McpServerConfig(BaseModel):
     command: Optional[str] = None
     args: List[str] = Field(default_factory=list)
     url: Optional[str] = None
+    auth_token: Optional[str] = None
     enabled: bool = True
 
 

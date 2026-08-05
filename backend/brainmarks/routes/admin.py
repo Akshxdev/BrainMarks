@@ -14,6 +14,23 @@ from brainmarks.pipeline.chunker import chunk_text
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+def _masked_config(settings: Settings) -> dict:
+    """Serialize settings for the UI, masking secrets (LLM/embedding keys,
+    MCP server auth tokens) so they're never echoed back."""
+    data = settings.model_dump()
+    data["data_dir"] = str(settings.data_dir)
+    if data.get("llm_api_key"):
+        data["llm_api_key"] = "******"
+    if data.get("embedding_api_key"):
+        data["embedding_api_key"] = "******"
+    servers = data.get("mcp_servers") or []
+    data["mcp_servers"] = [
+        {**s, "auth_token": "******" if s.get("auth_token") else None}
+        for s in servers
+    ]
+    return data
+
+
 class UpdateConfigRequest(BaseModel):
     llm_provider: Optional[str] = None
     llm_base_url: Optional[str] = None
@@ -45,14 +62,7 @@ class UpdateConfigRequest(BaseModel):
 async def get_config(request: Request):
     """GET /api/admin/config — returns current backend settings."""
     settings: Settings = request.app.state.settings
-    data = settings.model_dump()
-    data["data_dir"] = str(settings.data_dir)
-    # Mask API keys unconditionally if non-empty
-    if data.get("llm_api_key"):
-        data["llm_api_key"] = "******"
-    if data.get("embedding_api_key"):
-        data["embedding_api_key"] = "******"
-    return data
+    return _masked_config(settings)
 
 
 @router.put("/config")
@@ -70,6 +80,19 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             if k == "llm_api_key" and (v == "******" or v.strip() == ""):
                 continue
             if k == "embedding_api_key" and (v == "******" or v.strip() == ""):
+                continue
+            if k == "mcp_servers":
+                # Preserve existing auth tokens when the UI echoes back the mask.
+                current_by_name: Dict[str, str] = {
+                    (s.name or ""): (s.auth_token or "") for s in current_settings.mcp_servers
+                }
+                cleaned = []
+                for s in v:
+                    d = s.model_dump() if hasattr(s, "model_dump") else dict(s)
+                    if d.get("auth_token") == "******":
+                        d["auth_token"] = current_by_name.get((d.get("name") or ""), "") or None
+                    cleaned.append(d)
+                current_dict[k] = cleaned
                 continue
             current_dict[k] = v
 
@@ -135,14 +158,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
         # Persistence warning/logging if file write fails, but don't fail in-memory update
         pass
 
-    res = new_settings.model_dump()
-    res["data_dir"] = str(new_settings.data_dir)
-    if res.get("llm_api_key"):
-        res["llm_api_key"] = "******"
-    if res.get("embedding_api_key"):
-        res["embedding_api_key"] = "******"
-
-    return res
+    return _masked_config(new_settings)
 
 
 @router.get("/token")
