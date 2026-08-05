@@ -21,6 +21,8 @@ class UpdateConfigRequest(BaseModel):
     llm_model: Optional[str] = None
     embedding_provider: Optional[str] = None
     embedding_model: Optional[str] = None
+    embedding_base_url: Optional[str] = None
+    embedding_api_key: Optional[str] = None
     tagger_model: Optional[str] = None
     tagger_base_url: Optional[str] = None
     tagging_enabled: Optional[bool] = None
@@ -45,9 +47,11 @@ async def get_config(request: Request):
     settings: Settings = request.app.state.settings
     data = settings.model_dump()
     data["data_dir"] = str(settings.data_dir)
-    # Mask API key unconditionally if non-empty
+    # Mask API keys unconditionally if non-empty
     if data.get("llm_api_key"):
         data["llm_api_key"] = "******"
+    if data.get("embedding_api_key"):
+        data["embedding_api_key"] = "******"
     return data
 
 
@@ -64,6 +68,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
         if v is not None:
             # Handle api_key mask/blank preservation
             if k == "llm_api_key" and (v == "******" or v.strip() == ""):
+                continue
+            if k == "embedding_api_key" and (v == "******" or v.strip() == ""):
                 continue
             current_dict[k] = v
 
@@ -96,6 +102,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"LLM_MODEL={new_settings.llm_model}\n",
             f"EMBEDDING_PROVIDER={new_settings.embedding_provider}\n",
             f"EMBEDDING_MODEL={new_settings.embedding_model}\n",
+            f"EMBEDDING_BASE_URL={new_settings.embedding_base_url or ''}\n",
+            f"EMBEDDING_API_KEY={new_settings.embedding_api_key or ''}\n",
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
             f"MEMORY_ENABLED={'true' if new_settings.memory_enabled else 'false'}\n",
             f"COGNEE_ENABLED={'true' if new_settings.cognee_enabled else 'false'}\n",
@@ -131,6 +139,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
     res["data_dir"] = str(new_settings.data_dir)
     if res.get("llm_api_key"):
         res["llm_api_key"] = "******"
+    if res.get("embedding_api_key"):
+        res["embedding_api_key"] = "******"
 
     return res
 

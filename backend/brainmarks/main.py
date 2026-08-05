@@ -31,7 +31,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     chroma_dir = settings.data_dir / "chroma"
 
     sqlite_store = SQLiteStore(db_path)
-    vector_store = VectorStore(chroma_dir=chroma_dir, embedding_model_name=settings.embedding_model)
+    vector_store = VectorStore(
+        chroma_dir=chroma_dir,
+        embedding_model_name=settings.embedding_model,
+        embedding_provider=settings.embedding_provider,
+        embedding_base_url=settings.embedding_base_url,
+        embedding_api_key=settings.embedding_api_key,
+    )
     tagger = Tagger(settings)
     pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
     retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store)
