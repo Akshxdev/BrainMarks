@@ -72,6 +72,7 @@ export type McpServerConfig = {
   command?: string | null
   args?: string[]
   url?: string | null
+  auth_token?: string | null
   enabled: boolean
 }
 

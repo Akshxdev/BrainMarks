@@ -29,6 +29,26 @@ def test_get_admin_config(temp_app):
     assert data["tagging_enabled"] is False
 
 
+def test_mcp_auth_token_masked_and_preserved(temp_app):
+    from brainmarks.config import McpServerConfig
+    temp_app.state.settings.mcp_servers = [
+        McpServerConfig(name="ext", url="https://mcp.example.com/mcp", auth_token="sekrit")
+    ]
+    client = TestClient(temp_app)
+
+    # Masked in the dump
+    res = client.get("/api/admin/config")
+    data = res.json()
+    assert data["mcp_servers"][0]["auth_token"] == "******"
+
+    # Re-saving with the masked value preserves the real token
+    put = client.put("/api/admin/config", json={"mcp_servers": [
+        {"name": "ext", "url": "https://mcp.example.com/mcp", "auth_token": "******", "enabled": True}
+    ]})
+    assert put.status_code == 200
+    assert temp_app.state.settings.mcp_servers[0].auth_token == "sekrit"
+
+
 def test_put_admin_config_success(temp_app):
     client = TestClient(temp_app)
 
