@@ -53,9 +53,8 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
   const [digestTopics, setDigestTopics] = useState<string>("")
   const [digestInterval, setDigestInterval] = useState<number>(168)
   const [newServerName, setNewServerName] = useState("")
-  const [newServerCommand, setNewServerCommand] = useState("")
-  const [newServerArgs, setNewServerArgs] = useState("")
   const [newServerUrl, setNewServerUrl] = useState("")
+  const [newServerAuth, setNewServerAuth] = useState("")
   const [categories, setCategories] = useState<CategoryInfo[]>([])
   const [catLoading, setCatLoading] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
@@ -180,13 +179,12 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
     if (!name) return
     const server: McpServerConfig = {
       name,
-      command: newServerCommand.trim() || null,
-      args: newServerArgs.split(/\s+/).filter(Boolean),
       url: newServerUrl.trim() || null,
+      auth_token: newServerAuth.trim() || null,
       enabled: true,
     }
     setMcpServers((prev) => [...prev, server])
-    setNewServerName(""); setNewServerCommand(""); setNewServerArgs(""); setNewServerUrl("")
+    setNewServerName(""); setNewServerUrl(""); setNewServerAuth("")
   }
 
   function updateMcpServer(idx: number, patch: Partial<McpServerConfig>) {
@@ -854,13 +852,15 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                 <CardContent className="space-y-3">
                   <p className="text-[11px] text-muted-foreground/80">
                     Tools from these servers join the agent loop, prefixed <code>mcp__&lt;server&gt;__&lt;tool&gt;</code>.
-                    Connect via stdio command or Streamable HTTP URL. Mutating tools will prompt for approval.
+                    Connect over HTTP to a Streamable MCP endpoint; provide an auth key if the server requires one.
+                    Mutating tools will prompt for approval.
                   </p>
                   {mcpServers.map((s, idx) => (
                     <div key={idx} className="flex items-center gap-2 rounded border border-border/60 bg-muted/20 px-2 py-1.5 text-xs">
                       <span className="min-w-0 flex-1 truncate text-foreground">{s.name}</span>
                       <span className="truncate text-muted-foreground/70">
-                        {s.url ? s.url : `${s.command ?? ""} ${(s.args ?? []).join(" ")}`}
+                        {s.url ? s.url : "(no endpoint)"}
+                        {s.auth_token ? " · auth ✓" : ""}
                       </span>
                       <Switch
                         checked={s.enabled}
@@ -883,25 +883,20 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                       placeholder="Server name (e.g. filesystem)"
                       className="bg-muted/30 text-xs"
                     />
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={newServerCommand}
-                        onChange={(e) => setNewServerCommand(e.target.value)}
-                        placeholder="stdio command (e.g. npx)"
-                        className="bg-muted/30 text-xs"
-                      />
-                      <Input
-                        value={newServerArgs}
-                        onChange={(e) => setNewServerArgs(e.target.value)}
-                        placeholder="args (e.g. -y @modelcontextprotocol/server-filesystem /tmp)"
-                        className="flex-1 bg-muted/30 text-xs"
-                      />
-                    </div>
                     <Input
                       value={newServerUrl}
                       onChange={(e) => setNewServerUrl(e.target.value)}
-                      placeholder="…or Streamable HTTP URL"
+                      placeholder="Endpoint URL (e.g. https://mcp.example.com/mcp)"
                       className="bg-muted/30 text-xs"
+                      spellCheck={false}
+                    />
+                    <Input
+                      value={newServerAuth}
+                      onChange={(e) => setNewServerAuth(e.target.value)}
+                      type="password"
+                      placeholder="Auth key (optional)"
+                      className="bg-muted/30 text-xs"
+                      spellCheck={false}
                     />
                     <Button size="sm" variant="outline" onClick={addMcpServer} disabled={!newServerName.trim()}>
                       + Add server
