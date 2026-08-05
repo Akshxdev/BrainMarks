@@ -14,11 +14,25 @@ const NAV: { view: View; label: string }[] = [
   { view: "admin", label: "Admin" },
 ]
 
-function BrandMark() {
-  return (
+function BrandMark({ onClick, label = "brainmarks" }: { onClick?: () => void; label?: string }) {
+  const mark = (
     <div className="flex h-[22px] w-[22px] items-center justify-center rounded-sm bg-primary font-bold text-[12px] text-background shadow-[0_0_12px_rgba(0,217,146,0.5)]">
       B
     </div>
+  )
+  if (!onClick) return <>{mark}</>
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      role="link"
+      aria-label={`${label} — go to chat`}
+      title="Home"
+      className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-0.5 transition-colors hover:bg-muted/50"
+    >
+      {mark}
+      <span className="text-[13px] font-medium">{label}</span>
+    </button>
   )
 }
 
@@ -80,9 +94,8 @@ export function Shell({
           navOpen ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex items-center gap-2 px-2 pb-4">
-          <BrandMark />
-          <span className="text-[13px] font-medium">brainmarks</span>
+        <div className="flex items-center px-1 pb-3">
+          <BrandMark onClick={() => navigate("chat")} />
         </div>
         <nav className="flex flex-col gap-0.5">
           {NAV.map((item) => (
@@ -108,7 +121,7 @@ export function Shell({
 
       <main className="flex min-w-0 flex-1 flex-col">
         {/* Mobile nav bar */}
-        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 bg-card px-3 md:hidden">
+        <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border/50 bg-card px-3 md:hidden">
           <button
             type="button"
             aria-label="Open navigation"
@@ -118,8 +131,7 @@ export function Shell({
           >
             ☰
           </button>
-          <BrandMark />
-          <span className="text-[13px] font-medium">brainmarks</span>
+          <BrandMark onClick={() => navigate("chat")} label="brainmarks" />
         </div>
         {children}
       </main>
