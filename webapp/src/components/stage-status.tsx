@@ -17,7 +17,7 @@ function friendlyTool(tool: string): string {
   return TOOL_LABELS[tool] ?? "working on it"
 }
 
-function stageLabel(stage: Stage, activeTool: string | null): string {
+export function stageLabel(stage: Stage, activeTool: string | null): string {
   if (stage === "error") return "something went wrong"
   if (stage === "plan") return "planning…"
   if (stage === "retrieve") return activeTool ? friendlyTool(activeTool) + "…" : "searching your library…"
