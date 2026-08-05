@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -68,6 +68,41 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
   const [reindexing, setReindexing] = useState<boolean>(false)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [dirty, setDirty] = useState<boolean>(false)
+  const snapshotRef = useRef<string>("")
+  const baselineCaptured = useRef(false)
+
+  // Capture the "clean" baseline once the config finishes loading and the
+  // state has flushed, then track changes against it.
+  useEffect(() => {
+    if (loading || baselineCaptured.current) return
+    baselineCaptured.current = true
+    snapshotRef.current = JSON.stringify([
+      provider, baseUrl, apiKey, model,
+      embeddingProvider, embeddingModel, taggerModel,
+      tagging, memoryEnabled, cogneeEnabled,
+      mcpHttpEnabled, mcpPort, mcpServers,
+      strict, backendUrl, toolPolicies,
+      probeEnabled, probeInterval,
+      digestEnabled, digestTopics, digestInterval,
+    ])
+    setDirty(false)
+  })
+
+  // Dirty-state: compare the current form fields against the loaded baseline.
+  useEffect(() => {
+    if (loading || !baselineCaptured.current) return
+    const current = JSON.stringify([
+      provider, baseUrl, apiKey, model,
+      embeddingProvider, embeddingModel, taggerModel,
+      tagging, memoryEnabled, cogneeEnabled,
+      mcpHttpEnabled, mcpPort, mcpServers,
+      strict, backendUrl, toolPolicies,
+      probeEnabled, probeInterval,
+      digestEnabled, digestTopics, digestInterval,
+    ])
+    setDirty(current !== snapshotRef.current)
+  })
 
   useEffect(() => {
     if (!saved) return
@@ -203,6 +238,16 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
       setSaved(true)
       if (res.llm_api_key) setHasExistingKey(true)
       setApiKey("") // Reset to blank after save
+      snapshotRef.current = JSON.stringify([
+        provider, baseUrl, "", model,
+        embeddingProvider, embeddingModel, taggerModel,
+        tagging, memoryEnabled, cogneeEnabled,
+        mcpHttpEnabled, mcpPort, mcpServers,
+        strict, backendUrl, toolPolicies,
+        probeEnabled, probeInterval,
+        digestEnabled, digestTopics, digestInterval,
+      ])
+      setDirty(false)
     } catch (e: any) {
       setErrorMsg(e.message ?? "Failed to save configuration")
     } finally {
@@ -358,8 +403,8 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
             {reindexing ? "Re-indexing…" : "Re-index all"}
           </Button>
         )}
-        <Button size="sm" onClick={() => void handleSave()} disabled={saving || readOnly}>
-          {saving ? "Saving…" : saved ? "Saved ✓" : "Save changes"}
+        <Button size="sm" onClick={() => void handleSave()} disabled={saving || readOnly} className={dirty ? "ring-1 ring-accent/50" : ""}>
+          {saving ? "Saving…" : saved ? "Saved ✓" : dirty ? "Save config · unsaved" : "Save config"}
         </Button>
       </Topbar>
       <ScrollArea className="flex-1">
@@ -584,21 +629,21 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                               <span className="text-muted-foreground/60">{c.count}</span>
                               <button
                                 onClick={() => void handleRenameCategory(c.name)}
-                                className="rounded px-1 text-[10px] text-muted-foreground/70 hover:text-accent"
+                                className="rounded border border-border/50 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-accent/50 hover:text-accent"
                                 aria-label={`Rename ${c.name}`}
                               >
                                 rename
                               </button>
                               <button
                                 onClick={() => void handleMergeCategory(c.name)}
-                                className="rounded px-1 text-[10px] text-muted-foreground/70 hover:text-accent"
+                                className="rounded border border-border/50 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-accent/50 hover:text-accent"
                                 aria-label={`Merge ${c.name}`}
                               >
                                 merge
                               </button>
                               <button
                                 onClick={() => void handleDeleteCategory(c.name)}
-                                className="rounded px-1 text-[10px] text-muted-foreground/70 hover:text-destructive"
+                                className="rounded border border-border/50 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:border-destructive/50 hover:text-destructive"
                                 aria-label={`Delete ${c.name}`}
                               >
                                 delete
@@ -619,8 +664,8 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                             ;(e.target as HTMLInputElement).value = ""
                           }}
                         />
-                        <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleSaveCategories()} disabled={saving}>
-                          Save categories
+                        <Button size="sm" variant="outline" className="h-6 px-2 text-[11px] border-accent/50 text-accent hover:bg-accent/10" onClick={() => void handleSaveCategories()} disabled={saving}>
+                          Save taxonomy
                         </Button>
                       </div>
                       {retagProgress && (
@@ -985,15 +1030,6 @@ export function AdminView({ readOnly: readOnlyProp = false }: { readOnly?: boole
                     disabled={reindexing}
                   >
                     {reindexing ? "Re-indexing…" : "Re-index everything"}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled
-                    title="Available in Phase 2 (Mem0)"
-                    className="border-muted/40 text-muted-foreground opacity-50 cursor-not-allowed"
-                  >
-                    Clear memory <span className="ml-1 text-[10px] text-muted-foreground/60">(Phase 2)</span>
                   </Button>
                     </>
                   )}
