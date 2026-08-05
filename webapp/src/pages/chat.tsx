@@ -2,17 +2,14 @@ import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
-import { PipelineViz, type Stage } from "@/components/pipeline"
-import { TracePanel, type TraceEvent } from "@/components/trace-panel"
+import { StageStatus, type Stage } from "@/components/stage-status"
 import { streamChat, getHealth, listTags, getCategories, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
 import { ScopeSelector, type ScopeOption } from "@/components/scope-selector"
 
 type Entry =
   | { kind: "user"; text: string }
-  | { kind: "assistant"; text: string; tools: string[] }
-  | { kind: "tool"; text: string }
-  | { kind: "plan"; text: string }
-  | { kind: "reasoning"; text: string }
+  | { kind: "assistant"; text: string }
+  | { kind: "note"; text: string }
   | { kind: "error"; text: string }
 
 type PendingApproval = { tool: string; args: Record<string, unknown> }
@@ -22,12 +19,12 @@ export function ChatView() {
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<Stage>("idle")
+  const [activeTool, setActiveTool] = useState<string | null>(null)
   const [topic, setTopic] = useState<string[]>([])
   const [tags, setTags] = useState<string[]>([])
   const [categoriesEnabled, setCategoriesEnabled] = useState(false)
   const [categories, setCategories] = useState<ScopeOption[]>([])
   const [uncategorized, setUncategorized] = useState(0)
-  const [thinking, setThinking] = useState("")
   const [threadId, setThreadId] = useState<string | null>(null)
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
@@ -54,6 +51,7 @@ export function ChatView() {
     setThreadId(null)
     setEntries([])
     setStage("idle")
+    setActiveTool(null)
     setPendingApproval(null)
   }
 
@@ -62,14 +60,16 @@ export function ChatView() {
     const { tool, args } = pendingApproval
     setPendingApproval(null)
     try {
-      const res = await approveTool(tool, args, decision, remember)
-      const line =
-        decision === "deny"
-          ? `[denied] ${tool} was not executed`
-          : `[approved] ${tool} ran → ${String(res.result ?? "").slice(0, 160)}`
-      setEntries((e) => [...e, { kind: "tool", text: line }])
+      await approveTool(tool, args, decision, remember)
+      setEntries((e) => [
+        ...e,
+        {
+          kind: "note",
+          text: decision === "deny" ? `That action was skipped (you denied it).` : `Action approved.`,
+        },
+      ])
     } catch {
-      setEntries((e) => [...e, { kind: "error", text: "[error] approval failed" }])
+      setEntries((e) => [...e, { kind: "error", text: "Approval failed — please try again." }])
     }
   }
 
@@ -81,14 +81,13 @@ export function ChatView() {
       scoped.length > 0 ? (categoriesEnabled ? { categories: scoped } : { topics: scoped }) : undefined
 
     setInput("")
-    setThinking("")
     setEntries((e) => [...e, { kind: "user", text: q }])
-    setEntries((e) => [...e, { kind: "assistant", text: "", tools: [] }])
+    setEntries((e) => [...e, { kind: "assistant", text: "" }])
     setBusy(true)
-    setStage("retrieve")
+    setStage("plan")
+    setActiveTool(null)
     const abort = new AbortController()
     abortRef.current = abort
-    const tools: string[] = []
 
     try {
       await streamChat(
@@ -98,14 +97,13 @@ export function ChatView() {
             setThreadId(ev.thread_id)
           } else if (ev.type === "plan") {
             setStage("plan")
-            setEntries((e) => [...e, { kind: "plan", text: `[plan] ${ev.goal} — ${ev.steps.join(" → ")}` }])
           } else if (ev.type === "reasoning") {
             setStage("plan")
-            setEntries((e) => [...e, { kind: "reasoning", text: `[reasoning] ${ev.text}` }])
           } else if (ev.type === "thinking_delta") {
-            setThinking((t) => t + ev.content)
+            setStage("plan")
           } else if (ev.type === "token") {
             setStage("synthesize")
+            setActiveTool(null)
             setEntries((e) => {
               const next = [...e]
               for (let i = next.length - 1; i >= 0; i--) {
@@ -119,19 +117,15 @@ export function ChatView() {
             })
           } else if (ev.type === "tool_start") {
             setStage("retrieve")
-            if (!tools.includes(ev.tool)) {
-              tools.push(ev.tool)
-              setEntries((e) => [...e, { kind: "tool", text: `[tool] ${ev.tool}…` }])
-            }
+            setActiveTool(ev.tool)
           } else if (ev.type === "tool_end") {
-            setStage("fuse")
-            setEntries((e) => [...e, { kind: "tool", text: `[done] ${ev.tool}` }])
+            setStage("retrieve")
+            setActiveTool(null)
           } else if (ev.type === "interrupt") {
             setPendingApproval({ tool: ev.tool, args: ev.args })
-            setEntries((e) => [...e, { kind: "tool", text: `[approval] ${ev.tool} needs your permission` }])
           } else if (ev.type === "error") {
             setStage("error")
-            setEntries((e) => [...e, { kind: "error", text: `[error] ${ev.error}` }])
+            setEntries((e) => [...e, { kind: "error", text: ev.error }])
           }
         },
         abort.signal,
@@ -140,20 +134,20 @@ export function ChatView() {
       )
     } catch (e: unknown) {
       if (e instanceof DOMException && e.name === "AbortError") {
-        // User-initiated abort — neutral status, not an error.
-        setEntries((prev) => [...prev, { kind: "tool", text: "[aborted]" }])
+        setEntries((prev) => [...prev, { kind: "note", text: "Stopped." }])
       } else {
         setStage("error")
-        setEntries((e2) => [...e2, { kind: "error", text: `[error] ${e instanceof Error ? e.message : String(e)}` }])
+        setEntries((e2) => [...e2, { kind: "error", text: e instanceof Error ? e.message : String(e) }])
       }
     } finally {
       setBusy(false)
+      setActiveTool(null)
       setStage((prev) => (prev === "error" ? "error" : "idle"))
       abortRef.current = null
     }
   }
 
-  // Helper to render text with clickable links for markdown citations [Title](url)
+  // Render text with clickable links for markdown citations [Title](url)
   function renderFormattedText(text: string) {
     const markdownLinkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g
     const parts = []
@@ -231,18 +225,12 @@ export function ChatView() {
         <span className="ml-auto text-muted-foreground/50">Enter to send · ^C to abort</span>
       </div>
 
-      {/* Live RAG pipeline */}
+      {/* Human-friendly status strip (replaces the raw execution trace) */}
       <div className="border-b border-border/40 bg-card/60">
-        <PipelineViz stage={stage} />
-        <TracePanel
-          thinking={thinking}
-          events={entries
-            .filter((e): e is TraceEvent & Entry => e.kind === "plan" || e.kind === "reasoning" || e.kind === "tool")
-            .map((e) => ({ kind: e.kind, text: e.text }))}
-        />
+        <StageStatus stage={stage} activeTool={activeTool} />
       </div>
 
-      {/* Conversation as terminal output */}
+      {/* Conversation */}
       <ScrollArea className="flex-1" ref={scrollRef}>
         <div className="mx-auto max-w-3xl px-5 py-6" aria-live="polite" aria-label="Assistant output">
           {entries.length === 0 && (
@@ -310,7 +298,7 @@ export function ChatView() {
                   </motion.div>
                 )
               }
-              if (entry.kind === "tool") {
+              if (entry.kind === "note") {
                 return (
                   <motion.div
                     key={i}
@@ -318,32 +306,6 @@ export function ChatView() {
                     animate={{ opacity: 1 }}
                     transition={{ duration: 0.15 }}
                     className="my-0.5 text-[11px] text-muted-foreground/70"
-                  >
-                    {entry.text}
-                  </motion.div>
-                )
-              }
-              if (entry.kind === "plan") {
-                return (
-                  <motion.div
-                    key={i}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.15 }}
-                    className="my-0.5 text-[11px] text-accent/80"
-                  >
-                    {entry.text}
-                  </motion.div>
-                )
-              }
-              if (entry.kind === "reasoning") {
-                return (
-                  <motion.div
-                    key={i}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ duration: 0.15 }}
-                    className="my-0.5 text-[11px] text-accent/50 italic"
                   >
                     {entry.text}
                   </motion.div>
@@ -365,11 +327,6 @@ export function ChatView() {
                       className="inline-block h-3.5 w-2 bg-accent align-middle"
                     />
                   )}
-                  {entry.tools.length > 0 && (
-                    <span className="ml-2 text-[10px] text-accent/80">
-                      [{entry.tools.join(", ")}]
-                    </span>
-                  )}
                 </motion.div>
               )
             })}
@@ -377,12 +334,12 @@ export function ChatView() {
         </div>
       </ScrollArea>
 
-      {/* Composer — framed & pinned to bottom */}
+      {/* Tool-approval interrupt */}
       {pendingApproval && (
         <div className="shrink-0 border-t border-warning/40 bg-warning/10 px-4 py-2">
           <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 text-xs">
             <span className="text-warning">
-              Approve <code className="font-mono">{pendingApproval.tool}</code>
+              Allow <code className="font-mono">{pendingApproval.tool}</code>
               {Object.keys(pendingApproval.args).length > 0 && (
                 <span className="text-muted-foreground">
                   {" "}
