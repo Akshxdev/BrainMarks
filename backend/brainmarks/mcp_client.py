@@ -9,6 +9,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 from contextlib import AsyncExitStack
 
+import httpx
+
 from langchain_core.tools import tool
 
 from mcp import ClientSession
@@ -40,8 +42,13 @@ class McpToolRegistry:
             try:
                 stack = AsyncExitStack()
                 if server.get("url"):
+                    headers: Dict[str, str] = {}
+                    auth = server.get("auth_token")
+                    if auth:
+                        headers["Authorization"] = f"Bearer {auth}"
+                    client = httpx.AsyncClient(headers=headers) if headers else None
                     read, write, _ = await stack.enter_async_context(
-                        streamable_http_client(server["url"])
+                        streamable_http_client(server["url"], http_client=client)
                     )
                 else:
                     params = StdioServerParameters(
