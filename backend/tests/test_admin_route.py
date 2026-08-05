@@ -26,7 +26,7 @@ def test_get_admin_config(temp_app):
     assert data["llm_provider"] == "ollama"
     assert data["llm_base_url"] == "http://localhost:11434/v1"
     assert data["privacy_mode"] == "strict"
-    assert data["tagging_enabled"] is True
+    assert data["tagging_enabled"] is False
 
 
 def test_put_admin_config_success(temp_app):
@@ -34,12 +34,12 @@ def test_put_admin_config_success(temp_app):
 
     put_res = client.put("/api/admin/config", json={
         "llm_model": "qwen2.5:7b",
-        "tagging_enabled": False
+        "tagging_enabled": True
     })
     assert put_res.status_code == 200
     data = put_res.json()
     assert data["llm_model"] == "qwen2.5:7b"
-    assert data["tagging_enabled"] is False
+    assert data["tagging_enabled"] is True
 
     get_res = client.get("/api/admin/config")
     assert get_res.json()["llm_model"] == "qwen2.5:7b"

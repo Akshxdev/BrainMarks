@@ -4,7 +4,8 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { PipelineViz, type Stage } from "@/components/pipeline"
 import { TracePanel, type TraceEvent } from "@/components/trace-panel"
-import { streamChat, getHealth, listTags, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
+import { streamChat, getHealth, listTags, getCategories, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
+import { ScopeSelector, type ScopeOption } from "@/components/scope-selector"
 
 type Entry =
   | { kind: "user"; text: string }
@@ -21,8 +22,11 @@ export function ChatView() {
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<Stage>("idle")
-  const [topic, setTopic] = useState("all")
+  const [topic, setTopic] = useState<string[]>([])
   const [tags, setTags] = useState<string[]>([])
+  const [categoriesEnabled, setCategoriesEnabled] = useState(false)
+  const [categories, setCategories] = useState<ScopeOption[]>([])
+  const [uncategorized, setUncategorized] = useState(0)
   const [thinking, setThinking] = useState("")
   const [threadId, setThreadId] = useState<string | null>(null)
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
@@ -33,6 +37,13 @@ export function ChatView() {
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
     listTags().then(setTags).catch(() => setTags([]))
+    getCategories()
+      .then((cats) => {
+        setCategoriesEnabled(cats.enabled)
+        setCategories((cats.categories ?? []).map((c) => ({ name: c.name, count: c.count })))
+        setUncategorized(cats.uncategorized ?? 0)
+      })
+      .catch(() => setCategoriesEnabled(false))
   }, [])
 
   useEffect(() => {
@@ -65,8 +76,9 @@ export function ChatView() {
   async function send() {
     const q = input.trim()
     if (!q || busy) return
+    const scoped = topic.filter((t) => t !== "Uncategorized")
     const filters: SearchFilters | undefined =
-      topic !== "all" ? { topics: [topic] } : undefined
+      scoped.length > 0 ? (categoriesEnabled ? { categories: scoped } : { topics: scoped }) : undefined
 
     setInput("")
     setThinking("")
@@ -206,29 +218,16 @@ export function ChatView() {
         </div>
       </header>
 
-      {/* Topic scope — real tag chips from ingested tags */}
+      {/* Topic scope — category buckets (v5) when enabled, else legacy tag chips */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border/60 bg-background px-4 py-1.5 text-[11px]">
-        <span className="mr-1 text-muted-foreground">--scope</span>
-        <button
-          key="all"
-          onClick={() => setTopic("all")}
-          className={`rounded px-1.5 py-0.5 transition-colors ${
-            topic === "all" ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          all
-        </button>
-        {tags.map((t) => (
-          <button
-            key={t}
-            onClick={() => setTopic(t)}
-            className={`rounded px-1.5 py-0.5 transition-colors ${
-              topic === t ? "bg-accent/15 text-accent" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
+        <ScopeSelector
+          label="scope"
+          options={categoriesEnabled ? categories : tags.map((t) => ({ name: t, count: 0 }))}
+          uncategorized={categoriesEnabled ? uncategorized : 0}
+          value={topic}
+          onChange={setTopic}
+          multi={false}
+        />
         <span className="ml-auto text-muted-foreground/50">Enter to send · ^C to abort</span>
       </div>
 

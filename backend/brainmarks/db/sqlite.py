@@ -61,6 +61,12 @@ class SQLiteStore:
                 body TEXT NOT NULL,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS categories (
+                name TEXT PRIMARY KEY,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
         """)
         await conn.commit()
 
@@ -408,3 +414,98 @@ class SQLiteStore:
         ) as cursor:
             rows = await cursor.fetchall()
         return [dict(r) for r in rows]
+
+    # --- Category taxonomy (v5: one curated category per source) ---
+
+    async def list_categories(self) -> List[str]:
+        """Curated taxonomy, ordered by position."""
+        conn = await self.get_connection()
+        async with conn.execute(
+            "SELECT name FROM categories ORDER BY position ASC, name ASC"
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [r["name"] for r in rows]
+
+    async def set_categories(self, names: List[str]) -> None:
+        """Replace the whole taxonomy (delete all + reinsert in given order)."""
+        conn = await self.get_connection()
+        await conn.execute("DELETE FROM categories")
+        for idx, name in enumerate(names):
+            if not name or not str(name).strip():
+                continue
+            await conn.execute(
+                "INSERT OR REPLACE INTO categories (name, position) VALUES (?, ?)",
+                (str(name).strip(), idx),
+            )
+        await conn.commit()
+
+    async def delete_category(self, name: str) -> None:
+        conn = await self.get_connection()
+        await conn.execute("DELETE FROM categories WHERE name = ?", (name,))
+        await conn.commit()
+
+    async def rename_category(self, old: str, new: str) -> None:
+        new = new.strip()
+        if not new or old == new:
+            return
+        conn = await self.get_connection()
+        await conn.execute(
+            "UPDATE categories SET name = ? WHERE name = ?", (new, old)
+        )
+        # Rewrite sources that carried the old category (primary or secondary).
+        await self._rewrite_category_tag(old, new)
+        await conn.commit()
+
+    async def merge_category(self, source: str, target: str) -> None:
+        """Merge `source` into `target`; the source name disappears."""
+        if source == target:
+            return
+        conn = await self.get_connection()
+        await conn.execute("DELETE FROM categories WHERE name = ?", (source,))
+        async with conn.execute("SELECT name FROM categories WHERE name = ?", (target,)) as cursor:
+            target_exists = await cursor.fetchone()
+        if not target_exists:
+            await conn.execute(
+                "INSERT OR IGNORE INTO categories (name, position) VALUES (?, 0)",
+                (target,),
+            )
+        await self._rewrite_category_tag(source, target)
+        await conn.commit()
+
+    async def _rewrite_category_tag(self, old: str, new: str) -> None:
+        """Replace a category name inside every source's tags JSON list."""
+        conn = await self.get_connection()
+        async with conn.execute(
+            "SELECT id, tags FROM bookmarks WHERE tags IS NOT NULL AND tags != ''"
+        ) as cursor:
+            rows = await cursor.fetchall()
+        for row in rows:
+            tags = self._parse_tags(row["tags"])
+            rewritten = [new if t == old else t for t in tags]
+            if rewritten != tags:
+                await conn.execute(
+                    "UPDATE bookmarks SET tags = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (json.dumps(rewritten), row["id"]),
+                )
+        await conn.commit()
+
+    async def category_counts(self) -> Dict[str, Any]:
+        """Count of sources per category by primary tag (tags[0]).
+
+        'Uncategorized' covers sources whose primary tag is not a taxonomy member
+        (or that carry no tags at all)."""
+        taxonomy = await self.list_categories()
+        known = set(taxonomy)
+        counts: Dict[str, int] = {name: 0 for name in taxonomy}
+        uncategorized = 0
+        conn = await self.get_connection()
+        async with conn.execute("SELECT tags FROM bookmarks") as cursor:
+            rows = await cursor.fetchall()
+        for row in rows:
+            tags = self._parse_tags(row["tags"])
+            primary = tags[0] if tags else ""
+            if primary in known:
+                counts[primary] += 1
+            else:
+                uncategorized += 1
+        return {"counts": counts, "uncategorized": uncategorized}

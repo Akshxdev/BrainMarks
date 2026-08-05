@@ -189,13 +189,20 @@ def test_tagger_parse_extracts_json_array():
     assert Tagger._parse(res) == ["python", "web framework"]
 
     res.choices[0].message.content = 'prefix {"junk"} ["a", "b", "c"] suffix'
-    assert Tagger._parse(res) == ["a", "b", "c"]
+    assert Tagger._parse(res) == ["a", "b"]
 
 
-def test_tagger_parse_limits_to_three():
+def test_tagger_parse_limits_to_two():
     res = MagicMock()
     res.choices[0].message.content = '["one", "two", "three", "four"]'
-    assert len(Tagger._parse(res)) == 3
+    assert len(Tagger._parse(res)) == 2
+
+
+def test_tagger_parse_filters_to_taxonomy():
+    res = MagicMock()
+    res.choices[0].message.content = '["python", "not-in-taxonomy", "ai"]'
+    parsed = Tagger._parse(res, taxonomy=["python", "ai", "web"])
+    assert parsed == ["python", "ai"]
 
 
 @pytest.mark.asyncio
@@ -203,14 +210,24 @@ async def test_tagger_failure_returns_empty():
     settings = Settings(tagging_enabled=True, privacy_mode="strict")
     tagger = Tagger(settings)
     with patch("brainmarks.pipeline.tagger.litellm.acompletion", side_effect=RuntimeError("boom")):
-        assert await tagger.tag(title="t", url="u", text="c") == []
+        assert await tagger.tag(title="t", url="u", text="c", taxonomy=["python"]) == []
 
 
 @pytest.mark.asyncio
-async def test_ingest_with_tagger_persists_tags(tmp_path):
+async def test_tagger_no_taxonomy_returns_empty():
+    settings = Settings(tagging_enabled=True, privacy_mode="strict")
+    tagger = Tagger(settings)
+    with patch("brainmarks.pipeline.tagger.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
+        assert await tagger.tag(title="t", url="u", text="c", taxonomy=[]) == []
+        mock_acompletion.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ingest_with_tagger_persists_category(tmp_path):
     pipeline, sqlite_store = await _tagged_pipeline(tmp_path)
     settings = Settings(tagging_enabled=True, tagger_model="qwen2.5:1.5b", privacy_mode="strict")
     pipeline.tagger = Tagger(settings)
+    await sqlite_store.set_categories(["python", "machine-learning", "ai"])
 
     mock_html = "<html><head><title>Tagged Page</title></head><body><p>python and machine learning content.</p></body></html>"
     mock_fetch_result = {"status": "ok", "http_status": 200, "raw_html": mock_html, "error_message": None}

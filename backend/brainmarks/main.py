@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests, categories
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
@@ -181,6 +181,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.external_tools = external_tools
     app.state.tool_registry = {}
     app.state.digest_progress = {"status": "idle"}
+    app.state.category_retag_progress = {"status": "idle"}
     app.state.reindex_required = False
 
     # Register routes
@@ -196,6 +197,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(duplicates.router)
     app.include_router(graph.router)
     app.include_router(digests.router)
+    app.include_router(categories.router)
 
     # Mount static webapp: installed package static dir first, dev repo path as fallback
     package_static = Path(__file__).parent / "static"

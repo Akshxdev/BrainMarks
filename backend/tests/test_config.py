@@ -52,7 +52,7 @@ def test_default_settings():
     assert settings.llm_provider == "ollama"
     assert settings.llm_base_url == "http://localhost:11434/v1"
     assert settings.privacy_mode == "strict"
-    assert settings.tagging_enabled is True
+    assert settings.tagging_enabled is False
     assert settings.backend_url == "http://127.0.0.1:8008"
 
 
