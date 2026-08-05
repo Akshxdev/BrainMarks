@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
@@ -147,38 +147,120 @@ export function ChatView() {
     }
   }
 
-  // Render text with clickable links for markdown citations [Title](url)
-  function renderFormattedText(text: string) {
-    const markdownLinkRegex = /\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)/g
-    const parts = []
+  // Render the agent's markdown answer: headers, lists, bold, italic, code, links.
+  // Deliberately dependency-free (regex tokenizer) — keeps the bundle lean and
+  // renders the constructs the LLM actually emits. Content is treated as data:
+  // links are https-only, everything else is plain text (XSS-safe by construction).
+  function renderInline(text: string, keyBase: string) {
+    const tokens: ReactNode[] = []
     let lastIdx = 0
-    let match: RegExpExecArray | null
-
-    while ((match = markdownLinkRegex.exec(text)) !== null) {
-      if (match.index > lastIdx) {
-        parts.push(text.substring(lastIdx, match.index))
+    const re = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s\)]+\))/g
+    let m: RegExpExecArray | null
+    let i = 0
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > lastIdx) tokens.push(text.substring(lastIdx, m.index))
+      const tok = m[1]
+      if (tok.startsWith("**")) {
+        tokens.push(<strong key={`${keyBase}-${i}`}>{tok.slice(2, -2)}</strong>)
+      } else if (tok.startsWith("`")) {
+        tokens.push(
+          <code key={`${keyBase}-${i}`} className="rounded bg-muted/40 px-1 py-0.5 font-mono text-[12px]">
+            {tok.slice(1, -1)}
+          </code>,
+        )
+      } else if (tok.startsWith("[")) {
+        const lm = /^\[([^\]]+)\]\((https?:\/\/[^\s\)]+)\)$/.exec(tok)
+        if (lm) {
+          tokens.push(
+            <a key={`${keyBase}-${i}`} href={lm[2]} target="_blank" rel="noreferrer" className="text-accent underline hover:text-accent/80">
+              {lm[1]}
+            </a>,
+          )
+        } else {
+          tokens.push(tok)
+        }
+      } else if (tok.startsWith("*")) {
+        tokens.push(<em key={`${keyBase}-${i}`}>{tok.slice(1, -1)}</em>)
+      } else {
+        tokens.push(tok)
       }
-      const label = match[1]
-      const url = match[2]
-      parts.push(
-        <a
-          key={match.index}
-          href={url}
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent underline hover:text-accent/80"
-        >
-          {label}
-        </a>,
+      i++
+      lastIdx = m.index + tok.length
+    }
+    if (lastIdx < text.length) tokens.push(text.substring(lastIdx))
+    return tokens
+  }
+
+  function renderMarkdown(text: string) {
+    const lines = text.split("\n")
+    const out: ReactNode[] = []
+    let inList: "ul" | "ol" | null = null
+    let listItems: string[] = []
+    let key = 0
+
+    function flushList() {
+      if (!inList || listItems.length === 0) return
+      const Tag = inList === "ul" ? "ul" : "ol"
+      out.push(
+        <Tag key={`list-${key++}`} className="my-1 list-inside list-disc space-y-0.5 pl-1">
+          {listItems.map((li, liKey) => (
+            <li key={liKey}>{renderInline(li, `li-${key}-${liKey}`)}</li>
+          ))}
+        </Tag>,
       )
-      lastIdx = markdownLinkRegex.lastIndex
+      inList = null
+      listItems = []
     }
 
-    if (lastIdx < text.length) {
-      parts.push(text.substring(lastIdx))
+    for (const line of lines) {
+      const trimmed = line.trim()
+      const h = /^(#{1,3})\s+(.*)$/.exec(trimmed)
+      if (h) {
+        flushList()
+        const level = h[1].length
+        const Tag = (level === 1 ? "h1" : level === 2 ? "h2" : "h3") as "h1"
+        out.push(
+          <Tag key={`h-${key++}`} className="mt-3 mb-1 font-semibold text-foreground" style={{ fontSize: level === 1 ? "15px" : level === 2 ? "14px" : "13px" }}>
+            {renderInline(h[2], `h-${key}`)}
+          </Tag>,
+        )
+        continue
+      }
+      const ul = /^[-*]\s+(.*)$/.exec(trimmed)
+      if (ul) {
+        if (inList !== "ul") {
+          flushList()
+          inList = "ul"
+        }
+        listItems.push(ul[1])
+        continue
+      }
+      const ol = /^\d+[.)]\s+(.*)$/.exec(trimmed)
+      if (ol) {
+        if (inList !== "ol") {
+          flushList()
+          inList = "ol"
+        }
+        listItems.push(ol[1])
+        continue
+      }
+      flushList()
+      if (trimmed === "---" || trimmed === "***" || trimmed === "___") {
+        out.push(<hr key={`hr-${key++}`} className="my-2 border-border/60" />)
+        continue
+      }
+      if (trimmed === "") {
+        out.push(<div key={`gap-${key++}`} className="h-2" />)
+        continue
+      }
+      out.push(
+        <p key={`p-${key++}`} className="my-1 leading-relaxed">
+          {renderInline(line, `p-${key}`)}
+        </p>,
+      )
     }
-
-    return parts
+    flushList()
+    return out
   }
 
   return (
@@ -326,8 +408,8 @@ export function ChatView() {
                   <div className="mb-0.5 font-mono text-[10px] uppercase tracking-wider text-secondary-foreground/80">
                     agent
                   </div>
-                  <div className="whitespace-pre-wrap rounded-sm border-l-2 border-border bg-card/60 px-3 py-2 text-[13px] leading-relaxed text-secondary-foreground">
-                    {renderFormattedText(entry.text)}
+                  <div className="rounded-sm border-l-2 border-border bg-card/60 px-3 py-2 text-[13px] leading-relaxed text-secondary-foreground">
+                    {renderMarkdown(entry.text)}
                     {busy && i === entries.length - 1 && (
                       <motion.span
                         animate={{ opacity: [1, 0.2, 1] }}
@@ -374,29 +456,43 @@ export function ChatView() {
 
       {/* Composer — framed & pinned to bottom */}
       <div className="shrink-0 border-t border-border bg-card/90 px-4 py-3 shadow-2xl backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-md border border-border/80 bg-background/80 px-3 py-2">
-          <span className="text-accent font-bold">{busy ? "…" : "❯"}</span>
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault()
-                void send()
-              }
-            }}
-            placeholder="ask anything about your bookmarks…"
-            className="flex-1 rounded bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-accent/50"
-            autoFocus
-          />
-          {busy && (
-            <button
-              className="text-[11px] text-muted-foreground hover:text-foreground"
-              onClick={() => abortRef.current?.abort()}
-            >
-              ^C abort
-            </button>
-          )}
+        <div className="mx-auto flex max-w-3xl items-end gap-2">
+          <div className="flex flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 transition-all focus-within:border-accent/60 focus-within:shadow-[0_0_0_1px_rgba(0,217,146,0.25),0_0_16px_rgba(0,217,146,0.12)]">
+            <span className="pb-0.5 text-accent font-bold">{busy ? "…" : "❯"}</span>
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault()
+                  void send()
+                }
+              }}
+              placeholder="ask anything about your bookmarks…"
+              className="flex-1 rounded bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
+              autoFocus
+            />
+            {busy && (
+              <button
+                className="shrink-0 text-[11px] text-muted-foreground hover:text-foreground"
+                onClick={() => abortRef.current?.abort()}
+              >
+                ^C abort
+              </button>
+            )}
+          </div>
+          <Button
+            size="sm"
+            onClick={() => void send()}
+            disabled={busy || !input.trim()}
+            className="h-10 shrink-0 rounded-lg px-4 text-xs"
+            aria-label="Send message"
+          >
+            Send
+          </Button>
+        </div>
+        <div className="mx-auto mt-1.5 max-w-3xl text-[10px] text-muted-foreground/50">
+          Enter to send · ^C to abort · answers grounded in your saved bookmarks
         </div>
       </div>
     </div>
