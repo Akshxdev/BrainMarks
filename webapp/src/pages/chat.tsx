@@ -3,8 +3,16 @@ import { AnimatePresence, motion } from "motion/react"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Button } from "@/components/ui/button"
 import { Markdown } from "@/components/markdown"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { StageStatus, stageLabel, type Stage } from "@/components/stage-status"
-import { streamChat, getHealth, listTags, getCategories, approveTool, type ChatEvent, type Health, type SearchFilters } from "@/lib/api"
+import { streamChat, getHealth, listTags, getCategories, approveTool, listSessions, getSession, renameSession, type ChatEvent, type Health, type SearchFilters, type ChatSession } from "@/lib/api"
 import { ScopeSelector, type ScopeOption } from "@/components/scope-selector"
 
 type Entry =
@@ -14,6 +22,37 @@ type Entry =
   | { kind: "error"; text: string }
 
 type PendingApproval = { tool: string; args: Record<string, unknown> }
+
+function SessionMenuContent({
+  current,
+  sessions,
+  onOpen,
+  onRename,
+}: {
+  current: string | null
+  sessions: ChatSession[]
+  onOpen: (threadId: string) => void
+  onRename: () => void
+}) {
+  return (
+    <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
+      <DropdownMenuLabel>Sessions</DropdownMenuLabel>
+      {sessions.length === 0 && (
+        <DropdownMenuItem disabled>No saved sessions yet — ask something in chat.</DropdownMenuItem>
+      )}
+      {sessions.map((s) => (
+        <DropdownMenuItem key={s.thread_id} onSelect={() => onOpen(s.thread_id)} className={s.thread_id === current ? "bg-accent/10 text-accent" : ""}>
+          <span className="flex min-w-0 items-center justify-between gap-2">
+            <span className="truncate">{s.name}</span>
+            <span className="shrink-0 text-[9px] text-muted-foreground/60">{s.message_count} msgs</span>
+          </span>
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={onRename} disabled={!current}>✎ Rename current session</DropdownMenuItem>
+    </DropdownMenuContent>
+  )
+}
 
 export function ChatView() {
   const [entries, setEntries] = useState<Entry[]>([])
@@ -28,6 +67,7 @@ export function ChatView() {
   const [categories, setCategories] = useState<ScopeOption[]>([])
   const [uncategorized, setUncategorized] = useState(0)
   const [threadId, setThreadId] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<ChatSession[]>([])
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const [metrics, setMetrics] = useState<{ tokens: number; cost: number; latency: number }>({ tokens: 0, cost: 0, latency: 0 })
@@ -46,7 +86,56 @@ export function ChatView() {
         setUncategorized(cats.uncategorized ?? 0)
       })
       .catch(() => setCategoriesEnabled(false))
+    refreshSessions()
   }, [])
+
+  async function refreshSessions() {
+    try {
+      setSessions(await listSessions())
+    } catch {
+      setSessions([])
+    }
+  }
+
+  // Reopen a past conversation: restore its history + thread id so follow-ups
+  // resume context via the checkpointer (P2-J7).
+  async function openSession(thread: string) {
+    if (busy) return
+    try {
+      const s = await getSession(thread)
+      if (!s) return
+      setThreadId(s.thread_id)
+      setEntries(
+        s.messages.map((m) => (m.role === "user" ? { kind: "user" as const, text: m.text } : { kind: "assistant" as const, text: m.text })),
+      )
+      setStage("idle")
+      setActiveTool(null)
+      setStatusVisible(false)
+      setPendingApproval(null)
+      setMetrics({ tokens: 0, cost: 0, latency: 0 })
+      setCacheHit(false)
+      pinnedRef.current = true
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleRenameSession() {
+    if (!threadId) return
+    const name = window.prompt("Name this session:", currentSessionName())
+    if (name == null || !name.trim()) return
+    try {
+      await renameSession(threadId, name.trim())
+      await refreshSessions()
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function currentSessionName(): string {
+    if (!threadId) return ""
+    return sessions.find((s) => s.thread_id === threadId)?.name ?? `session ${threadId.slice(0, 8)}`
+  }
 
   // Scroll-pinning: auto-scroll to the bottom only while the user is already
   // at/near the bottom. If they scroll up during generation, stop pinning so
@@ -123,8 +212,7 @@ export function ChatView() {
         (ev: ChatEvent) => {
           if (ev.type === "thread_id") {
             setThreadId(ev.thread_id)
-          } else if (ev.type === "plan") {
-            setStage("plan")
+          } else if (ev.type === "plan") {            setStage("plan")
           } else if (ev.type === "reasoning") {
             setStage("plan")
           } else if (ev.type === "thinking_delta") {
@@ -182,6 +270,7 @@ export function ChatView() {
       setStatusVisible(false)
       setStage((prev) => (prev === "error" ? "error" : "idle"))
       abortRef.current = null
+      void refreshSessions()
     }
   }
 
@@ -217,8 +306,32 @@ export function ChatView() {
             </span>
           )}
           <span className={busy ? "text-accent" : ""}>{busy ? "▮ running" : "idle"}</span>
-          {threadId && (
-            <span className="text-muted-foreground/60">· session {threadId.slice(0, 8)}</span>
+          {threadId ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className="flex max-w-44 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title="Sessions — click to switch or rename"
+                >
+                  <span className="truncate">{currentSessionName()}</span>
+                  <span aria-hidden="true" className="shrink-0 text-[9px]">▾</span>
+                </button>
+              </DropdownMenuTrigger>
+              <SessionMenuContent current={threadId} sessions={sessions} onOpen={openSession} onRename={() => void handleRenameSession()} />
+            </DropdownMenu>
+          ) : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title="Reopen a past session"
+                >
+                  <span>sessions</span>
+                  <span aria-hidden="true" className="shrink-0 text-[9px]">▾</span>
+                </button>
+              </DropdownMenuTrigger>
+              <SessionMenuContent current={null} sessions={sessions} onOpen={openSession} onRename={() => void handleRenameSession()} />
+            </DropdownMenu>
           )}
           <button
             onClick={resetSession}
