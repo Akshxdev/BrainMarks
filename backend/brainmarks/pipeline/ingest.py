@@ -9,10 +9,20 @@ from brainmarks.duplicates import minhash_sketch
 
 
 class IngestionPipeline:
-    def __init__(self, sqlite_store: SQLiteStore, vector_store: VectorStore, tagger: Optional[Tagger] = None):
+    def __init__(self, sqlite_store: SQLiteStore, vector_store: VectorStore, tagger: Optional[Tagger] = None, cache: Optional[Any] = None):
         self.sqlite_store = sqlite_store
         self.vector_store = vector_store
         self.tagger = tagger
+        self.cache = cache
+
+    def _invalidate_caches(self) -> None:
+        """P2-J5: ANY ingestion invalidates the retrieval + answer caches."""
+        if self.cache is not None:
+            try:
+                self.cache.invalidate_retrieval()
+                self.cache.invalidate_answers()
+            except Exception:
+                pass
 
     async def ingest_url(
         self,
@@ -106,6 +116,7 @@ class IngestionPipeline:
         final_bm = await self.sqlite_store.get_bookmark(bm_id)
         if final_bm is None:
             raise RuntimeError(f"Bookmark {bm_id} not found")
+        self._invalidate_caches()
         return final_bm
 
     async def ingest_text(
@@ -173,5 +184,6 @@ class IngestionPipeline:
         final_bm = await self.sqlite_store.get_bookmark(bm_id)
         if final_bm is None:
             raise RuntimeError(f"Document {bm_id} not found")
+        self._invalidate_caches()
         return final_bm
 

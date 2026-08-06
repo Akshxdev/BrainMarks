@@ -22,6 +22,7 @@ from brainmarks.mcp_server import create_mcp_server
 from brainmarks.mcp_client import McpToolRegistry, build_external_tools
 from brainmarks.traces import TraceStore, LangfuseExporter
 from brainmarks.evals import EvalStore
+from brainmarks.caches import CacheStore, CacheConfig
 from brainmarks.middleware import TokenAuthMiddleware
 
 
@@ -33,16 +34,24 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     chroma_dir = settings.data_dir / "chroma"
 
     sqlite_store = SQLiteStore(db_path)
+    cache_store = CacheStore(settings.data_dir / "caches.db")
+    cache_config = CacheConfig(
+        embedding_enabled=settings.cache_embedding,
+        retrieval_enabled=settings.cache_retrieval,
+        answer_enabled=settings.cache_answer,
+        answer_ttl_hours=settings.cache_answer_ttl_hours,
+    )
     vector_store = VectorStore(
         chroma_dir=chroma_dir,
         embedding_model_name=settings.embedding_model,
         embedding_provider=settings.embedding_provider,
         embedding_base_url=settings.embedding_base_url,
         embedding_api_key=settings.embedding_api_key,
+        cache=cache_store if settings.cache_embedding else None,
     )
     tagger = Tagger(settings)
-    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger)
-    retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store)
+    pipeline = IngestionPipeline(sqlite_store=sqlite_store, vector_store=vector_store, tagger=tagger, cache=cache_store)
+    retriever = HybridRetriever(vector_store=vector_store, sqlite_store=sqlite_store, cache=cache_store, cache_config=cache_config)
     memory_store = None
     if settings.memory_enabled:
         if settings.cognee_enabled:
@@ -200,6 +209,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.trace_store = trace_store
     app.state.langfuse_exporter = langfuse_exporter
     app.state.eval_store = eval_store
+    app.state.cache_store = cache_store
+    app.state.cache_config = cache_config
     app.state.reindex_required = False
 
     # Register routes

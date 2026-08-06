@@ -101,6 +101,10 @@ export type AdminConfig = {
   digest_topics?: string[]
   digest_interval_hours: number
   privacy_mode: string
+  cache_embedding?: boolean
+  cache_retrieval?: boolean
+  cache_answer?: boolean
+  cache_answer_ttl_hours?: number
   port?: number
   host?: string
   data_dir?: string
@@ -240,6 +244,18 @@ export async function reindexAll(): Promise<{ status: string; reindexed_count: n
     method: "POST",
   })
   if (!r.ok) throw new Error(`reindex ${r.status}`)
+  return r.json()
+}
+
+export async function getCacheStats(): Promise<{ status: string; entries: { embeddings: number; retrieval: number; answers: number } }> {
+  const r = await bmFetch(`/api/admin/caches`)
+  if (!r.ok) throw new Error(`cache stats ${r.status}`)
+  return r.json()
+}
+
+export async function clearCaches(): Promise<{ status: string; cleared: { embeddings: number; retrieval: number; answers: number } }> {
+  const r = await bmFetch(`/api/admin/caches/clear`, { method: "POST" })
+  if (!r.ok) throw new Error(`clear caches ${r.status}`)
   return r.json()
 }
 
@@ -614,6 +630,7 @@ export type ChatEvent =
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }
   | { type: "interrupt"; tool: string; args: Record<string, unknown> }
+  | { type: "cache_hit" }
   | { type: "metrics"; tokens_in: number; tokens_out: number; cost_usd: number; latency_ms: number }
   | { type: "end" }
   | { type: "error"; error: string; code?: string }

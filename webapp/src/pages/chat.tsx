@@ -30,6 +30,7 @@ export function ChatView() {
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const [metrics, setMetrics] = useState<{ tokens: number; cost: number; latency: number }>({ tokens: 0, cost: 0, latency: 0 })
+  const [cacheHit, setCacheHit] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const pinnedRef = useRef(true)
@@ -75,6 +76,7 @@ export function ChatView() {
     setPendingApproval(null)
     setStatusVisible(false)
     setMetrics({ tokens: 0, cost: 0, latency: 0 })
+    setCacheHit(false)
     pinnedRef.current = true
   }
 
@@ -149,6 +151,8 @@ export function ChatView() {
             setActiveTool(null)
           } else if (ev.type === "interrupt") {
             setPendingApproval({ tool: ev.tool, args: ev.args })
+          } else if (ev.type === "cache_hit") {
+            setCacheHit(true)
           } else if (ev.type === "metrics") {
             setMetrics((m) => ({
               tokens: m.tokens + (ev.tokens_in + ev.tokens_out),
@@ -308,6 +312,11 @@ export function ChatView() {
         <span className="text-xs text-muted-foreground">brainmarks@local:~ — agent chat</span>
         <div className="flex-1" />
         <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
+          {cacheHit && (
+            <span className="rounded bg-accent/10 px-1.5 py-0.5 font-mono text-[10px] text-accent" title="Served from the exact-answer cache — no LLM calls">
+              ⚡ cached
+            </span>
+          )}
           {metrics.tokens > 0 && (
             <span
               className="rounded bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
