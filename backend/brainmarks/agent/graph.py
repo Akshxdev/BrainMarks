@@ -686,6 +686,7 @@ async def stream_agent_events(
         if pending and pending.get("tool"):
             yield f"data: {json.dumps({'type': 'interrupt', 'tool': pending['tool'], 'args': pending.get('args') or {}})}\n\n"
         if trace:
+            trace.answer = full_answer.strip()
             trace.finish(outcome="ok")
             yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:

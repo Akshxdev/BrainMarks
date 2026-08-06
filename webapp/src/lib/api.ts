@@ -495,6 +495,7 @@ export type RunTraceData = {
   plan: string[]
   summary: string
   reasoning: string[]
+  answer: string
   tools: { name: string; latency_ms: number }[]
   tokens_in: number
   tokens_out: number
