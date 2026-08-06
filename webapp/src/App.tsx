@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { Shell, type View, type AdminSection } from "@/components/layout"
+import { useEffect, useState } from "react"
+import { Shell, ADMIN_SECTIONS, type View, type AdminSection } from "@/components/layout"
 import { AdminView } from "@/pages/admin"
 import { ChatView } from "@/pages/chat"
 import { DashboardView } from "@/pages/dashboard"
@@ -54,24 +54,57 @@ function ConnectOverlay({ onClose }: { onClose: () => void }) {
   )
 }
 
+function parseHash(hash: string): { view: View; adminSection: AdminSection } {
+  const parts = hash.replace(/^#\/?/, "").split("/")
+  const [viewPart, sectionPart] = parts
+  const view = viewPart === "library" || viewPart === "graph" || viewPart === "dashboard" || viewPart === "admin" ? viewPart : "chat"
+  const adminSection =
+    view === "admin" && ADMIN_SECTIONS.some((s) => s.id === sectionPart)
+      ? (sectionPart as AdminSection)
+      : "models"
+  return { view, adminSection }
+}
+
+function hashFor(view: View, adminSection: AdminSection): string {
+  return view === "admin" ? `#/admin/${adminSection}` : `#/${view}`
+}
+
 export default function App() {
-  const [view, setView] = useState<View>("chat")
-  const [adminSection, setAdminSection] = useState<AdminSection>("models")
+  const [view, setView] = useState<View>(() => parseHash(window.location.hash).view)
+  const [adminSection, setAdminSection] = useState<AdminSection>(() => parseHash(window.location.hash).adminSection)
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter | null>(null)
   const remote = isRemoteHost()
   const [needToken, setNeedToken] = useState(remote && !getApiToken())
 
+  function navigate(v: View, section?: AdminSection) {
+    const nextAdmin = section ?? adminSection
+    setView(v)
+    setAdminSection(nextAdmin)
+    window.location.hash = hashFor(v, nextAdmin)
+  }
+
+  // Back/forward + manual URL edits: sync state from the hash.
+  useEffect(() => {
+    function onHash() {
+      const r = parseHash(window.location.hash)
+      setView(r.view)
+      setAdminSection(r.adminSection)
+    }
+    window.addEventListener("hashchange", onHash)
+    return () => window.removeEventListener("hashchange", onHash)
+  }, [])
+
   function onGraphFilter(a: { kind: "category" | "folder"; value: string }) {
     setLibraryFilter({ [a.kind]: a.value })
-    setView("library")
+    navigate("library")
   }
 
   return (
     <Shell
       view={view}
-      onNavigate={setView}
+      onNavigate={navigate}
       adminSection={adminSection}
-      onAdminSection={setAdminSection}
+      onAdminSection={(s) => navigate("admin", s)}
     >
       {needToken && <ConnectOverlay onClose={() => setNeedToken(false)} />}
       <div className={view === "chat" ? "flex flex-1 flex-col h-full overflow-hidden" : "hidden"}>
