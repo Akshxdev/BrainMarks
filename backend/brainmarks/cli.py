@@ -114,6 +114,11 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     config_set_parser.add_argument("key", type=str, help="Configuration key")
     config_set_parser.add_argument("value", type=str, help="Configuration value")
 
+    # 'eval' subcommand
+    eval_parser = subparsers.add_parser("eval", help="Run the golden-set evaluation harness (quality gate)")
+    eval_parser.add_argument("--golden", type=str, help="Path to a golden-set JSON file (default: evals/golden_set.json)")
+    eval_parser.add_argument("--quiet", action="store_true", help="Print only the pass/fail summary")
+
     return parser.parse_args(args)
 
 
@@ -493,11 +498,45 @@ def run_config_set(key: str, value: str):
     print(f"Updated configuration: {env_key} = {value}")
 
 
+def run_eval_cli(parsed: argparse.Namespace) -> None:
+    """Run the golden-set evaluation harness — the development quality gate."""
+    import asyncio
+    from brainmarks.evals import GoldenSet, DEFAULT_GOLDEN_SET, run_eval
+
+    settings = load_settings()
+    app = create_app(settings)
+    retriever = app.state.retriever
+
+    golden = DEFAULT_GOLDEN_SET
+    if parsed.golden:
+        golden = GoldenSet(Path(parsed.golden)).load() or golden
+
+    print(f"=== BrainMarks Eval ({len(golden)} cases) ===")
+    result = asyncio.run(run_eval(settings, retriever, golden=golden))
+
+    if not parsed.quiet:
+        for case in result["cases"]:
+            status = "PASS" if case.get("passed") else "FAIL"
+            print(f"  [{status}] {case.get('question')}")
+            if not case.get("passed"):
+                print(f"         retrieval_ok={case.get('retrieval_ok')} citation_ok={case.get('citation_ok')}")
+
+    print(f"\nResult: {result['passed']}/{result['total']} passed "
+          f"({result['pass_rate'] * 100:.0f}%) in {result['latency_ms']}ms")
+    if result.get("judge_enabled") and result.get("judge_avg") is not None:
+        print(f"LLM-as-judge avg: {result['judge_avg']:.2f}")
+    if result.get("deepeval"):
+        d = result["deepeval"]
+        print(f"DeepEval: available={d.get('available')} agent_metrics={d.get('agent_metrics_enabled')} rag_metrics={d.get('rag_metrics_enabled')}")
+
+    sys.exit(0 if result["failed"] == 0 else 1)
+
+
 def main(args: Optional[List[str]] = None):
     if args is None:
         args = sys.argv[1:]
 
-    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "-h", "--help", "-v", "--version"}
+    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "eval", "-h", "--help", "-v", "--version"}
     if not args or (args[0] not in known_top_level):
         args = ["start"] + args
 
@@ -516,6 +555,8 @@ def main(args: Optional[List[str]] = None):
         run_token_show()
     elif parsed.subcommand == "mcp":
         run_mcp(parsed)
+    elif parsed.subcommand == "eval":
+        run_eval_cli(parsed)
     elif parsed.subcommand == "config":
         if parsed.config_action == "set":
             run_config_set(parsed.key, parsed.value)

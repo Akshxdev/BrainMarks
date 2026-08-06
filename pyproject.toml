@@ -58,6 +58,12 @@ langfuse = [
     "langfuse>=2.0.0",
 ]
 
+# P2-J3: optional DeepEval metric families (agent-response + RAG). The golden-set
+# harness and LLM-as-judge work without this extra; DeepEval adds metric scoring.
+deepeval = [
+    "deepeval>=1.0.0",
+]
+
 
 
 

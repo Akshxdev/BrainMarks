@@ -61,6 +61,9 @@ class UpdateConfigRequest(BaseModel):
     langfuse_host: Optional[str] = None
     langfuse_public_key: Optional[str] = None
     langfuse_secret_key: Optional[str] = None
+    eval_agent_metrics: Optional[bool] = None
+    eval_rag_metrics: Optional[bool] = None
+    eval_llm_judge: Optional[bool] = None
 
 
 @router.get("/config")
@@ -151,6 +154,9 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"LANGFUSE_HOST={new_settings.langfuse_host or ''}\n",
             f"LANGFUSE_PUBLIC_KEY={new_settings.langfuse_public_key or ''}\n",
             f"LANGFUSE_SECRET_KEY={new_settings.langfuse_secret_key or ''}\n",
+            f"EVAL_AGENT_METRICS={'true' if new_settings.eval_agent_metrics else 'false'}\n",
+            f"EVAL_RAG_METRICS={'true' if new_settings.eval_rag_metrics else 'false'}\n",
+            f"EVAL_LLM_JUDGE={'true' if new_settings.eval_llm_judge else 'false'}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")
