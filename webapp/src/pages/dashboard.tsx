@@ -67,9 +67,38 @@ function EvalCaseRow({ id, c }: { id: string; c: EvalCase }) {
 }
 
 // Per-test detail: what was asked, whether the source was found + cited, and a
-// snippet of the answer. Shared by the latest run and the history entries.
+// snippet of the answer. Also renders live-sample entries (P2-J6) — no ground
+// truth, just judge/faithfulness/relevancy scores on a real response.
 function EvalRunDetail({ result, open, onToggle, id }: { result: EvalResult; open: boolean; onToggle: () => void; id: string }) {
   const cases = result.cases ?? []
+  const isLive = result.harness === "live-sample"
+  if (isLive) {
+    return (
+      <AccordionRow
+        id={id}
+        open={open}
+        onToggle={onToggle}
+        header={
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[11px] text-foreground">
+              <span className="font-semibold text-accent">live sample</span>
+              <span className="ml-1.5 text-muted-foreground">{result.question}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2 text-[10px] text-muted-foreground">
+              {result.timestamp != null && <span>{fmtTime(result.timestamp)}</span>}
+            </span>
+          </div>
+        }
+      >
+        <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+          <span>judge <span className="text-accent/90">{result.judge_score != null ? result.judge_score.toFixed(2) : "—"}</span></span>
+          <span>faithfulness <span className="text-accent/90">{result.faithfulness != null ? result.faithfulness.toFixed(2) : "—"}</span></span>
+          <span>relevancy <span className="text-accent/90">{result.answer_relevancy != null ? result.answer_relevancy.toFixed(2) : "—"}</span></span>
+          <span>· {(result.latency_ms / 1000).toFixed(1)}s</span>
+        </div>
+      </AccordionRow>
+    )
+  }
   return (
     <AccordionRow
       id={id}
@@ -127,6 +156,7 @@ function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: Run
               {t.cost_usd > 0 && <span title="Estimated API cost">${t.cost_usd.toFixed(4)}</span>}
               <span>{(t.latency_ms / 1000).toFixed(1)}s</span>
               <span>{fmtTime(t.started_at)}</span>
+              {t.live_eval && <span className="rounded bg-accent/10 px-1 py-0.5 font-mono text-[9px] text-accent" title="Sampled live auto-eval">eval {t.live_eval.judge_score.toFixed(2)}</span>}
             </div>
           </div>
         </div>
@@ -226,6 +256,16 @@ function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: R
             <div className="truncate text-secondary-foreground">{t.thread_id.slice(0, 8)}</div>
           </div>
         </div>
+        {t.live_eval && (
+          <div className="rounded border border-accent/30 bg-accent/5 p-1.5">
+            <div className="mb-0.5 text-[9px] uppercase tracking-wider text-accent/70">live eval · sampled</div>
+            <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+              <span>judge <span className="text-accent/90">{t.live_eval.judge_score.toFixed(2)}</span></span>
+              <span>faithfulness <span className="text-accent/90">{t.live_eval.faithfulness != null ? t.live_eval.faithfulness.toFixed(2) : "—"}</span></span>
+              <span>relevancy <span className="text-accent/90">{t.live_eval.answer_relevancy != null ? t.live_eval.answer_relevancy.toFixed(2) : "—"}</span></span>
+            </div>
+          </div>
+        )}
         {t.error && <div className="text-destructive">{t.error}</div>}
       </div>
     </AccordionRow>
