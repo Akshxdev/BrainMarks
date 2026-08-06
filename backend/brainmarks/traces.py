@@ -10,6 +10,7 @@ Langfuse failure NEVER blocks the base install (degrade gracefully).
 import json
 import logging
 import time
+import uuid
 from typing import Any, Dict, List, Optional
 
 try:
@@ -41,7 +42,8 @@ def human_tool(name: str) -> str:
 class RunTrace:
     """One agent run: the frames observed plus aggregated metrics."""
 
-    def __init__(self, thread_id: str, query: str):
+    def __init__(self, thread_id: str, query: str, run_id: Optional[str] = None):
+        self.run_id = run_id or str(uuid.uuid4())
         self.thread_id = thread_id
         self.query = query
         self.started_at = time.time()
@@ -92,6 +94,7 @@ class RunTrace:
 
     def to_dict(self) -> Dict[str, Any]:
         return {
+            "run_id": self.run_id,
             "thread_id": self.thread_id,
             "query": self.query,
             "goal": self.goal,
@@ -109,18 +112,23 @@ class RunTrace:
 
 
 class TraceStore:
-    """Session-scoped run traces keyed by thread_id."""
+    """Session-scoped run traces keyed by a unique run id.
+
+    Each agent run (one message in a conversation) gets its own trace so a
+    multi-turn thread shows every turn, not just the last (#181). `thread_id`
+    is kept as a field so turns of the same conversation can be grouped.
+    """
 
     def __init__(self) -> None:
         self._traces: Dict[str, RunTrace] = {}
 
     def begin(self, thread_id: str, query: str) -> RunTrace:
         t = RunTrace(thread_id, query)
-        self._traces[thread_id] = t
+        self._traces[t.run_id] = t
         return t
 
-    def get(self, thread_id: str) -> Optional[RunTrace]:
-        return self._traces.get(thread_id)
+    def get(self, run_id: str) -> Optional[RunTrace]:
+        return self._traces.get(run_id)
 
     def list(self) -> List[Dict[str, Any]]:
         return [t.to_dict() for t in self._traces.values()]
