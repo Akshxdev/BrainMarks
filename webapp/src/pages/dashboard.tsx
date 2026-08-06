@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
 import { animate, motion } from "motion/react"
+import { AccordionRow } from "@/components/accordion-row"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, type Health, type MemoryItem, type RunTraceData, type EvalResult } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -20,60 +21,196 @@ function CountUp({ value }: { value: number }) {
   return <>{display}</>
 }
 
+function fmtTime(ts: number | undefined): string {
+  if (!ts) return ""
+  return new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+}
+
+function EvalCaseRow({ id, c }: { id: string; c: EvalCase }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <AccordionRow
+      id={id}
+      open={open}
+      onToggle={() => setOpen((o) => !o)}
+      header={
+        <div className="flex w-full items-center gap-2">
+          <span className={c.passed ? "text-success" : "text-destructive"} aria-hidden="true">
+            {c.passed ? "✓" : "✗"}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[11px] text-secondary-foreground">{c.question}</span>
+          <span className="shrink-0 text-[10px] text-muted-foreground">
+            <span className={c.retrieval_ok ? "text-success" : "text-destructive"}>{c.retrieval_ok ? "source found" : "no source"}</span>
+            {" · "}
+            <span className={c.citation_ok ? "text-success" : "text-destructive"}>{c.citation_ok ? "cited" : "no citation"}</span>
+          </span>
+        </div>
+      }
+    >
+      <div className="space-y-1">
+        {c.found && c.found.length > 0 && (
+          <div className="text-[10px] text-muted-foreground">
+            <span className="text-muted-foreground/50">found: </span>
+            <span className="break-all">{c.found.slice(0, 3).join(", ")}</span>
+          </div>
+        )}
+        {c.answer_preview && (
+          <div className="max-h-24 overflow-y-auto rounded bg-background/50 p-1.5 font-mono text-[9px] leading-snug text-muted-foreground/80 whitespace-pre-wrap">
+            {c.answer_preview}
+          </div>
+        )}
+        {c.error && <div className="text-[10px] text-destructive">{c.error}</div>}
+      </div>
+    </AccordionRow>
+  )
+}
+
 // Per-test detail: what was asked, whether the source was found + cited, and a
 // snippet of the answer. Shared by the latest run and the history entries.
-function EvalRunDetail({ result }: { result: EvalResult }) {
+function EvalRunDetail({ result, open, onToggle, id }: { result: EvalResult; open: boolean; onToggle: () => void; id: string }) {
   const cases = result.cases ?? []
-  if (cases.length === 0) {
-    return (
-      <div className="mt-1.5 border-t border-border/40 pt-1.5 text-[10px] text-muted-foreground">
-        No per-test details recorded for this run.
-      </div>
-    )
-  }
   return (
-    <div className="mt-1.5 space-y-1 border-t border-border/40 pt-1.5">
-      {cases.map((c, i) => (
-        <div key={i} className="text-[11px]">
-          <div className="flex items-start gap-1.5">
-            <span className={c.passed ? "text-success" : "text-destructive"}>{c.passed ? "✓" : "✗"}</span>
-            <span className="text-secondary-foreground">{c.question}</span>
-          </div>
-          <div className="ml-4 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
-            <span className={c.retrieval_ok ? "text-success" : "text-destructive"}>
-              {c.retrieval_ok ? "source found" : "source NOT found"}
-            </span>
-            <span className={c.citation_ok ? "text-success" : "text-destructive"}>
-              {c.citation_ok ? "cited" : "no citation"}
-            </span>
-            {c.found && c.found.length > 0 && (
-              <span className="truncate text-muted-foreground/70">found: {c.found.slice(0, 2).join(", ")}</span>
-            )}
-          </div>
-          {c.answer_preview && (
-            <div className="ml-4 mt-0.5 max-h-20 overflow-y-auto rounded bg-background/50 p-1.5 font-mono text-[9px] leading-snug text-muted-foreground/80 whitespace-pre-wrap">
-              {c.answer_preview}
-            </div>
-          )}
+    <AccordionRow
+      id={id}
+      open={open}
+      onToggle={onToggle}
+      header={
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="text-[11px] text-foreground">
+            <span className="font-semibold text-accent">{result.passed}/{result.total}</span> checks passed
+            {" · "}{Math.round(result.pass_rate * 100)}%
+          </span>
+          <span className="flex shrink-0 items-center gap-2 text-[10px] text-muted-foreground">
+            {result.judge_enabled && result.judge_avg != null && <span>judge {result.judge_avg.toFixed(2)}</span>}
+            <span>{(result.latency_ms / 1000).toFixed(1)}s</span>
+            {result.timestamp != null && <span>{fmtTime(result.timestamp)}</span>}
+          </span>
         </div>
-      ))}
-    </div>
+      }
+    >
+      {cases.length === 0 ? (
+        <div className="text-[10px] text-muted-foreground">No per-test details recorded for this run.</div>
+      ) : (
+        <div className="space-y-1">
+          {cases.map((c, i) => (
+            <EvalCaseRow key={i} id={`${id}-case-${i}`} c={c} />
+          ))}
+        </div>
+      )}
+    </AccordionRow>
   )
 }
 
 function EvalRunCard({ result }: { result: EvalResult }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="rounded border border-accent/30 bg-accent/5 p-2">
-      <div className="flex items-center gap-2 text-[11px]">
-        <span className="font-semibold text-accent">{result.passed}/{result.total} checks passed</span>
-        <span className="text-muted-foreground">· {Math.round(result.pass_rate * 100)}%</span>
-        {result.judge_enabled && result.judge_avg != null && (
-          <span className="text-muted-foreground">· judge {result.judge_avg.toFixed(2)}</span>
+    <EvalRunDetail id="eval-latest" result={result} open={open} onToggle={() => setOpen((o) => !o)} />
+  )
+}
+
+// Observability row: collapsed → query + outcome + metrics + time; expanded → human summary.
+function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: RunTraceData; open: boolean; onToggle: () => void }) {
+  const ok = t.outcome === "ok"
+  return (
+    <AccordionRow
+      id={id}
+      open={open}
+      onToggle={onToggle}
+      header={
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] font-medium text-foreground">{t.query}</div>
+            <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+              <span className={ok ? "text-success" : "text-destructive"}>{ok ? "✓ completed" : "✗ failed"}</span>
+              <span>{(t.tokens_in + t.tokens_out).toLocaleString()} tok</span>
+              {t.cost_usd > 0 && <span title="Estimated API cost">${t.cost_usd.toFixed(4)}</span>}
+              <span>{(t.latency_ms / 1000).toFixed(1)}s</span>
+              <span>{fmtTime(t.started_at)}</span>
+            </div>
+          </div>
+        </div>
+      }
+    >
+      {t.error && <div className="mb-1.5 text-[10px] text-destructive">{t.error}</div>}
+      <div className="text-[11px] leading-relaxed text-secondary-foreground/90">{t.summary}</div>
+      {t.plan.length > 0 && (
+        <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[10px] text-muted-foreground">
+          {t.plan.map((step, i) => (
+            <li key={i} className="leading-snug">{step}</li>
+          ))}
+        </ol>
+      )}
+    </AccordionRow>
+  )
+}
+
+// Traceability row: collapsed → query + outcome + thread + time; expanded → raw trace detail.
+function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: RunTraceData; open: boolean; onToggle: () => void }) {
+  const ok = t.outcome === "ok"
+  return (
+    <AccordionRow
+      id={id}
+      open={open}
+      onToggle={onToggle}
+      header={
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] text-foreground">{t.query}</div>
+            <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
+              <span className={ok ? "text-success" : "text-destructive"}>{ok ? "✓" : "✗"}</span>
+              <span>{t.tools.length} tool call{t.tools.length === 1 ? "" : "s"}</span>
+              <span>{fmtTime(t.started_at)}</span>
+            </div>
+          </div>
+          <span className="shrink-0 font-mono text-[9px] text-muted-foreground/60">{t.thread_id.slice(0, 8)}</span>
+        </div>
+      }
+    >
+      <div className="space-y-2 font-mono text-[10px] text-muted-foreground">
+        {t.plan.length > 0 && (
+          <div>
+            <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">steps</div>
+            <ol className="list-inside list-decimal space-y-0.5">
+              {t.plan.map((step, i) => (
+                <li key={i} className="leading-snug">{step}</li>
+              ))}
+            </ol>
+          </div>
         )}
-        <span className="text-muted-foreground">· {(result.latency_ms / 1000).toFixed(1)}s</span>
+        {t.tools.length > 0 && (
+          <div>
+            <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">tool calls</div>
+            <ul className="space-y-0.5">
+              {t.tools.map((tool, i) => (
+                <li key={i} className="flex justify-between gap-2">
+                  <span className="text-accent/80">▸ {tool.name}</span>
+                  <span className="shrink-0">{tool.latency_ms}ms</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-4">
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">tokens</div>
+            <div className="text-secondary-foreground">{(t.tokens_in + t.tokens_out).toLocaleString()}</div>
+          </div>
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">cost</div>
+            <div className="text-secondary-foreground">${t.cost_usd.toFixed(5)}</div>
+          </div>
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">latency</div>
+            <div className="text-secondary-foreground">{(t.latency_ms / 1000).toFixed(2)}s</div>
+          </div>
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">thread</div>
+            <div className="truncate text-secondary-foreground">{t.thread_id.slice(0, 8)}</div>
+          </div>
+        </div>
+        {t.error && <div className="text-destructive">{t.error}</div>}
       </div>
-      <EvalRunDetail result={result} />
-    </div>
+    </AccordionRow>
   )
 }
 
@@ -91,6 +228,7 @@ export function DashboardView() {
   const [digesting, setDigesting] = useState(false)
   const [digestProgress, setDigestProgress] = useState<string>("")
   const [traces, setTraces] = useState<RunTraceData[]>([])
+  const [expandedObs, setExpandedObs] = useState<string | null>(null)
   const [expandedTrace, setExpandedTrace] = useState<string | null>(null)
   const [expandedEval, setExpandedEval] = useState<number | null>(null)
   const [evals, setEvals] = useState<EvalResult[]>([])
@@ -423,27 +561,17 @@ export function DashboardView() {
                     No runs yet — every agent run is traced locally (session-scoped). Ask something in Chat.
                   </p>
                 ) : (
-                  <ul className="space-y-2">
-                    {traces.map((t) => {
-                      const ok = t.outcome === "ok"
-                      return (
-                        <li key={t.run_id} className="rounded border border-border/50 bg-muted/20 px-3 py-2">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0 flex-1">
-                              <div className="text-[13px] font-medium text-foreground">{t.query}</div>
-                              <div className="mt-0.5 text-[11px] leading-relaxed text-secondary-foreground/90">{t.summary}</div>
-                            </div>
-                            <div className="flex shrink-0 flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
-                              <span className={ok ? "text-success" : "text-destructive"}>{ok ? "✓ completed" : "✗ failed"}</span>
-                              <span>{(t.latency_ms / 1000).toFixed(1)}s</span>
-                              <span title="Estimated API cost">{t.cost_usd > 0 ? `$${t.cost_usd.toFixed(4)} API cost` : "free"}</span>
-                            </div>
-                          </div>
-                          {t.error && <div className="mt-1 text-[10px] text-destructive">{t.error}</div>}
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+                    {traces.map((t) => (
+                      <RunAccordion
+                        key={t.run_id}
+                        id={`obs-${t.run_id}`}
+                        trace={t}
+                        open={expandedObs === t.run_id}
+                        onToggle={() => setExpandedObs(expandedObs === t.run_id ? null : t.run_id)}
+                      />
+                    ))}
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -466,67 +594,17 @@ export function DashboardView() {
                     No traces yet — every agent run is traced locally (session-scoped). Ask something in Chat.
                   </p>
                 ) : (
-                  <ul className="space-y-2">
-                    {traces.map((t) => {
-                      const open = expandedTrace === t.run_id
-                      return (
-                        <li key={t.run_id} className="rounded border border-border/50 bg-muted/20 px-3 py-2">
-                          <button
-                            onClick={() => setExpandedTrace(open ? null : t.run_id)}
-                            className="flex w-full items-center justify-between gap-2 text-left"
-                          >
-                            <span className="truncate text-[12px] text-foreground">{t.query}</span>
-                            <span className="shrink-0 text-[10px] text-muted-foreground">{t.thread_id.slice(0, 8)}</span>
-                          </button>
-                          {open && (
-                            <div className="mt-2 space-y-2 border-t border-border/40 pt-2 font-mono text-[10px] text-muted-foreground">
-                              {t.plan.length > 0 && (
-                                <div>
-                                  <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">steps</div>
-                                  <ol className="list-inside list-decimal space-y-0.5">
-                                    {t.plan.map((step, i) => (
-                                      <li key={i} className="leading-snug">{step}</li>
-                                    ))}
-                                  </ol>
-                                </div>
-                              )}
-                              {t.tools.length > 0 && (
-                                <div>
-                                  <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">tool calls</div>
-                                  <ul className="space-y-0.5">
-                                    {t.tools.map((tool, i) => (
-                                      <li key={i} className="flex justify-between gap-2">
-                                        <span className="text-accent/80">▸ {tool.name}</span>
-                                        <span className="shrink-0">{tool.latency_ms}ms</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                </div>
-                              )}
-                              <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-4">
-                                <div>
-                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">tokens</div>
-                                  <div className="text-secondary-foreground">{(t.tokens_in + t.tokens_out).toLocaleString()}</div>
-                                </div>
-                                <div>
-                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">cost</div>
-                                  <div className="text-secondary-foreground">${t.cost_usd.toFixed(5)}</div>
-                                </div>
-                                <div>
-                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">latency</div>
-                                  <div className="text-secondary-foreground">{(t.latency_ms / 1000).toFixed(2)}s</div>
-                                </div>
-                                <div>
-                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">thread</div>
-                                  <div className="truncate text-secondary-foreground">{t.thread_id.slice(0, 8)}</div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+                    {traces.map((t) => (
+                      <TraceAccordion
+                        key={t.run_id}
+                        id={`trace-${t.run_id}`}
+                        trace={t}
+                        open={expandedTrace === t.run_id}
+                        onToggle={() => setExpandedTrace(expandedTrace === t.run_id ? null : t.run_id)}
+                      />
+                    ))}
+                  </div>
                 )}
               </CardContent>
             </Card>
@@ -557,29 +635,11 @@ export function DashboardView() {
                     No eval runs yet — run the golden-set harness, or use <code>brainmarks eval</code> from the CLI.
                   </p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {evals.slice(-5).reverse().map((e, i) => {
-                      const open = expandedEval === i
-                      return (
-                        <li key={i} className="rounded border border-border/50 bg-muted/20 px-2 py-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] text-muted-foreground">
-                              {e.passed}/{e.total} checks passed · {Math.round(e.pass_rate * 100)}%
-                              {e.judge_avg != null && <span> · judge {e.judge_avg.toFixed(2)}</span>}
-                              {e.timestamp && <span> · {new Date(e.timestamp * 1000).toLocaleString()}</span>}
-                            </span>
-                            <button
-                              onClick={() => setExpandedEval(open ? null : i)}
-                              className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/10 hover:text-accent"
-                            >
-                              {open ? "▾ hide details" : "▸ show details"}
-                            </button>
-                          </div>
-                          {open && <EvalRunDetail result={e} />}
-                        </li>
-                      )
-                    })}
-                  </ul>
+                  <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+                    {evals.slice(-5).reverse().map((e, i) => (
+                      <EvalRunDetail key={i} id={`eval-${i}`} result={e} open={expandedEval === i} onToggle={() => setExpandedEval(expandedEval === i ? null : i)} />
+                    ))}
+                  </div>
                 )}
               </CardContent>
             </Card>
