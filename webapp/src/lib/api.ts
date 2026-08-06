@@ -532,6 +532,7 @@ export type ChatEvent =
   | { type: "tool_start"; tool: string }
   | { type: "tool_end"; tool: string }
   | { type: "interrupt"; tool: string; args: Record<string, unknown> }
+  | { type: "metrics"; tokens_in: number; tokens_out: number; cost_usd: number; latency_ms: number }
   | { type: "end" }
   | { type: "error"; error: string; code?: string }
 
