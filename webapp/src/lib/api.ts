@@ -471,6 +471,77 @@ export async function listTags(): Promise<string[]> {
 
 export type MemoryItem = { id: string; text: string; created_at?: string }
 
+export type RunTraceData = {
+  thread_id: string
+  query: string
+  goal: string
+  plan: string[]
+  reasoning: string[]
+  tools: { name: string; latency_ms: number }[]
+  tokens_in: number
+  tokens_out: number
+  cost_usd: number
+  latency_ms: number
+  outcome: string
+  error?: string | null
+  started_at: number
+}
+
+export type EvalResult = {
+  harness: string
+  total: number
+  passed: number
+  failed: number
+  pass_rate: number
+  latency_ms: number
+  cases: { question: string; passed: boolean; retrieval_ok: boolean; citation_ok: boolean }[]
+  judge_enabled?: boolean
+  judge_avg?: number | null
+  timestamp?: number
+}
+
+export async function listTraces(): Promise<RunTraceData[]> {
+  const r = await bmFetch(`/api/traces`)
+  if (!r.ok) throw new Error(`traces ${r.status}`)
+  const data = await r.json()
+  return data.traces ?? []
+}
+
+export async function getTrace(id: string): Promise<RunTraceData> {
+  const r = await bmFetch(`/api/traces/${encodeURIComponent(id)}`)
+  if (!r.ok) throw new Error(`trace ${r.status}`)
+  return r.json()
+}
+
+export async function clearTraces(): Promise<number> {
+  const r = await bmFetch(`/api/traces`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`clear traces ${r.status}`)
+  const data = await r.json()
+  return data.cleared ?? 0
+}
+
+export async function runEvals(): Promise<EvalResult> {
+  const r = await bmFetch(`/api/evals/run`, { method: "POST" })
+  if (!r.ok) {
+    const err = await r.json().catch(() => null)
+    throw new Error(err?.detail ?? `eval ${r.status}`)
+  }
+  return r.json()
+}
+
+export async function listEvals(): Promise<EvalResult[]> {
+  const r = await bmFetch(`/api/evals`)
+  if (!r.ok) throw new Error(`evals ${r.status}`)
+  const data = await r.json()
+  return data.results ?? []
+}
+
+export async function clearEvals(): Promise<number> {
+  const r = await bmFetch(`/api/evals`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`clear evals ${r.status}`)
+  const data = await r.json()
+  return data.cleared ?? 0
+}
 export async function getMemories(): Promise<MemoryItem[]> {
   const r = await bmFetch(`/api/memory`)
   if (!r.ok) throw new Error(`memory ${r.status}`)

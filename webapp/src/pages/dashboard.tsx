@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, getDigestStatus, type Health, type MemoryItem } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, type Health, type MemoryItem, type RunTraceData, type EvalResult } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -33,6 +33,11 @@ export function DashboardView() {
   const [digestBody, setDigestBody] = useState<string>("")
   const [digesting, setDigesting] = useState(false)
   const [digestProgress, setDigestProgress] = useState<string>("")
+  const [traces, setTraces] = useState<RunTraceData[]>([])
+  const [expandedTrace, setExpandedTrace] = useState<string | null>(null)
+  const [evals, setEvals] = useState<EvalResult[]>([])
+  const [evalRun, setEvalRun] = useState<EvalResult | null>(null)
+  const [runningEval, setRunningEval] = useState(false)
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
@@ -47,7 +52,57 @@ export function DashboardView() {
       .catch(() => setBookmarks({ total: 0, active: 0, dead: 0 }))
     getMemories().then(setMemories).catch(() => setMemories([]))
     listDigests().then(setDigests).catch(() => setDigests([]))
+    void loadTraces()
+    void loadEvals()
   }, [])
+
+  async function loadTraces() {
+    try {
+      setTraces(await listTraces())
+    } catch {
+      setTraces([])
+    }
+  }
+
+  async function loadEvals() {
+    try {
+      setEvals(await listEvals())
+    } catch {
+      setEvals([])
+    }
+  }
+
+  async function handleClearTraces() {
+    try {
+      await clearTraces()
+      setTraces([])
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleRunEval() {
+    setRunningEval(true)
+    try {
+      const result = await runEvals()
+      setEvalRun(result)
+      await loadEvals()
+    } catch {
+      setEvalRun({ harness: "golden-set", total: 0, passed: 0, failed: 1, pass_rate: 0, latency_ms: 0, cases: [] })
+    } finally {
+      setRunningEval(false)
+    }
+  }
+
+  async function handleClearEvals() {
+    try {
+      await clearEvals()
+      setEvals([])
+      setEvalRun(null)
+    } catch {
+      /* ignore */
+    }
+  }
 
   async function pollDigestStatus() {
     let running = true
@@ -290,6 +345,104 @@ export function DashboardView() {
                   <div className="max-h-64 overflow-y-auto rounded border border-accent/30 bg-accent/5 p-3 font-mono text-[11px] text-secondary-foreground whitespace-pre-wrap">
                     {digestBody}
                   </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Runs & Observability (P2-J4) */}
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.35 }}>
+            <Card className="mt-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Runs &amp; Observability</CardTitle>
+                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0}>
+                    End session
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {traces.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No runs yet — every agent run is traced locally (session-scoped). Ask something in Chat.
+                  </p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {traces.map((t) => (
+                      <li key={t.thread_id} className="rounded border border-border/50 bg-muted/20 px-2 py-1.5">
+                        <button
+                          className="w-full text-left text-xs"
+                          onClick={() => setExpandedTrace(expandedTrace === t.thread_id ? null : t.thread_id)}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-foreground">{t.query}</span>
+                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                              {t.outcome} · {t.tokens_in + t.tokens_out} tok · ${t.cost_usd.toFixed(4)} · {(t.latency_ms / 1000).toFixed(1)}s · {t.thread_id.slice(0, 8)}
+                            </span>
+                          </div>
+                        </button>
+                        {expandedTrace === t.thread_id && (
+                          <div className="mt-1.5 border-t border-border/40 pt-1.5 font-mono text-[10px] text-muted-foreground">
+                            {t.plan.length > 0 && <div className="text-accent/80">plan: {t.plan.join(" → ")}</div>}
+                            {t.tools.length > 0 && (
+                              <div>
+                                tools: {t.tools.map((tool) => `${tool.name}(${tool.latency_ms}ms)`).join(", ")}
+                              </div>
+                            )}
+                            {t.reasoning.length > 0 && <div className="italic">reasoning: {t.reasoning.join(" ").slice(0, 200)}</div>}
+                            {t.error && <div className="text-destructive">error: {t.error}</div>}
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Evaluations (P2-J4) */}
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
+            <Card className="mt-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Evaluations</CardTitle>
+                  <div className="flex gap-1.5">
+                    <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearEvals()} disabled={evals.length === 0}>
+                      Clear
+                    </Button>
+                    <Button size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleRunEval()} disabled={runningEval}>
+                      {runningEval ? "Running…" : "Run evals"}
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {evalRun && (
+                  <div className="rounded border border-accent/30 bg-accent/5 p-2 text-[11px]">
+                    <span className="font-semibold text-accent">
+                      {evalRun.passed}/{evalRun.total} passed ({Math.round(evalRun.pass_rate * 100)}%)
+                    </span>
+                    {evalRun.judge_enabled && evalRun.judge_avg != null && (
+                      <span className="ml-2 text-muted-foreground">judge avg: {evalRun.judge_avg.toFixed(2)}</span>
+                    )}
+                    <span className="ml-2 text-muted-foreground">{evalRun.latency_ms}ms</span>
+                  </div>
+                )}
+                {evals.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No eval runs yet — run the golden-set harness, or use <code>brainmarks eval</code> from the CLI.
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {evals.slice(-5).reverse().map((e, i) => (
+                      <li key={i} className="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span>{e.passed}/{e.total} passed</span>
+                        <span>{Math.round(e.pass_rate * 100)}%</span>
+                        {e.judge_avg != null && <span>judge {e.judge_avg.toFixed(2)}</span>}
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </CardContent>
             </Card>
