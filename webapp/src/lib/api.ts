@@ -488,6 +488,16 @@ export type RunTraceData = {
   started_at: number
 }
 
+export type EvalCase = {
+  question: string
+  passed: boolean
+  retrieval_ok: boolean
+  citation_ok: boolean
+  found?: string[]
+  answer_preview?: string
+  error?: string | null
+}
+
 export type EvalResult = {
   harness: string
   total: number
@@ -495,8 +505,7 @@ export type EvalResult = {
   failed: number
   pass_rate: number
   latency_ms: number
-  cases: { question: string; passed: boolean; retrieval_ok: boolean; citation_ok: boolean }[]
-  checks?: { question: string; passed: boolean; retrieval_ok: boolean; citation_ok: boolean }[]
+  cases: EvalCase[]
   judge_enabled?: boolean
   judge_avg?: number | null
   timestamp?: number
