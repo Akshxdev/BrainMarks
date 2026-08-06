@@ -488,6 +488,7 @@ export async function listTags(): Promise<string[]> {
 export type MemoryItem = { id: string; text: string; created_at?: string }
 
 export type RunTraceData = {
+  run_id: string
   thread_id: string
   query: string
   goal: string
