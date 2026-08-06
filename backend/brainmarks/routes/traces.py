@@ -18,13 +18,13 @@ async def list_traces(request: Request):
     return {"traces": trace_store.list()}
 
 
-@router.get("/{thread_id}", response_model=dict)
-async def get_trace(thread_id: str, request: Request):
-    """GET /api/traces/{thread_id} — a single run trace (for the Dashboard expandable view)."""
+@router.get("/{run_id}", response_model=dict)
+async def get_trace(run_id: str, request: Request):
+    """GET /api/traces/{run_id} — a single run trace (for the Dashboard expandable view)."""
     trace_store = getattr(request.app.state, "trace_store", None)
     if trace_store is None:
         return {}
-    trace = trace_store.get(thread_id)
+    trace = trace_store.get(run_id)
     return trace.to_dict() if trace else {}
 
 

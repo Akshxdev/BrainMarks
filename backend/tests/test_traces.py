@@ -17,6 +17,7 @@ def test_trace_records_run_events():
     t.finish()
 
     d = t.to_dict()
+    assert d["run_id"]
     assert d["thread_id"] == "t1"
     assert d["query"] == "what topics"
     assert d["plan"] == ["search_bookmarks", "synthesize"]
@@ -26,6 +27,22 @@ def test_trace_records_run_events():
     assert d["outcome"] == "ok"
     assert d["cost_usd"] > 0
     assert d["latency_ms"] >= 0
+
+
+def test_same_thread_keeps_every_turn():
+    """Multi-turn conversation: each message is its own trace, no overwrite (#181)."""
+    s = TraceStore()
+    first = s.begin("thread-1", "first question")
+    second = s.begin("thread-1", "second question")
+    traces = s.list()
+    assert len(traces) == 2
+    assert {t["query"] for t in traces} == {"first question", "second question"}
+    assert {t["run_id"] for t in traces} == {first.run_id, second.run_id}
+    assert all(t["thread_id"] == "thread-1" for t in traces)
+    first_fetched = s.get(first.run_id)
+    second_fetched = s.get(second.run_id)
+    assert first_fetched is not None and first_fetched.query == "first question"
+    assert second_fetched is not None and second_fetched.query == "second question"
 
 
 def test_trace_error_outcome():
