@@ -1,0 +1,17 @@
+[
+  {
+    "question": "What is a vector database?",
+    "expected_sources": ["pinecone.io/learn/vector-database"],
+    "answer_hint": "indexes and stores vector embeddings for similarity search"
+  },
+  {
+    "question": "What does FastAPI do?",
+    "expected_sources": ["fastapi.tiangolo.com"],
+    "answer_hint": "web framework for building APIs with Python"
+  },
+  {
+    "question": "Explain Python strings.",
+    "expected_sources": ["docs.python.org"],
+    "answer_hint": "immutable sequences of characters"
+  }
+]
