@@ -1102,8 +1102,11 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   )}
                 </CardContent>
               </Card>
+              </>
+              )}
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              {section === "caching" && (
+              <Card id="sec-caching" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Caching (cost optimization)</CardTitle>
                 </CardHeader>
@@ -1155,8 +1158,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   </div>
                 </CardContent>
               </Card>
+              )}
 
-              <Card className="mt-6 border-t-2 border-t-accent/30">
+              {section === "evaluations" && (
+              <Card id="sec-evaluations" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Evaluations</CardTitle>
                 </CardHeader>
@@ -1209,7 +1214,6 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   </div>
                 </CardContent>
               </Card>
-              </>
               )}
 
               {section === "permissions" && (

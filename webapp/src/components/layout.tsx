@@ -12,6 +12,8 @@ export type AdminSection =
   | "privacy"
   | "remote"
   | "mcp"
+  | "evaluations"
+  | "caching"
   | "maintenance"
   | "permissions"
   | "danger"
@@ -30,6 +32,8 @@ export const ADMIN_SECTIONS: { id: AdminSection; label: string }[] = [
   { id: "privacy", label: "Privacy" },
   { id: "remote", label: "Remote" },
   { id: "mcp", label: "MCP" },
+  { id: "evaluations", label: "Evaluations" },
+  { id: "caching", label: "Caching" },
   { id: "maintenance", label: "Maintenance" },
   { id: "permissions", label: "Permissions" },
   { id: "danger", label: "Danger" },
