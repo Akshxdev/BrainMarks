@@ -64,6 +64,7 @@ class UpdateConfigRequest(BaseModel):
     eval_agent_metrics: Optional[bool] = None
     eval_rag_metrics: Optional[bool] = None
     eval_llm_judge: Optional[bool] = None
+    eval_live_sampling: Optional[str] = None
     cache_embedding: Optional[bool] = None
     cache_retrieval: Optional[bool] = None
     cache_answer: Optional[bool] = None
@@ -160,6 +161,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"EVAL_AGENT_METRICS={'true' if new_settings.eval_agent_metrics else 'false'}\n",
             f"EVAL_RAG_METRICS={'true' if new_settings.eval_rag_metrics else 'false'}\n",
             f"EVAL_LLM_JUDGE={'true' if new_settings.eval_llm_judge else 'false'}\n",
+            f"EVAL_LIVE_SAMPLING={new_settings.eval_live_sampling}\n",
             f"CACHE_EMBEDDING={'true' if new_settings.cache_embedding else 'false'}\n",
             f"CACHE_RETRIEVAL={'true' if new_settings.cache_retrieval else 'false'}\n",
             f"CACHE_ANSWER={'true' if new_settings.cache_answer else 'false'}\n",
