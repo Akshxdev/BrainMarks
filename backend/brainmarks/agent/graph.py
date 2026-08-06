@@ -25,6 +25,7 @@ from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.tools import create_memory_tools
 from brainmarks.permissions import is_mutating, check_permission, REQUIRES_APPROVAL, USER_DENIED
 from brainmarks.traces import estimate_cost
+from brainmarks.caches import LIVE_TOOLS
 
 
 PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
@@ -552,13 +553,38 @@ async def stream_agent_events(
     sqlite_store: Optional[Any] = None,
     trace_store: Optional[Any] = None,
     langfuse_exporter: Optional[Any] = None,
+    cache_store: Optional[Any] = None,
+    cache_config: Optional[Any] = None,
 ) -> AsyncGenerator[str, None]:
     """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing.
 
     When `trace_store` is provided, the run is traced (P2-J1) and optionally
-    exported to Langfuse on completion."""
+    exported to Langfuse on completion. When `cache_store` is provided, the
+    exact-answer cache (P2-J5-C) is consulted on start and populated on finish
+    (only when the run did not use live tools)."""
     if not thread_id:
         thread_id = str(uuid.uuid4())
+
+    # P2-J5-C: exact-answer cache — serve a prior good answer for an identical question.
+    cache_hit = False
+    answer_cache = None
+    if cache_store is not None and cache_config is not None and cache_config.answer_enabled:
+        from brainmarks.caches import normalize_question
+        answer_cache = cache_store.get_answer(normalize_question(query))
+    if answer_cache is not None:
+        cache_hit = True
+        # Serve the cached run result as SSE frames (plan + answer), flagged as a cache hit.
+        yield f"data: {json.dumps({'type': 'thread_id', 'thread_id': thread_id})}\n\n"
+        cached_plan = answer_cache.get("plan") or ["synthesize answer"]
+        cached_answer = answer_cache.get("answer") or ""
+        cached_goal = answer_cache.get("goal") or query
+        yield f"data: {json.dumps({'type': 'plan', 'goal': cached_goal, 'steps': cached_plan})}\n\n"
+        yield f"data: {json.dumps({'type': 'cache_hit'})}\n\n"
+        # Emit the answer in chunks so the UI streams it like a normal response.
+        for chunk in _chunk_text(cached_answer, 60):
+            yield f"data: {json.dumps({'type': 'token', 'content': chunk})}\n\n"
+        yield f"data: {json.dumps({'type': 'end'})}\n\n"
+        return
 
     trace = trace_store.begin(thread_id, query) if trace_store else None
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
@@ -578,6 +604,9 @@ async def stream_agent_events(
         "plan": plan["steps"],
         "goal": plan["goal"]
     }
+
+    used_live_tools = False
+    full_answer = ""
 
     try:
         yield f"data: {json.dumps({'type': 'thread_id', 'thread_id': thread_id})}\n\n"
@@ -602,6 +631,7 @@ async def stream_agent_events(
                         content = chunk.content
                         if isinstance(content, str) and content:
                             tokens_emitted = True
+                            full_answer += content
                             if trace:
                                 trace.tokens_out += 1
                             yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
@@ -612,6 +642,7 @@ async def stream_agent_events(
                     content = getattr(msg, "content", "") or ""
                     if isinstance(content, str) and content:
                         tokens_emitted = True
+                        full_answer += content
                         if trace:
                             trace.tokens_out += max(1, len(content) // 4)
                         yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
@@ -638,6 +669,8 @@ async def stream_agent_events(
                 args = event.get("data", {}).get("input", {}) or {}
                 if not isinstance(args, dict):
                     args = {}
+                if tool_name in LIVE_TOOLS:
+                    used_live_tools = True
                 if trace:
                     trace.tool_start(tool_name)
                 # Structured tool rationale (never raw chain-of-thought), emitted before tool_start
@@ -657,6 +690,15 @@ async def stream_agent_events(
             yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
+        # P2-J5-C: store the answer only for RAG-only runs (no live tools) when caching is on.
+        if (cache_store is not None and cache_config is not None and cache_config.answer_enabled
+                and not used_live_tools and full_answer.strip()):
+            from brainmarks.caches import normalize_question
+            cache_store.set_answer(
+                normalize_question(query),
+                {"answer": full_answer, "plan": plan["steps"], "goal": plan["goal"]},
+                cache_config.answer_ttl_hours,
+            )
         yield f"data: {json.dumps({'type': 'end'})}\n\n"
     except Exception as e:
         logging.getLogger(__name__).exception("chat stream failed")
@@ -665,3 +707,8 @@ async def stream_agent_events(
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
         yield f"data: {json.dumps(friendly_error_message(e))}\n\n"
+
+
+def _chunk_text(text: str, size: int = 60) -> List[str]:
+    """Split text into small chunks for streaming SSE token frames."""
+    return [text[i:i + size] for i in range(0, len(text), size)]

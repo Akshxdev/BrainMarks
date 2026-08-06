@@ -46,9 +46,11 @@ class LocalSentenceTransformerEmbedding(BaseEmbedding):
 class HybridRetriever:
     session_index: Any = None
 
-    def __init__(self, vector_store: VectorStore, sqlite_store: SQLiteStore):
+    def __init__(self, vector_store: VectorStore, sqlite_store: SQLiteStore, cache: Optional[Any] = None, cache_config: Optional[Any] = None):
         self.vector_store = vector_store
         self.sqlite_store = sqlite_store
+        self.cache = cache
+        self.cache_config = cache_config
         self._init_vector_index()
 
     def _init_vector_index(self) -> None:
@@ -110,6 +112,18 @@ class HybridRetriever:
         filters: Optional[Dict[str, Any]] = None,
         rrf_k: int = 60
     ) -> List[Dict[str, Any]]:
+        # P2-J5-B: retrieval result cache (query + filters -> results). Saves the
+        # embedding + vector/BM25 stage; the agent still runs and synthesizes.
+        cache_hit = None
+        if self.cache is not None and self.cache_config is not None and self.cache_config.retrieval_enabled:
+            from brainmarks.caches import stable_hash
+            key = stable_hash(query, filters or {}, top_k, dedupe_by_parent)
+            hit = self.cache.get_retrieval(key)
+            if hit is not None:
+                cache_hit = hit
+        if cache_hit is not None:
+            return cache_hit
+
         target_k = max(top_k * 3, 20)
 
         # 1. Vector index retriever (dense)
@@ -197,5 +211,10 @@ class HybridRetriever:
 
             if len(results) >= top_k:
                 break
+
+        if self.cache is not None and self.cache_config is not None and self.cache_config.retrieval_enabled:
+            from brainmarks.caches import stable_hash
+            key = stable_hash(query, filters or {}, top_k, dedupe_by_parent)
+            self.cache.set_retrieval(key, results, self.cache_config.answer_ttl_hours)
 
         return results

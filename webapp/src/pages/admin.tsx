@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, type McpServerConfig, type CategoryInfo } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo } from "@/lib/api"
 import { isReadOnly } from "@/lib/remote"
 
 const PROVIDERS = [
@@ -55,6 +55,12 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [digestEnabled, setDigestEnabled] = useState<boolean>(false)
   const [digestTopics, setDigestTopics] = useState<string>("")
   const [digestInterval, setDigestInterval] = useState<number>(168)
+  const [cacheEmbedding, setCacheEmbedding] = useState<boolean>(true)
+  const [cacheRetrieval, setCacheRetrieval] = useState<boolean>(true)
+  const [cacheAnswer, setCacheAnswer] = useState<boolean>(true)
+  const [cacheTtlHours, setCacheTtlHours] = useState<number>(24)
+  const [cacheStats, setCacheStats] = useState<{ embeddings: number; retrieval: number; answers: number }>({ embeddings: 0, retrieval: 0, answers: 0 })
+  const [clearingCache, setClearingCache] = useState(false)
   const [newServerName, setNewServerName] = useState("")
   const [newServerUrl, setNewServerUrl] = useState("")
   const [newServerAuth, setNewServerAuth] = useState("")
@@ -86,7 +92,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
-      digestEnabled, digestTopics, digestInterval,
+      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
       categories.map((c) => c.name),
     ])
     setDirty(false)
@@ -102,7 +108,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
-      digestEnabled, digestTopics, digestInterval,
+      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
       categories.map((c) => c.name),
     ])
     setDirty(current !== snapshotRef.current)
@@ -142,7 +148,12 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setDigestEnabled(cfg.digest_enabled ?? false)
         setDigestTopics((cfg.digest_topics ?? []).join(", "))
         setDigestInterval(cfg.digest_interval_hours ?? 168)
+        setCacheEmbedding(cfg.cache_embedding ?? true)
+        setCacheRetrieval(cfg.cache_retrieval ?? true)
+        setCacheAnswer(cfg.cache_answer ?? true)
+        setCacheTtlHours(cfg.cache_answer_ttl_hours ?? 24)
         if (cfg.tagging_enabled) void loadCategories()
+        void loadCacheStats()
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -242,6 +253,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         digest_topics: digestTopics.split(",").map((t) => t.trim()).filter(Boolean),
         digest_interval_hours: digestInterval,
         privacy_mode: strict ? "strict" : "disabled",
+        cache_embedding: cacheEmbedding,
+        cache_retrieval: cacheRetrieval,
+        cache_answer: cacheAnswer,
+        cache_answer_ttl_hours: cacheTtlHours,
       })
       setSaved(true)
       if (res.llm_api_key) setHasExistingKey(true)
@@ -255,7 +270,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         mcpHttpEnabled, mcpPort, mcpServers,
         strict, backendUrl, toolPolicies,
         probeEnabled, probeInterval,
-        digestEnabled, digestTopics, digestInterval,
+        digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
         categories.map((c) => c.name),
       ])
       setDirty(false)
@@ -288,6 +303,28 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
 
   const selectedPreset = PROVIDERS.find((p) => p.id === provider)
   const isCloudSelected = selectedPreset?.isCloud ?? false
+
+  async function loadCacheStats() {
+    try {
+      const s = await getCacheStats()
+      setCacheStats(s.entries ?? { embeddings: 0, retrieval: 0, answers: 0 })
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function handleClearCaches() {
+    setClearingCache(true)
+    try {
+      const res = await clearCaches()
+      setCacheStats({ embeddings: 0, retrieval: 0, answers: 0 })
+      setStatusMsg(`Caches cleared (${res.cleared.embeddings} embeddings, ${res.cleared.retrieval} retrieval, ${res.cleared.answers} answers).`)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Failed to clear caches")
+    } finally {
+      setClearingCache(false)
+    }
+  }
 
   const selectedEmbPreset = EMBEDDING_PROVIDERS.find((p) => p.id === embeddingProvider)
   const isEmbCloudSelected = selectedEmbPreset?.isCloud ?? false
@@ -1044,6 +1081,59 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       />
                     </div>
                   )}
+                </CardContent>
+              </Card>
+
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Caching (cost optimization)</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Transparent, quality-preserving caches reduce LLM/embedding spend for repeated work. All local (SQLite); nothing leaves your machine.
+                  </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">Embedding cache</div>
+                        <div className="text-xs text-muted-foreground">Reuse embeddings for repeated text (saves cloud-embedding cost + latency)</div>
+                      </div>
+                      <Switch aria-label="Embedding cache" checked={cacheEmbedding} onCheckedChange={setCacheEmbedding} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">Retrieval cache</div>
+                        <div className="text-xs text-muted-foreground">Cache search results for repeated queries (TTL + cleared on new content)</div>
+                      </div>
+                      <Switch aria-label="Retrieval cache" checked={cacheRetrieval} onCheckedChange={setCacheRetrieval} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">Exact-answer cache</div>
+                        <div className="text-xs text-muted-foreground">Serve a prior good answer for an identical question (skips the whole run; not used when live tools run)</div>
+                      </div>
+                      <Switch aria-label="Exact-answer cache" checked={cacheAnswer} onCheckedChange={setCacheAnswer} />
+                    </div>
+                    {cacheAnswer && (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Answer cache TTL (hours)</Label>
+                        <Input
+                          type="number"
+                          value={cacheTtlHours}
+                          onChange={(e) => setCacheTtlHours(parseInt(e.target.value) || 24)}
+                          className="w-40 bg-muted/30 text-xs"
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between border-t border-border/40 pt-3">
+                    <span className="text-[11px] text-muted-foreground/80">
+                      entries: {cacheStats.embeddings} embeddings · {cacheStats.retrieval} retrieval · {cacheStats.answers} answers
+                    </span>
+                    <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleClearCaches()} disabled={clearingCache}>
+                      {clearingCache ? "Clearing…" : "Clear caches"}
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
               </>
