@@ -139,6 +139,9 @@ class Settings(BaseModel):
     eval_agent_metrics: bool = Field(default=False)
     eval_rag_metrics: bool = Field(default=False)
     eval_llm_judge: bool = Field(default=False)
+    # Sampled live auto-eval (P2-J6): "off" | "1-in-5" | "1-in-10" | "1-in-20".
+    # Samples real chat responses and runs the ground-truth-free trio.
+    eval_live_sampling: str = Field(default="off")
 
     # Agent-side caching (P2-J5): toggles + answer TTL (hours).
     cache_embedding: bool = Field(default=True)
@@ -157,6 +160,9 @@ class Settings(BaseModel):
         emb_provider = self.embedding_provider.lower()
         if emb_provider not in ("local", "openai", "voyage", "custom"):
             raise ValueError(f"Unknown embedding provider '{self.embedding_provider}'. Must be one of: local, openai, voyage, custom")
+
+        if self.eval_live_sampling not in ("off", "1-in-5", "1-in-10", "1-in-20"):
+            self.eval_live_sampling = "off"
 
         # Resolve base URL from provider map if default/unspecified
         if provider_key in PROVIDER_BASE_URLS:
@@ -345,6 +351,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         eval_agent_metrics=str(get_val("EVAL_AGENT_METRICS", ["eval", "agent_metrics"], "false")).lower() in ("true", "1", "yes"),
         eval_rag_metrics=str(get_val("EVAL_RAG_METRICS", ["eval", "rag_metrics"], "false")).lower() in ("true", "1", "yes"),
         eval_llm_judge=str(get_val("EVAL_LLM_JUDGE", ["eval", "llm_judge"], "false")).lower() in ("true", "1", "yes"),
+        eval_live_sampling=str(get_val("EVAL_LIVE_SAMPLING", ["eval", "live_sampling"], "off")).lower(),
         cache_embedding=str(get_val("CACHE_EMBEDDING", ["cache", "embedding"], "true")).lower() in ("true", "1", "yes"),
         cache_retrieval=str(get_val("CACHE_RETRIEVAL", ["cache", "retrieval"], "true")).lower() in ("true", "1", "yes"),
         cache_answer=str(get_val("CACHE_ANSWER", ["cache", "answer"], "true")).lower() in ("true", "1", "yes"),

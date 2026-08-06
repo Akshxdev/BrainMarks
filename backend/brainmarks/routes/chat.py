@@ -55,6 +55,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
                 sqlite_store=sqlite_store,
                 trace_store=trace_store,
                 session_store=session_store,
+                eval_store=getattr(request.app.state, "eval_store", None),
                 langfuse_exporter=langfuse_exporter,
                 cache_store=cache_store,
                 cache_config=cache_config,

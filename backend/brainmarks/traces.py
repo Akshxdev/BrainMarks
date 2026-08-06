@@ -57,6 +57,7 @@ class RunTrace:
         self.tokens_out: int = 0
         self.error: Optional[str] = None
         self.outcome: str = "pending"
+        self.live_eval: Optional[Dict[str, Any]] = None  # P2-J6 sampled live scores
         self._tool_stack: Dict[str, float] = {}
 
     def tool_start(self, name: str) -> None:
@@ -109,6 +110,7 @@ class RunTrace:
             "latency_ms": self.latency_ms(),
             "outcome": self.outcome,
             "error": self.error,
+            "live_eval": self.live_eval,
             "started_at": self.started_at,
         }
 

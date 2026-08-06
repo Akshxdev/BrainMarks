@@ -2,6 +2,7 @@ from typing import List, Dict, Any, Optional, AsyncGenerator
 from pathlib import Path
 import json
 import logging
+import time
 import uuid
 import litellm
 from pydantic import Field
@@ -21,6 +22,7 @@ from brainmarks.config import Settings, load_settings, resolve_litellm_model
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
+from brainmarks.evals import run_live_eval, sample_live_run
 from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.tools import create_memory_tools
 from brainmarks.permissions import is_mutating, check_permission, REQUIRES_APPROVAL, USER_DENIED
@@ -553,6 +555,7 @@ async def stream_agent_events(
     sqlite_store: Optional[Any] = None,
     trace_store: Optional[Any] = None,
     session_store: Optional[Any] = None,
+    eval_store: Optional[Any] = None,
     langfuse_exporter: Optional[Any] = None,
     cache_store: Optional[Any] = None,
     cache_config: Optional[Any] = None,
@@ -691,6 +694,31 @@ async def stream_agent_events(
             trace.finish(outcome="ok")
             if session_store is not None:
                 session_store.record_turn(thread_id, query, trace.answer)
+            # P2-J6: sampled live auto-eval — ground-truth-free trio on a sample
+            # of real responses. Runs off the stream (background task) so it
+            # never blocks the SSE; scores attach to the trace + eval history.
+            if eval_store is not None and settings is not None and sample_live_run(settings.eval_live_sampling):
+
+                async def _eval_task():
+                    try:
+                        scores = await run_live_eval(settings, query, trace.answer, trace.tools)
+                        trace.live_eval = scores
+                        eval_store.add({
+                            "harness": "live-sample",
+                            "question": query,
+                            "judge_score": scores["judge_score"],
+                            "faithfulness": scores["faithfulness"],
+                            "answer_relevancy": scores["answer_relevancy"],
+                            "tools": scores["tools"],
+                            "latency_ms": scores["latency_ms"],
+                            "timestamp": time.time(),
+                            "thread_id": thread_id,
+                        })
+                    except Exception:
+                        logging.getLogger(__name__).exception("live eval failed")
+
+                import asyncio as _asyncio
+                _asyncio.get_event_loop().create_task(_eval_task())
             yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)

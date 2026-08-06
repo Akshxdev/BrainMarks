@@ -1764,14 +1764,83 @@
         }
       }
     },
-    "/api/traces/{thread_id}": {
+    "/api/traces/{run_id}": {
       "get": {
         "tags": [
           "traces"
         ],
         "summary": "Get Trace",
-        "description": "GET /api/traces/{thread_id} \u2014 a single run trace (for the Dashboard expandable view).",
-        "operationId": "get_trace_api_traces__thread_id__get",
+        "description": "GET /api/traces/{run_id} \u2014 a single run trace (for the Dashboard expandable view).",
+        "operationId": "get_trace_api_traces__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Trace Api Traces  Run Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "List Sessions",
+        "description": "GET /api/sessions \u2014 all conversations (named + auto-named), newest first.",
+        "operationId": "list_sessions_api_sessions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Sessions Api Sessions Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{thread_id}": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Get Session",
+        "description": "GET /api/sessions/{thread_id} \u2014 a session with its full message history.",
+        "operationId": "get_session_api_sessions__thread_id__get",
         "parameters": [
           {
             "name": "thread_id",
@@ -1791,7 +1860,62 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Get Trace Api Traces  Thread Id  Get"
+                  "title": "Response Get Session Api Sessions  Thread Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sessions/{thread_id}/name": {
+      "patch": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Rename Session",
+        "description": "PATCH /api/sessions/{thread_id}/name \u2014 set a user-facing session name.",
+        "operationId": "rename_session_api_sessions__thread_id__name_patch",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Rename Session Api Sessions  Thread Id  Name Patch"
                 }
               }
             }
@@ -2665,6 +2789,17 @@
               }
             ],
             "title": "Eval Llm Judge"
+          },
+          "eval_live_sampling": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Live Sampling"
           },
           "cache_embedding": {
             "anyOf": [
