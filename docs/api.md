@@ -134,6 +134,9 @@ Conversational memory (facts/preferences — never bookmark content). Recent lis
 ### `GET /api/traces` / `GET /api/traces/{thread_id}` / `DELETE /api/traces`
 Run traces (P2-J1). Session-scoped: every agent run is traced locally; session end clears them (no retention cap). `GET` lists runs (thread, query, goal, plan, tools + latencies, tokens, cost, latency, outcome, error); `GET /{thread_id}` returns one; `DELETE` ends the session (clears all). Langfuse opt-in export (`LANGFUSE_HOST` + keys) posts durable traces to the user's own instance; failure degrades gracefully.
 
+### `POST /api/evals/run` / `GET /api/evals` / `DELETE /api/evals`
+Evaluation (P2-J3): run the golden-set harness (with toggle-gated DeepEval metrics + LLM-as-judge), list result history (persisted, not session-scoped), clear history. Config toggles: `EVAL_AGENT_METRICS`, `EVAL_RAG_METRICS`, `EVAL_LLM_JUDGE`. CLI: `brainmarks eval`.
+
 ## API-only surfaces (no webapp consumer)
 
 Per the AGENTS.md Integration rule these are deliberate API-only endpoints:

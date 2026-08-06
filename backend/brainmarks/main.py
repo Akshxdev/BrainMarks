@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests, categories, traces
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests, categories, traces, evals
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
@@ -21,6 +21,7 @@ from brainmarks.memory.graph_store import GraphMemory
 from brainmarks.mcp_server import create_mcp_server
 from brainmarks.mcp_client import McpToolRegistry, build_external_tools
 from brainmarks.traces import TraceStore, LangfuseExporter
+from brainmarks.evals import EvalStore
 from brainmarks.middleware import TokenAuthMiddleware
 
 
@@ -59,6 +60,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         public_key=settings.langfuse_public_key,
         secret_key=settings.langfuse_secret_key,
     )
+    eval_store = EvalStore(settings.data_dir / "eval_results.json")
 
     mcp_server = create_mcp_server(
         retriever=retriever,
@@ -197,6 +199,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.category_retag_progress = {"status": "idle"}
     app.state.trace_store = trace_store
     app.state.langfuse_exporter = langfuse_exporter
+    app.state.eval_store = eval_store
     app.state.reindex_required = False
 
     # Register routes
@@ -214,6 +217,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(digests.router)
     app.include_router(categories.router)
     app.include_router(traces.router)
+    app.include_router(evals.router)
 
     # Mount static webapp: installed package static dir first, dev repo path as fallback
     package_static = Path(__file__).parent / "static"
