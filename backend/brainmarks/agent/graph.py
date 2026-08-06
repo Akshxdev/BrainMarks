@@ -552,6 +552,7 @@ async def stream_agent_events(
     data_dir: Optional[Path] = None,
     sqlite_store: Optional[Any] = None,
     trace_store: Optional[Any] = None,
+    session_store: Optional[Any] = None,
     langfuse_exporter: Optional[Any] = None,
     cache_store: Optional[Any] = None,
     cache_config: Optional[Any] = None,
@@ -688,6 +689,8 @@ async def stream_agent_events(
         if trace:
             trace.answer = full_answer.strip()
             trace.finish(outcome="ok")
+            if session_store is not None:
+                session_store.record_turn(thread_id, query, trace.answer)
             yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
@@ -707,6 +710,8 @@ async def stream_agent_events(
             trace.finish(outcome="error", error=str(e))
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
+        if session_store is not None:
+            session_store.record_turn(thread_id, query, "")
         yield f"data: {json.dumps(friendly_error_message(e))}\n\n"
 
 

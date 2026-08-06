@@ -549,6 +549,39 @@ export async function clearTraces(): Promise<number> {
   return data.cleared ?? 0
 }
 
+export type ChatSessionMessage = { role: "user" | "assistant"; text: string }
+
+export type ChatSession = {
+  thread_id: string
+  name: string
+  message_count: number
+  created_at: number
+  updated_at: number
+  messages: ChatSessionMessage[]
+}
+
+export async function listSessions(): Promise<ChatSession[]> {
+  const r = await bmFetch(`/api/sessions`)
+  if (!r.ok) throw new Error(`sessions ${r.status}`)
+  const data = await r.json()
+  return data.sessions ?? []
+}
+
+export async function getSession(threadId: string): Promise<ChatSession | null> {
+  const r = await bmFetch(`/api/sessions/${encodeURIComponent(threadId)}`)
+  if (!r.ok) throw new Error(`session ${r.status}`)
+  return r.json()
+}
+
+export async function renameSession(threadId: string, name: string): Promise<void> {
+  const r = await bmFetch(`/api/sessions/${encodeURIComponent(threadId)}/name`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  })
+  if (!r.ok) throw new Error(`rename session ${r.status}`)
+}
+
 export async function runEvals(): Promise<EvalResult> {
   const r = await bmFetch(`/api/evals/run`, { method: "POST" })
   if (!r.ok) {

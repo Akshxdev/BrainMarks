@@ -34,6 +34,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
 
     filters = filters_to_dict(payload.filters)
     trace_store = getattr(request.app.state, "trace_store", None)
+    session_store = getattr(request.app.state, "session_store", None)
     langfuse_exporter = getattr(request.app.state, "langfuse_exporter", None)
     cache_store = getattr(request.app.state, "cache_store", None)
     cache_config = getattr(request.app.state, "cache_config", None)
@@ -53,6 +54,7 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
                 data_dir=data_dir,
                 sqlite_store=sqlite_store,
                 trace_store=trace_store,
+                session_store=session_store,
                 langfuse_exporter=langfuse_exporter,
                 cache_store=cache_store,
                 cache_config=cache_config,
