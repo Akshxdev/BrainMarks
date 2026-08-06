@@ -870,7 +870,11 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   </div>
                 </CardContent>
               </Card>
+              </>
+              )}
 
+              {section === "remote" && (
+              <>
               <Card id="sec-remote" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Remote Access</CardTitle>
