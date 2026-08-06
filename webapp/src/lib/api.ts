@@ -476,6 +476,7 @@ export type RunTraceData = {
   query: string
   goal: string
   plan: string[]
+  summary: string
   reasoning: string[]
   tools: { name: string; latency_ms: number }[]
   tokens_in: number
@@ -495,6 +496,7 @@ export type EvalResult = {
   pass_rate: number
   latency_ms: number
   cases: { question: string; passed: boolean; retrieval_ok: boolean; citation_ok: boolean }[]
+  checks?: { question: string; passed: boolean; retrieval_ok: boolean; citation_ok: boolean }[]
   judge_enabled?: boolean
   judge_avg?: number | null
   timestamp?: number
