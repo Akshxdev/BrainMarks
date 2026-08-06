@@ -712,3 +712,34 @@ async def test_stream_agent_events_with_real_astream():
         assert any('{"type": "token", "content": "Streaming token"}' in e for e in events)
         assert any('{"type": "end"}' in e for e in events)
 
+
+@pytest.mark.asyncio
+async def test_stream_agent_events_emits_metrics_frame_with_trace():
+    """J2: with a trace store wired, the stream ends with a metrics frame."""
+    from brainmarks.traces import TraceStore
+    settings = Settings(llm_provider="openrouter", llm_model="openai/gpt-4o", privacy_mode="disabled")
+    store = TraceStore()
+
+    mock_chunk = MagicMock()
+    mock_chunk.choices = [MagicMock()]
+    mock_chunk.choices[0].delta.content = "Metrics token"
+
+    async def mock_acompletion_stream(*args, **kwargs):
+        yield mock_chunk
+
+    with patch("litellm.acompletion", side_effect=mock_acompletion_stream):
+        events = []
+        async for event in stream_agent_events("Hello metrics", settings=settings, trace_store=store):
+            events.append(event)
+
+    metrics_frames = [e for e in events if '"type": "metrics"' in e]
+    assert metrics_frames, "metrics frame should be emitted"
+    assert '"tokens_out"' in metrics_frames[0]
+    assert '"cost_usd"' in metrics_frames[0]
+    assert '"latency_ms"' in metrics_frames[0]
+
+    # The trace was recorded in the store.
+    traces = store.list()
+    assert len(traces) == 1
+    assert traces[0]["outcome"] == "ok"
+
