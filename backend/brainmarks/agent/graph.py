@@ -24,6 +24,7 @@ from brainmarks.agent.tools import create_agent_tools
 from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.tools import create_memory_tools
 from brainmarks.permissions import is_mutating, check_permission, REQUIRES_APPROVAL, USER_DENIED
+from brainmarks.traces import estimate_cost
 
 
 PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
@@ -617,8 +618,19 @@ async def stream_agent_events(
             elif kind == "on_chat_model_start":
                 if trace:
                     try:
-                        usage = (event.get("data", {}).get("input", {}) or {})
-                        trace.tokens_in += 0  # streamed; usage captured at end if available
+                        # Estimate input tokens from the messages sent to the model
+                        # (~4 chars/token; tool schemas inflate this, but it's a
+                        # documented estimate — real usage captured where available).
+                        msgs = event.get("data", {}).get("input", {})
+                        if isinstance(msgs, dict):
+                            msgs = msgs.get("messages", [])
+                        total_chars = 0
+                        for m in (msgs or []):
+                            content = getattr(m, "content", "") or ""
+                            total_chars += len(str(content))
+                            tool_calls = getattr(m, "tool_calls", None) or []
+                            total_chars += sum(len(json.dumps(tc.get("args") or {})) for tc in tool_calls)
+                        trace.tokens_in += max(1, total_chars // 4)
                     except Exception:
                         pass
             elif kind == "on_tool_start":
@@ -640,11 +652,12 @@ async def stream_agent_events(
         pending = holder.get("pending") if holder else None
         if pending and pending.get("tool"):
             yield f"data: {json.dumps({'type': 'interrupt', 'tool': pending['tool'], 'args': pending.get('args') or {}})}\n\n"
-        yield f"data: {json.dumps({'type': 'end'})}\n\n"
         if trace:
             trace.finish(outcome="ok")
+            yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
+        yield f"data: {json.dumps({'type': 'end'})}\n\n"
     except Exception as e:
         logging.getLogger(__name__).exception("chat stream failed")
         if trace:
