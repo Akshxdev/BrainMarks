@@ -135,6 +135,11 @@ class Settings(BaseModel):
     langfuse_public_key: Optional[str] = Field(default=None)
     langfuse_secret_key: Optional[str] = Field(default=None)
 
+    # Evaluation toggles (P2-J3): each independently switchable in Admin.
+    eval_agent_metrics: bool = Field(default=False)
+    eval_rag_metrics: bool = Field(default=False)
+    eval_llm_judge: bool = Field(default=False)
+
 
     @model_validator(mode="after")
     def validate_provider_and_privacy(self) -> "Settings":
@@ -331,6 +336,9 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         langfuse_host=get_val("LANGFUSE_HOST", ["langfuse", "host"], None) or None,
         langfuse_public_key=get_val("LANGFUSE_PUBLIC_KEY", ["langfuse", "public_key"], None) or None,
         langfuse_secret_key=get_val("LANGFUSE_SECRET_KEY", ["langfuse", "secret_key"], None) or None,
+        eval_agent_metrics=str(get_val("EVAL_AGENT_METRICS", ["eval", "agent_metrics"], "false")).lower() in ("true", "1", "yes"),
+        eval_rag_metrics=str(get_val("EVAL_RAG_METRICS", ["eval", "rag_metrics"], "false")).lower() in ("true", "1", "yes"),
+        eval_llm_judge=str(get_val("EVAL_LLM_JUDGE", ["eval", "llm_judge"], "false")).lower() in ("true", "1", "yes"),
         access_token="",
     )
 
