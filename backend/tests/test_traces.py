@@ -45,6 +45,17 @@ def test_same_thread_keeps_every_turn():
     assert second_fetched is not None and second_fetched.query == "second question"
 
 
+def test_trace_keeps_answer_text():
+    """The final assistant message text is captured on the trace (#188 dropdown)."""
+    s = TraceStore()
+    t = s.begin("t3", "q")
+    t.answer = "**Local-first** keeps data on the device."
+    t.finish()
+    d = t.to_dict()
+    assert d["answer"] == "**Local-first** keeps data on the device."
+    assert t.answer  # non-empty by default is not required, but present when set
+
+
 def test_trace_error_outcome():
     s = TraceStore()
     t = s.begin("t2", "q")
