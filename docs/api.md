@@ -131,6 +131,9 @@ curl -X POST http://127.0.0.1:8008/api/documents -F 'file=@notes.md'
 ### `GET /api/memory` / `DELETE /api/memory`
 Conversational memory (facts/preferences — never bookmark content). Recent list; clear all.
 
+### `GET /api/traces` / `GET /api/traces/{thread_id}` / `DELETE /api/traces`
+Run traces (P2-J1). Session-scoped: every agent run is traced locally; session end clears them (no retention cap). `GET` lists runs (thread, query, goal, plan, tools + latencies, tokens, cost, latency, outcome, error); `GET /{thread_id}` returns one; `DELETE` ends the session (clears all). Langfuse opt-in export (`LANGFUSE_HOST` + keys) posts durable traces to the user's own instance; failure degrades gracefully.
+
 ## API-only surfaces (no webapp consumer)
 
 Per the AGENTS.md Integration rule these are deliberate API-only endpoints:

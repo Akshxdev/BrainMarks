@@ -23,6 +23,8 @@ def _masked_config(settings: Settings) -> dict:
         data["llm_api_key"] = "******"
     if data.get("embedding_api_key"):
         data["embedding_api_key"] = "******"
+    if data.get("langfuse_secret_key"):
+        data["langfuse_secret_key"] = "******"
     servers = data.get("mcp_servers") or []
     data["mcp_servers"] = [
         {**s, "auth_token": "******" if s.get("auth_token") else None}
@@ -56,6 +58,9 @@ class UpdateConfigRequest(BaseModel):
     digest_topics: Optional[List[str]] = None
     digest_interval_hours: Optional[int] = None
     privacy_mode: Optional[str] = None
+    langfuse_host: Optional[str] = None
+    langfuse_public_key: Optional[str] = None
+    langfuse_secret_key: Optional[str] = None
 
 
 @router.get("/config")
@@ -80,6 +85,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             if k == "llm_api_key" and (v == "******" or v.strip() == ""):
                 continue
             if k == "embedding_api_key" and (v == "******" or v.strip() == ""):
+                continue
+            if k == "langfuse_secret_key" and (v == "******" or v.strip() == ""):
                 continue
             if k == "mcp_servers":
                 # Preserve existing auth tokens when the UI echoes back the mask.
@@ -141,6 +148,9 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"DIGEST_ENABLED={'true' if new_settings.digest_enabled else 'false'}\n",
             f"DIGEST_TOPICS={json.dumps(new_settings.digest_topics)}\n",
             f"DIGEST_INTERVAL_HOURS={new_settings.digest_interval_hours}\n",
+            f"LANGFUSE_HOST={new_settings.langfuse_host or ''}\n",
+            f"LANGFUSE_PUBLIC_KEY={new_settings.langfuse_public_key or ''}\n",
+            f"LANGFUSE_SECRET_KEY={new_settings.langfuse_secret_key or ''}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")

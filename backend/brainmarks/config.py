@@ -130,6 +130,11 @@ class Settings(BaseModel):
     # Backend URL clients should use (remote mode P2-G2); default localhost.
     backend_url: str = Field(default="http://127.0.0.1:8008")
 
+    # Run traces (P2-J1): always-on local session traces + Langfuse opt-in export.
+    langfuse_host: Optional[str] = Field(default=None)
+    langfuse_public_key: Optional[str] = Field(default=None)
+    langfuse_secret_key: Optional[str] = Field(default=None)
+
 
     @model_validator(mode="after")
     def validate_provider_and_privacy(self) -> "Settings":
@@ -323,6 +328,9 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         digest_interval_hours=int(get_val("DIGEST_INTERVAL_HOURS", ["digest", "interval_hours"], 168)),
         privacy_mode=str(get_val("PRIVACY_MODE", ["privacy", "mode"], "strict")),
         backend_url=str(get_val("BACKEND_URL", ["server", "backend_url"], "http://127.0.0.1:8008")),
+        langfuse_host=get_val("LANGFUSE_HOST", ["langfuse", "host"], None) or None,
+        langfuse_public_key=get_val("LANGFUSE_PUBLIC_KEY", ["langfuse", "public_key"], None) or None,
+        langfuse_secret_key=get_val("LANGFUSE_SECRET_KEY", ["langfuse", "secret_key"], None) or None,
         access_token="",
     )
 

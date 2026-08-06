@@ -52,6 +52,12 @@ dev = [
     "pyright>=1.1.350",
 ]
 
+# P2-J1: durable run-trace export to a user's own self-hosted Langfuse instance.
+# Not required for the base install — traces stay local without it.
+langfuse = [
+    "langfuse>=2.0.0",
+]
+
 
 
 
