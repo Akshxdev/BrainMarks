@@ -20,6 +20,63 @@ function CountUp({ value }: { value: number }) {
   return <>{display}</>
 }
 
+// Per-test detail: what was asked, whether the source was found + cited, and a
+// snippet of the answer. Shared by the latest run and the history entries.
+function EvalRunDetail({ result }: { result: EvalResult }) {
+  const cases = result.cases ?? []
+  if (cases.length === 0) {
+    return (
+      <div className="mt-1.5 border-t border-border/40 pt-1.5 text-[10px] text-muted-foreground">
+        No per-test details recorded for this run.
+      </div>
+    )
+  }
+  return (
+    <div className="mt-1.5 space-y-1 border-t border-border/40 pt-1.5">
+      {cases.map((c, i) => (
+        <div key={i} className="text-[11px]">
+          <div className="flex items-start gap-1.5">
+            <span className={c.passed ? "text-success" : "text-destructive"}>{c.passed ? "✓" : "✗"}</span>
+            <span className="text-secondary-foreground">{c.question}</span>
+          </div>
+          <div className="ml-4 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+            <span className={c.retrieval_ok ? "text-success" : "text-destructive"}>
+              {c.retrieval_ok ? "source found" : "source NOT found"}
+            </span>
+            <span className={c.citation_ok ? "text-success" : "text-destructive"}>
+              {c.citation_ok ? "cited" : "no citation"}
+            </span>
+            {c.found && c.found.length > 0 && (
+              <span className="truncate text-muted-foreground/70">found: {c.found.slice(0, 2).join(", ")}</span>
+            )}
+          </div>
+          {c.answer_preview && (
+            <div className="ml-4 mt-0.5 max-h-20 overflow-y-auto rounded bg-background/50 p-1.5 font-mono text-[9px] leading-snug text-muted-foreground/80 whitespace-pre-wrap">
+              {c.answer_preview}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function EvalRunCard({ result }: { result: EvalResult }) {
+  return (
+    <div className="rounded border border-accent/30 bg-accent/5 p-2">
+      <div className="flex items-center gap-2 text-[11px]">
+        <span className="font-semibold text-accent">{result.passed}/{result.total} checks passed</span>
+        <span className="text-muted-foreground">· {Math.round(result.pass_rate * 100)}%</span>
+        {result.judge_enabled && result.judge_avg != null && (
+          <span className="text-muted-foreground">· judge {result.judge_avg.toFixed(2)}</span>
+        )}
+        <span className="text-muted-foreground">· {(result.latency_ms / 1000).toFixed(1)}s</span>
+      </div>
+      <EvalRunDetail result={result} />
+    </div>
+  )
+}
+
 export function DashboardView() {
   const [health, setHealth] = useState<Health | null>(null)
   const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number }>({
@@ -35,6 +92,7 @@ export function DashboardView() {
   const [digestProgress, setDigestProgress] = useState<string>("")
   const [traces, setTraces] = useState<RunTraceData[]>([])
   const [expandedTrace, setExpandedTrace] = useState<string | null>(null)
+  const [expandedEval, setExpandedEval] = useState<number | null>(null)
   const [evals, setEvals] = useState<EvalResult[]>([])
   const [evalRun, setEvalRun] = useState<EvalResult | null>(null)
   const [runningEval, setRunningEval] = useState(false)
@@ -465,52 +523,35 @@ export function DashboardView() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {evalRun && (
-                  <div className="rounded border border-accent/30 bg-accent/5 p-2">
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <span className="font-semibold text-accent">{evalRun.passed}/{evalRun.total} checks passed</span>
-                      <span className="text-muted-foreground">· {Math.round(evalRun.pass_rate * 100)}%</span>
-                      {evalRun.judge_enabled && evalRun.judge_avg != null && (
-                        <span className="text-muted-foreground">· judge {evalRun.judge_avg.toFixed(2)}</span>
-                      )}
-                      <span className="text-muted-foreground">· {(evalRun.latency_ms / 1000).toFixed(1)}s</span>
-                    </div>
-                    {(evalRun.checks?.length ?? 0) > 0 && (
-                      <ul className="mt-1.5 space-y-0.5">
-                        {(evalRun.checks ?? []).map((c, i) => (
-                          <li key={i} className="flex items-start gap-1.5 text-[11px]">
-                            <span className={c.passed ? "text-success" : "text-destructive"}>
-                              {c.passed ? "✓" : "✗"}
-                            </span>
-                            <span className="text-secondary-foreground">{c.question}</span>
-                            {!c.passed && (
-                              <span className="text-muted-foreground">
-                                {!c.retrieval_ok ? "(sources not found)" : "(no citation)"}
-                              </span>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                  <EvalRunCard result={evalRun} />
                 )}
                 {evals.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     No eval runs yet — run the golden-set harness, or use <code>brainmarks eval</code> from the CLI.
                   </p>
                 ) : (
-                  <ul className="space-y-1">
-                    {evals.slice(-5).reverse().map((e, i) => (
-                      <li key={i} className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span>
-                          {e.passed}/{e.total} checks passed
-                          {(e.checks?.length ?? 0) > 0 && (
-                            <span className="ml-1 text-muted-foreground/60">· {e.checks!.map((c) => (c.passed ? "✓" : "✗")).join(" ")}</span>
-                          )}
-                        </span>
-                        <span>{Math.round(e.pass_rate * 100)}%</span>
-                        {e.judge_avg != null && <span>judge {e.judge_avg.toFixed(2)}</span>}
-                      </li>
-                    ))}
+                  <ul className="space-y-1.5">
+                    {evals.slice(-5).reverse().map((e, i) => {
+                      const open = expandedEval === i
+                      return (
+                        <li key={i} className="rounded border border-border/50 bg-muted/20 px-2 py-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-muted-foreground">
+                              {e.passed}/{e.total} checks passed · {Math.round(e.pass_rate * 100)}%
+                              {e.judge_avg != null && <span> · judge {e.judge_avg.toFixed(2)}</span>}
+                              {e.timestamp && <span> · {new Date(e.timestamp * 1000).toLocaleString()}</span>}
+                            </span>
+                            <button
+                              onClick={() => setExpandedEval(open ? null : i)}
+                              className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/10 hover:text-accent"
+                            >
+                              {open ? "▾ hide details" : "▸ show details"}
+                            </button>
+                          </div>
+                          {open && <EvalRunDetail result={e} />}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </CardContent>
