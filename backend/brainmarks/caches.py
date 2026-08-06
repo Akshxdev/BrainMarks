@@ -51,7 +51,7 @@ class CacheStore:
     """SQLite-backed cache tables for embeddings, retrieval results, and answers."""
 
     def __init__(self, path: Path):
-        self.path = path
+        self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self._init()
@@ -104,6 +104,11 @@ class CacheStore:
             return None
 
     def set_embedding(self, text_hash: str, provider: str, model: str, embedding: List[float]) -> None:
+        # Normalize numpy arrays to plain floats for JSON serialization.
+        try:
+            embedding = [float(x) for x in embedding]
+        except Exception:
+            embedding = list(embedding)
         with self._lock, self._conn() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO embedding_cache (text_hash, provider, model, embedding, created_at) VALUES (?,?,?,?,?)",

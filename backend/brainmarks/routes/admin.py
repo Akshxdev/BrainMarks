@@ -69,7 +69,6 @@ class UpdateConfigRequest(BaseModel):
     cache_answer: Optional[bool] = None
     cache_answer_ttl_hours: Optional[int] = None
 
-
 @router.get("/config")
 async def get_config(request: Request):
     """GET /api/admin/config — returns current backend settings."""
@@ -161,6 +160,10 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"EVAL_AGENT_METRICS={'true' if new_settings.eval_agent_metrics else 'false'}\n",
             f"EVAL_RAG_METRICS={'true' if new_settings.eval_rag_metrics else 'false'}\n",
             f"EVAL_LLM_JUDGE={'true' if new_settings.eval_llm_judge else 'false'}\n",
+            f"CACHE_EMBEDDING={'true' if new_settings.cache_embedding else 'false'}\n",
+            f"CACHE_RETRIEVAL={'true' if new_settings.cache_retrieval else 'false'}\n",
+            f"CACHE_ANSWER={'true' if new_settings.cache_answer else 'false'}\n",
+            f"CACHE_ANSWER_TTL_HOURS={new_settings.cache_answer_ttl_hours}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")
@@ -221,6 +224,25 @@ async def probe_dead_links(request: Request):
         raise HTTPException(status_code=500, detail="Database store not initialized")
     result = await run_probe_pass(sqlite_store)
     return {"status": "ok", **result}
+
+
+@router.post("/caches/clear")
+async def clear_caches(request: Request):
+    """POST /api/admin/caches/clear — clear all agent-side caches (P2-J5)."""
+    cache_store = getattr(request.app.state, "cache_store", None)
+    if cache_store is None:
+        return {"status": "ok", "cleared": {"embeddings": 0, "retrieval": 0, "answers": 0}}
+    cleared = cache_store.clear_all()
+    return {"status": "ok", "cleared": cleared}
+
+
+@router.get("/caches")
+async def cache_stats(request: Request):
+    """GET /api/admin/caches — cache entry counts."""
+    cache_store = getattr(request.app.state, "cache_store", None)
+    if cache_store is None:
+        return {"status": "ok", "entries": {"embeddings": 0, "retrieval": 0, "answers": 0}}
+    return {"status": "ok", "entries": cache_store.stats()}
 
 
 @router.post("/reindex")

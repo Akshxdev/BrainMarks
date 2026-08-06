@@ -1022,6 +1022,46 @@
         }
       }
     },
+    "/api/admin/caches/clear": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Clear Caches",
+        "description": "POST /api/admin/caches/clear \u2014 clear all agent-side caches (P2-J5).",
+        "operationId": "clear_caches_api_admin_caches_clear_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/caches": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Cache Stats",
+        "description": "GET /api/admin/caches \u2014 cache entry counts.",
+        "operationId": "cache_stats_api_admin_caches_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/reindex": {
       "post": {
         "tags": [
@@ -1677,6 +1717,194 @@
           }
         }
       }
+    },
+    "/api/traces": {
+      "get": {
+        "tags": [
+          "traces"
+        ],
+        "summary": "List Traces",
+        "description": "GET /api/traces \u2014 all session-scoped run traces (thread, query, outcome, metrics).",
+        "operationId": "list_traces_api_traces_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Traces Api Traces Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "traces"
+        ],
+        "summary": "End Session",
+        "description": "DELETE /api/traces \u2014 session end: clear all session-scoped traces (spec J1).",
+        "operationId": "end_session_api_traces_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response End Session Api Traces Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/traces/{thread_id}": {
+      "get": {
+        "tags": [
+          "traces"
+        ],
+        "summary": "Get Trace",
+        "description": "GET /api/traces/{thread_id} \u2014 a single run trace (for the Dashboard expandable view).",
+        "operationId": "get_trace_api_traces__thread_id__get",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Thread Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Trace Api Traces  Thread Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evals/run": {
+      "post": {
+        "tags": [
+          "evals"
+        ],
+        "summary": "Run Evals",
+        "description": "POST /api/evals/run \u2014 run the eval harness (golden set + toggled metrics/judge).\n\nResults are persisted (quality over time \u2014 NOT session-scoped).",
+        "operationId": "run_evals_api_evals_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EvalRunRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Run Evals Api Evals Run Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/evals": {
+      "get": {
+        "tags": [
+          "evals"
+        ],
+        "summary": "List Evals",
+        "description": "GET /api/evals \u2014 eval result history.",
+        "operationId": "list_evals_api_evals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response List Evals Api Evals Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "evals"
+        ],
+        "summary": "Clear Evals",
+        "description": "DELETE /api/evals \u2014 clear eval result history.",
+        "operationId": "clear_evals_api_evals_delete",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Clear Evals Api Evals Delete"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1874,6 +2102,24 @@
           "url"
         ],
         "title": "DeleteBookmarkByUrlRequest"
+      },
+      "EvalRunRequest": {
+        "properties": {
+          "golden": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Golden"
+          }
+        },
+        "type": "object",
+        "title": "EvalRunRequest"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2353,6 +2599,116 @@
               }
             ],
             "title": "Privacy Mode"
+          },
+          "langfuse_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Host"
+          },
+          "langfuse_public_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Public Key"
+          },
+          "langfuse_secret_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Langfuse Secret Key"
+          },
+          "eval_agent_metrics": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Agent Metrics"
+          },
+          "eval_rag_metrics": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Rag Metrics"
+          },
+          "eval_llm_judge": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eval Llm Judge"
+          },
+          "cache_embedding": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Embedding"
+          },
+          "cache_retrieval": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Retrieval"
+          },
+          "cache_answer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Answer"
+          },
+          "cache_answer_ttl_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Answer Ttl Hours"
           }
         },
         "type": "object",
