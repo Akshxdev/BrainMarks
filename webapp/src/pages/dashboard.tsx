@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { animate, motion } from "motion/react"
 import { AccordionRow } from "@/components/accordion-row"
-import { Markdown } from "@/components/markdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -20,6 +19,64 @@ function CountUp({ value }: { value: number }) {
     return () => controls.stop()
   }, [value])
   return <>{display}</>
+}
+
+// Section-level collapse: each history section (Observability/Traceability/
+// Evaluations) is a card whose body collapses to a compact summary, so runs
+// never accumulate into a tall, stretched dashboard.
+function CollapsibleSection({
+  title,
+  hint,
+  summary,
+  actions,
+  children,
+  defaultOpen = false,
+  openWhen = false,
+}: {
+  title: string
+  hint?: string
+  summary: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+  defaultOpen?: boolean
+  openWhen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  useEffect(() => {
+    if (openWhen && !open) setOpen(true)
+  }, [openWhen]) // eslint-disable-line react-hooks/exhaustive-deps
+  const panelId = `${title.toLowerCase()}-panel`
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((o) => !o)}
+            className="flex min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            <span
+              aria-hidden="true"
+              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-[11px] text-accent transition-transform ${open ? "rotate-90" : ""}`}
+            >
+              ▸
+            </span>
+            <span className="min-w-0">
+              <span className="flex items-center gap-2">
+                <CardTitle className="text-sm">{title}</CardTitle>
+                <span className="rounded bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{summary}</span>
+              </span>
+              {hint && <span className="block truncate text-[10px] text-muted-foreground/60">{hint}</span>}
+            </span>
+          </button>
+          {actions}
+        </div>
+      </CardHeader>
+      {open && <CardContent id={panelId}>{children}</CardContent>}
+    </Card>
+  )
 }
 
 function fmtTime(ts: number | undefined): string {
@@ -163,18 +220,36 @@ function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: Run
       }
     >
       {t.error && <div className="mb-1.5 text-[10px] text-destructive">{t.error}</div>}
-      {t.answer ? (
-        <div className="space-y-1.5">
-          <div className="rounded border border-border/40 bg-muted/20 p-1.5 text-[10px] text-muted-foreground">
-            <span className="font-mono text-accent">you:</span> {t.query}
+      <div className="space-y-1.5">
+        <div className="rounded border border-border/40 bg-muted/20 p-1.5 text-[10px] text-muted-foreground">
+          <span className="font-mono text-accent">prompt:</span> {t.query}
+        </div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] text-muted-foreground sm:grid-cols-4">
+          <div>
+            <span className="text-muted-foreground/50">tokens </span>
+            <span className="text-secondary-foreground">{(t.tokens_in + t.tokens_out).toLocaleString()}</span>
           </div>
-          <div className="rounded border border-border/40 bg-background/40 p-2 text-[12px] leading-relaxed text-secondary-foreground">
-            <Markdown text={t.answer} />
+          <div>
+            <span className="text-muted-foreground/50">cost </span>
+            <span className="text-secondary-foreground">${t.cost_usd.toFixed(4)}</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground/50">latency </span>
+            <span className="text-secondary-foreground">{(t.latency_ms / 1000).toFixed(1)}s</span>
+          </div>
+          <div>
+            <span className="text-muted-foreground/50">tools </span>
+            <span className="text-secondary-foreground">{t.tools.length}</span>
           </div>
         </div>
-      ) : (
-        <div className="text-[11px] leading-relaxed text-secondary-foreground/90">{t.summary}</div>
-      )}
+        {t.live_eval && (
+          <div className="rounded border border-accent/30 bg-accent/5 p-1.5 text-[10px] text-muted-foreground">
+            <span className="font-mono text-accent">live eval:</span> judge <span className="text-accent/90">{t.live_eval.judge_score.toFixed(2)}</span>
+            {" · "}faithfulness <span className="text-accent/90">{t.live_eval.faithfulness != null ? t.live_eval.faithfulness.toFixed(2) : "—"}</span>
+            {" · "}relevancy <span className="text-accent/90">{t.live_eval.answer_relevancy != null ? t.live_eval.answer_relevancy.toFixed(2) : "—"}</span>
+          </div>
+        )}
+      </div>
       {t.plan.length > 0 && (
         <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[10px] text-muted-foreground">
           {t.plan.map((step, i) => (
@@ -209,12 +284,9 @@ function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: R
       }
     >
       <div className="space-y-2 font-mono text-[10px] text-muted-foreground">
-        {t.answer && (
-          <div className="rounded border border-border/40 bg-background/40 p-1.5 text-[11px] leading-relaxed text-secondary-foreground">
-            <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">message</div>
-            <Markdown text={t.answer} />
-          </div>
-        )}
+        <div className="rounded border border-border/40 bg-muted/20 p-1.5 text-[10px] text-muted-foreground">
+          <span className="font-mono text-accent">prompt:</span> {t.query}
+        </div>
         {t.plan.length > 0 && (
           <div>
             <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">steps</div>
@@ -286,6 +358,8 @@ export function DashboardView() {
   const [digesting, setDigesting] = useState(false)
   const [digestProgress, setDigestProgress] = useState<string>("")
   const [traces, setTraces] = useState<RunTraceData[]>([])
+  const [tracesError, setTracesError] = useState(false)
+  const [evalsError, setEvalsError] = useState(false)
   const [expandedObs, setExpandedObs] = useState<string | null>(null)
   const [expandedTrace, setExpandedTrace] = useState<string | null>(null)
   const [expandedEval, setExpandedEval] = useState<number | null>(null)
@@ -313,20 +387,23 @@ export function DashboardView() {
   async function loadTraces() {
     try {
       setTraces(await listTraces())
+      setTracesError(false)
     } catch {
-      setTraces([])
+      setTracesError(true)
     }
   }
 
   async function loadEvals() {
     try {
       setEvals(await listEvals())
+      setEvalsError(false)
     } catch {
-      setEvals([])
+      setEvalsError(true)
     }
   }
 
   async function handleClearTraces() {
+    if (!window.confirm("Clear this session's run traces? This cannot be undone.")) return
     try {
       await clearTraces()
       setTraces([])
@@ -349,6 +426,7 @@ export function DashboardView() {
   }
 
   async function handleClearEvals() {
+    if (!window.confirm("Clear eval history? This cannot be undone.")) return
     try {
       await clearEvals()
       setEvals([])
@@ -409,6 +487,7 @@ export function DashboardView() {
   }
 
   async function handleClearMemory() {
+    if (!window.confirm("Clear all saved memories? This cannot be undone.")) return
     setClearing(true)
     try {
       await clearMemories()
@@ -606,89 +685,95 @@ export function DashboardView() {
 
           {/* Observability (P2-J4) — human-readable run overview */}
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.35 }}>
-            <Card className="mt-4">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Observability</CardTitle>
-                  <span className="text-[10px] text-muted-foreground">what the agent did, at a glance</span>
+            <CollapsibleSection
+              title="Observability"
+              hint="what the agent did, at a glance"
+              summary={tracesError ? "unavailable" : `${traces.length} run${traces.length === 1 ? "" : "s"}`}
+              defaultOpen={false}
+              openWhen={traces.length > 0}
+            >
+              {tracesError ? (
+                <p className="text-xs text-destructive">Could not load run traces — is the backend reachable?</p>
+              ) : traces.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No runs yet — every agent run is traced locally (session-scoped). Ask something in Chat.
+                </p>
+              ) : (
+                <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+                  {traces.map((t) => (
+                    <RunAccordion
+                      key={t.run_id}
+                      id={`obs-${t.run_id}`}
+                      trace={t}
+                      open={expandedObs === t.run_id}
+                      onToggle={() => setExpandedObs(expandedObs === t.run_id ? null : t.run_id)}
+                    />
+                  ))}
                 </div>
-              </CardHeader>
-              <CardContent>
-                {traces.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No runs yet — every agent run is traced locally (session-scoped). Ask something in Chat.
-                  </p>
-                ) : (
-                  <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
-                    {traces.map((t) => (
-                      <RunAccordion
-                        key={t.run_id}
-                        id={`obs-${t.run_id}`}
-                        trace={t}
-                        open={expandedObs === t.run_id}
-                        onToggle={() => setExpandedObs(expandedObs === t.run_id ? null : t.run_id)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+              )}
+            </CollapsibleSection>
           </motion.div>
 
           {/* Traceability (P2-J4) — raw per-run trace detail */}
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
-            <Card className="mt-4">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Traceability</CardTitle>
-                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0} title="Clear this session's run history">
-                    Clear session traces
-                  </Button>
+            <CollapsibleSection
+              title="Traceability"
+              hint="raw per-run detail: steps, tool calls, tokens"
+              summary={tracesError ? "unavailable" : `${traces.length} trace${traces.length === 1 ? "" : "s"}`}
+              defaultOpen={false}
+              actions={
+                <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0} title="Clear this session's run history">
+                  Clear session traces
+                </Button>
+              }
+            >
+              {tracesError ? (
+                <p className="text-xs text-destructive">Could not load traces — is the backend reachable?</p>
+              ) : traces.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No traces yet — every agent run is traced locally (session-scoped). Ask something in Chat.
+                </p>
+              ) : (
+                <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+                  {traces.map((t) => (
+                    <TraceAccordion
+                      key={t.run_id}
+                      id={`trace-${t.run_id}`}
+                      trace={t}
+                      open={expandedTrace === t.run_id}
+                      onToggle={() => setExpandedTrace(expandedTrace === t.run_id ? null : t.run_id)}
+                    />
+                  ))}
                 </div>
-              </CardHeader>
-              <CardContent>
-                {traces.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
-                    No traces yet — every agent run is traced locally (session-scoped). Ask something in Chat.
-                  </p>
-                ) : (
-                  <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
-                    {traces.map((t) => (
-                      <TraceAccordion
-                        key={t.run_id}
-                        id={`trace-${t.run_id}`}
-                        trace={t}
-                        open={expandedTrace === t.run_id}
-                        onToggle={() => setExpandedTrace(expandedTrace === t.run_id ? null : t.run_id)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+              )}
+            </CollapsibleSection>
           </motion.div>
 
           {/* Evaluations (P2-J4) */}
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
-            <Card className="mt-4">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Evaluations</CardTitle>
-                  <div className="flex gap-1.5">
-                    <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearEvals()} disabled={evals.length === 0}>
-                      Clear
-                    </Button>
-                    <Button size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleRunEval()} disabled={runningEval}>
-                      {runningEval ? "Running…" : "Run evals"}
-                    </Button>
-                  </div>
+            <CollapsibleSection
+              title="Evaluations"
+              hint="golden-set harness + live samples"
+              summary={evalsError ? "unavailable" : `${evals.length} run${evals.length === 1 ? "" : "s"}`}
+              defaultOpen={false}
+              actions={
+                <div className="flex gap-1.5">
+                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearEvals()} disabled={evals.length === 0}>
+                    Clear
+                  </Button>
+                  <Button size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleRunEval()} disabled={runningEval}>
+                    {runningEval ? "Running…" : "Run evals"}
+                  </Button>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-2">
+              }
+            >
+              <div className="space-y-2">
                 {evalRun && (
                   <EvalRunCard result={evalRun} />
                 )}
-                {evals.length === 0 ? (
+                {evalsError ? (
+                  <p className="text-xs text-destructive">Could not load eval history — is the backend reachable?</p>
+                ) : evals.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     No eval runs yet — run the golden-set harness, or use <code>brainmarks eval</code> from the CLI.
                   </p>
@@ -699,8 +784,8 @@ export function DashboardView() {
                     ))}
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </CollapsibleSection>
           </motion.div>
         </div>
       </ScrollArea>
