@@ -277,12 +277,33 @@ export interface paths {
      */
     delete: operations["end_session_api_traces_delete"];
   };
-  "/api/traces/{thread_id}": {
+  "/api/traces/{run_id}": {
     /**
      * Get Trace
-     * @description GET /api/traces/{thread_id} — a single run trace (for the Dashboard expandable view).
+     * @description GET /api/traces/{run_id} — a single run trace (for the Dashboard expandable view).
      */
-    get: operations["get_trace_api_traces__thread_id__get"];
+    get: operations["get_trace_api_traces__run_id__get"];
+  };
+  "/api/sessions": {
+    /**
+     * List Sessions
+     * @description GET /api/sessions — all conversations (named + auto-named), newest first.
+     */
+    get: operations["list_sessions_api_sessions_get"];
+  };
+  "/api/sessions/{thread_id}": {
+    /**
+     * Get Session
+     * @description GET /api/sessions/{thread_id} — a session with its full message history.
+     */
+    get: operations["get_session_api_sessions__thread_id__get"];
+  };
+  "/api/sessions/{thread_id}/name": {
+    /**
+     * Rename Session
+     * @description PATCH /api/sessions/{thread_id}/name — set a user-facing session name.
+     */
+    patch: operations["rename_session_api_sessions__thread_id__name_patch"];
   };
   "/api/evals/run": {
     /**
@@ -531,6 +552,8 @@ export interface components {
       eval_rag_metrics?: boolean | null;
       /** Eval Llm Judge */
       eval_llm_judge?: boolean | null;
+      /** Eval Live Sampling */
+      eval_live_sampling?: string | null;
       /** Cache Embedding */
       cache_embedding?: boolean | null;
       /** Cache Retrieval */
@@ -1627,12 +1650,87 @@ export interface operations {
   };
   /**
    * Get Trace
-   * @description GET /api/traces/{thread_id} — a single run trace (for the Dashboard expandable view).
+   * @description GET /api/traces/{run_id} — a single run trace (for the Dashboard expandable view).
    */
-  get_trace_api_traces__thread_id__get: {
+  get_trace_api_traces__run_id__get: {
+    parameters: {
+      path: {
+        run_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * List Sessions
+   * @description GET /api/sessions — all conversations (named + auto-named), newest first.
+   */
+  list_sessions_api_sessions_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Get Session
+   * @description GET /api/sessions/{thread_id} — a session with its full message history.
+   */
+  get_session_api_sessions__thread_id__get: {
     parameters: {
       path: {
         thread_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Rename Session
+   * @description PATCH /api/sessions/{thread_id}/name — set a user-facing session name.
+   */
+  rename_session_api_sessions__thread_id__name_patch: {
+    parameters: {
+      path: {
+        thread_id: string;
+      };
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RenameRequest"];
       };
     };
     responses: {

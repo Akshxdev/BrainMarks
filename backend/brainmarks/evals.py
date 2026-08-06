@@ -228,6 +228,85 @@ async def _judge_answer(settings: Settings, question: str, answer: str, hint: st
         return 0.5
 
 
+def sample_live_run(sampling: str) -> bool:
+    """Deterministic sampler for live auto-eval (P2-J6). 'off' → never.
+
+    Rates: "1-in-5" / "1-in-10" / "1-in-20" sample roughly every Nth response.
+    Uses a monotonic counter so runs are spread out rather than clumped by
+    wall-clock hash noise; cost is bounded by the rate regardless."""
+    if sampling == "off" or sampling not in ("1-in-5", "1-in-10", "1-in-20"):
+        return False
+    n = {"1-in-5": 5, "1-in-10": 10, "1-in-20": 20}[sampling]
+    sample_live_run._counter += 1  # type: ignore[attr-defined]
+    return sample_live_run._counter % n == 0  # type: ignore[attr-defined]
+
+
+sample_live_run._counter = 0  # type: ignore[attr-defined]
+
+
+async def run_live_eval(settings: Settings, question: str, answer: str, tools: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Ground-truth-free eval trio on ONE live chat response (P2-J6).
+
+    - LLM-as-judge (quality score 0-1) — always, since sampling implies judging.
+    - faithfulness + answer-relevancy from DeepEval when `eval_rag_metrics` is
+      on and DeepEval is installed; otherwise best-effort heuristics.
+    Contextual precision/recall need ground-truth relevance judgements and stay
+    golden-set-only (they require known-good expected sources per query).
+    """
+    started = time.time()
+    hint = "a complete, correct, and directly relevant answer to the question"
+    judge = await _judge_answer(settings, question, answer or "", hint)
+
+    faithfulness = None
+    relevancy = None
+    if DEEPEVAL_AVAILABLE and settings.eval_rag_metrics:
+        try:
+            from brainmarks.config import resolve_litellm_model
+            model_name = resolve_litellm_model(settings.llm_provider, settings.llm_model)
+
+            from deepeval import evaluate  # type: ignore
+            from deepeval.test_case import LLMTestCase  # type: ignore
+            from deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric  # type: ignore
+
+            test_case = LLMTestCase(
+                input=question,
+                actual_output=answer or "",
+                context=[t.get("name") for t in tools] or [""],
+            )
+            results = evaluate(
+                test_cases=[test_case],
+                metrics=[
+                    FaithfulnessMetric(model=model_name, threshold=0.5),
+                    AnswerRelevancyMetric(model=model_name, threshold=0.5),
+                ],
+                run_async=False,
+            )
+            for m in results.test_results[0].metric_data:
+                if m.name.lower().startswith("faithfulness"):
+                    faithfulness = round(float(m.score), 3)
+                elif "relevan" in m.name.lower():
+                    relevancy = round(float(m.score), 3)
+        except Exception as e:
+            logger.warning("live DeepEval metrics failed (skipped): %s", e)
+            faithfulness = None
+            relevancy = None
+    else:
+        # Best-effort heuristics (zero deps): answer relevancy ≈ judged relevance;
+        # faithfulness ≈ 1 when the answer cites sources it was grounded on.
+        faithfulness = 1.0 if ("http://" in (answer or "") or "https://" in (answer or "")) else 0.5
+        relevancy = round(judge, 3)
+
+    return {
+        "harness": "live-sample",
+        "question": question,
+        "judge_score": round(judge, 3),
+        "faithfulness": faithfulness,
+        "answer_relevancy": relevancy,
+        "tools": [t.get("name") for t in tools][:10],
+        "latency_ms": round((time.time() - started) * 1000),
+    }
+
+
 async def run_eval(
     settings: Settings,
     retriever: Any,

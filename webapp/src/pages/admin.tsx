@@ -59,6 +59,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [cacheRetrieval, setCacheRetrieval] = useState<boolean>(true)
   const [cacheAnswer, setCacheAnswer] = useState<boolean>(true)
   const [cacheTtlHours, setCacheTtlHours] = useState<number>(24)
+  const [evalAgentMetrics, setEvalAgentMetrics] = useState<boolean>(false)
+  const [evalRagMetrics, setEvalRagMetrics] = useState<boolean>(false)
+  const [evalLlmJudge, setEvalLlmJudge] = useState<boolean>(false)
+  const [evalLiveSampling, setEvalLiveSampling] = useState<string>("off")
   const [cacheStats, setCacheStats] = useState<{ embeddings: number; retrieval: number; answers: number }>({ embeddings: 0, retrieval: 0, answers: 0 })
   const [clearingCache, setClearingCache] = useState(false)
   const [newServerName, setNewServerName] = useState("")
@@ -93,6 +97,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
+      evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
     ])
     setDirty(false)
@@ -109,6 +114,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
+      evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
     ])
     setDirty(current !== snapshotRef.current)
@@ -152,6 +158,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setCacheRetrieval(cfg.cache_retrieval ?? true)
         setCacheAnswer(cfg.cache_answer ?? true)
         setCacheTtlHours(cfg.cache_answer_ttl_hours ?? 24)
+        setEvalAgentMetrics(cfg.eval_agent_metrics ?? false)
+        setEvalRagMetrics(cfg.eval_rag_metrics ?? false)
+        setEvalLlmJudge(cfg.eval_llm_judge ?? false)
+        setEvalLiveSampling(cfg.eval_live_sampling ?? "off")
         if (cfg.tagging_enabled) void loadCategories()
         void loadCacheStats()
       })
@@ -257,6 +267,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         cache_retrieval: cacheRetrieval,
         cache_answer: cacheAnswer,
         cache_answer_ttl_hours: cacheTtlHours,
+        eval_agent_metrics: evalAgentMetrics,
+        eval_rag_metrics: evalRagMetrics,
+        eval_llm_judge: evalLlmJudge,
+        eval_live_sampling: evalLiveSampling,
       })
       setSaved(true)
       if (res.llm_api_key) setHasExistingKey(true)
@@ -269,9 +283,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         tagging, memoryEnabled, cogneeEnabled,
         mcpHttpEnabled, mcpPort, mcpServers,
         strict, backendUrl, toolPolicies,
-        probeEnabled, probeInterval,
-        digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
-        categories.map((c) => c.name),
+      probeEnabled, probeInterval,
+      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
+      evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
+      categories.map((c) => c.name),
       ])
       setDirty(false)
     } catch (e: any) {
@@ -1137,6 +1152,60 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                     <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleClearCaches()} disabled={clearingCache}>
                       {clearingCache ? "Clearing…" : "Clear caches"}
                     </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Evaluations</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Metric families for the golden-set harness (on-demand) and sampled live responses. DeepEval metrics need the
+                    <code> deepeval </code> extra; the judge runs on your configured LLM. All local.
+                  </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">Agent metrics</div>
+                        <div className="text-xs text-muted-foreground">Tool-correctness + agent trajectory (DeepEval)</div>
+                      </div>
+                      <Switch aria-label="Eval agent metrics" checked={evalAgentMetrics} onCheckedChange={setEvalAgentMetrics} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">RAG metrics</div>
+                        <div className="text-xs text-muted-foreground">Faithfulness + answer relevancy (DeepEval)</div>
+                      </div>
+                      <Switch aria-label="Eval RAG metrics" checked={evalRagMetrics} onCheckedChange={setEvalRagMetrics} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">LLM-as-judge</div>
+                        <div className="text-xs text-muted-foreground">Score answer quality 0-1 with the configured LLM</div>
+                      </div>
+                      <Switch aria-label="Eval LLM judge" checked={evalLlmJudge} onCheckedChange={setEvalLlmJudge} />
+                    </div>
+                    <div className="flex items-center justify-between border-t border-border/40 pt-2">
+                      <div>
+                        <div className="text-sm">Live auto-eval sampling</div>
+                        <div className="text-xs text-muted-foreground">
+                          Automatically run judge + faithfulness + answer-relevancy on a sample of real chat responses (cost-bounded)
+                        </div>
+                      </div>
+                      <select
+                        aria-label="Live eval sampling rate"
+                        value={evalLiveSampling}
+                        onChange={(e) => setEvalLiveSampling(e.target.value)}
+                        className="rounded border border-input bg-background px-2 py-1 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
+                      >
+                        <option value="off">off</option>
+                        <option value="1-in-5">1 in 5</option>
+                        <option value="1-in-10">1 in 10</option>
+                        <option value="1-in-20">1 in 20</option>
+                      </select>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

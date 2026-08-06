@@ -105,6 +105,10 @@ export type AdminConfig = {
   cache_retrieval?: boolean
   cache_answer?: boolean
   cache_answer_ttl_hours?: number
+  eval_agent_metrics?: boolean
+  eval_rag_metrics?: boolean
+  eval_llm_judge?: boolean
+  eval_live_sampling?: string
   port?: number
   host?: string
   data_dir?: string
@@ -503,6 +507,11 @@ export type RunTraceData = {
   latency_ms: number
   outcome: string
   error?: string | null
+  live_eval?: {
+    judge_score: number
+    faithfulness: number | null
+    answer_relevancy: number | null
+  } | null
   started_at: number
 }
 
@@ -527,6 +536,12 @@ export type EvalResult = {
   judge_enabled?: boolean
   judge_avg?: number | null
   timestamp?: number
+  question?: string
+  judge_score?: number
+  faithfulness?: number | null
+  answer_relevancy?: number | null
+  thread_id?: string
+  tools?: string[]
 }
 
 export async function listTraces(): Promise<RunTraceData[]> {

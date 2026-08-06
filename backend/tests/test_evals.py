@@ -8,6 +8,8 @@ from brainmarks.evals import (
     DEFAULT_GOLDEN_SET,
     run_golden_set,
     run_eval,
+    sample_live_run,
+    run_live_eval,
     _source_match,
     _citation_present,
 )
@@ -80,3 +82,46 @@ async def test_run_eval_toggles_and_judge(tmp_path):
     assert result["deepeval"]["available"] is False  # deepeval not installed
     assert result["judge_enabled"] is False
     assert result.get("judge_avg") is None
+
+
+def test_sample_live_run_rates():
+    # "off" and unknown rates never sample.
+    for _ in range(20):
+        assert sample_live_run("off") is False
+        assert sample_live_run("1-in-999") is False
+    # 1-in-5 samples every 5th call.
+    hits = [sample_live_run("1-in-5") for _ in range(10)]
+    assert hits.count(True) == 2
+    assert hits[4] is True and hits[5] is False
+
+
+@pytest.mark.asyncio
+async def test_run_live_eval_uses_judge_and_heuristics():
+    from brainmarks.config import Settings
+    settings = Settings(privacy_mode="disabled", llm_provider="ollama", eval_llm_judge=False)
+
+    with patch("brainmarks.evals._judge_answer", new=AsyncMock(return_value=0.9)):
+        result = await run_live_eval(settings, "What is FastAPI?", "FastAPI is a web framework. [Docs](https://fastapi.tiangolo.com/)", [{"name": "search_bookmarks"}])
+
+    assert result["harness"] == "live-sample"
+    assert result["judge_score"] == 0.9
+    assert result["faithfulness"] == 1.0  # answer cites sources
+    assert result["answer_relevancy"] == 0.9
+    assert "tools" in result and "latency_ms" in result
+    # Contextual precision/recall must NOT appear (golden-set only).
+    assert "contextual_precision" not in result
+    assert "contextual_recall" not in result
+
+
+@pytest.mark.asyncio
+async def test_run_live_eval_deepeval_unavailable_falls_back():
+    from brainmarks.config import Settings
+    settings = Settings(privacy_mode="disabled", llm_provider="ollama", eval_rag_metrics=True)
+
+    with patch("brainmarks.evals.DEEPEVAL_AVAILABLE", False), \
+         patch("brainmarks.evals._judge_answer", new=AsyncMock(return_value=0.7)):
+        result = await run_live_eval(settings, "q", "plain answer", [])
+
+    assert result["judge_score"] == 0.7
+    assert result["faithfulness"] == 0.5  # no citations -> heuristic floor
+    assert result["answer_relevancy"] == 0.7
