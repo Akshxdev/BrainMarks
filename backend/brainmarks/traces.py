@@ -19,6 +19,24 @@ except Exception:
 
 logger = logging.getLogger(__name__)
 
+# Human-readable labels for the tools a non-expert can understand.
+HUMAN_TOOLS = {
+    "search_bookmarks": "searched your saved bookmarks",
+    "fetch_page": "fetched a page",
+    "web_search": "searched the web",
+    "query_memory": "checked remembered context",
+    "remember": "saved a note",
+    "list_bookmarks": "listed your bookmarks",
+    "list_web_sources": "listed your web sources",
+    "list_documents": "listed your documents",
+}
+
+
+def human_tool(name: str) -> str:
+    if name.startswith("mcp__"):
+        return "ran an external tool"
+    return HUMAN_TOOLS.get(name, f"ran {name}")
+
 
 class RunTrace:
     """One agent run: the frames observed plus aggregated metrics."""
@@ -57,13 +75,28 @@ class RunTrace:
         end = self.ended_at or time.time()
         return round((end - self.started_at) * 1000)
 
+    def summary(self) -> str:
+        """A plain-English one-liner: what the agent did, for a human."""
+        actions = [human_tool(t["name"]) for t in self.tools]
+        seen: List[str] = []
+        for a in actions:
+            if a not in seen:
+                seen.append(a)
+        if seen:
+            first = seen[0]
+            rest = seen[1:]
+            what = first + (f", then {', '.join(rest)}" if rest else "")
+        else:
+            what = "answered directly"
+        return f"I {what} to answer your question."
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "thread_id": self.thread_id,
             "query": self.query,
             "goal": self.goal,
             "plan": self.plan,
-            "reasoning": self.reasoning,
+            "summary": self.summary(),
             "tools": self.tools,
             "tokens_in": self.tokens_in,
             "tokens_out": self.tokens_out,

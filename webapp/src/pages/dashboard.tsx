@@ -356,8 +356,8 @@ export function DashboardView() {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm">Runs &amp; Observability</CardTitle>
-                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0}>
-                    End session
+                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0} title="Clear this session's run history">
+                    Clear session traces
                   </Button>
                 </div>
               </CardHeader>
@@ -367,34 +367,80 @@ export function DashboardView() {
                     No runs yet — every agent run is traced locally (session-scoped). Ask something in Chat.
                   </p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {traces.map((t) => (
-                      <li key={t.thread_id} className="rounded border border-border/50 bg-muted/20 px-2 py-1.5">
-                        <button
-                          className="w-full text-left text-xs"
-                          onClick={() => setExpandedTrace(expandedTrace === t.thread_id ? null : t.thread_id)}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-foreground">{t.query}</span>
-                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                              {t.outcome} · {t.tokens_in + t.tokens_out} tok · ${t.cost_usd.toFixed(4)} · {(t.latency_ms / 1000).toFixed(1)}s · {t.thread_id.slice(0, 8)}
-                            </span>
+                  <ul className="space-y-2">
+                    {traces.map((t) => {
+                      const open = expandedTrace === t.thread_id
+                      const ok = t.outcome === "ok"
+                      return (
+                        <li key={t.thread_id} className="rounded border border-border/50 bg-muted/20 px-3 py-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[13px] font-medium text-foreground">{t.query}</div>
+                              <div className="mt-0.5 text-[11px] leading-relaxed text-secondary-foreground/90">{t.summary}</div>
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-0.5 text-[10px] text-muted-foreground">
+                              <span className={ok ? "text-success" : "text-destructive"}>{ok ? "✓ completed" : "✗ failed"}</span>
+                              <span>{(t.latency_ms / 1000).toFixed(1)}s</span>
+                              <span title="Estimated API cost">{t.cost_usd > 0 ? `$${t.cost_usd.toFixed(4)} API cost` : "free"}</span>
+                            </div>
                           </div>
-                        </button>
-                        {expandedTrace === t.thread_id && (
-                          <div className="mt-1.5 border-t border-border/40 pt-1.5 font-mono text-[10px] text-muted-foreground">
-                            {t.plan.length > 0 && <div className="text-accent/80">plan: {t.plan.join(" → ")}</div>}
-                            {t.tools.length > 0 && (
-                              <div>
-                                tools: {t.tools.map((tool) => `${tool.name}(${tool.latency_ms}ms)`).join(", ")}
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <button
+                              onClick={() => setExpandedTrace(open ? null : t.thread_id)}
+                              className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/10 hover:text-accent"
+                            >
+                              {open ? "▾ hide details" : "▸ show details"}
+                            </button>
+                            {t.error && <span className="truncate text-[10px] text-destructive">{t.error}</span>}
+                          </div>
+                          {open && (
+                            <div className="mt-2 space-y-2 border-t border-border/40 pt-2 font-mono text-[10px] text-muted-foreground">
+                              {t.plan.length > 0 && (
+                                <div>
+                                  <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">steps</div>
+                                  <ol className="list-inside list-decimal space-y-0.5">
+                                    {t.plan.map((step, i) => (
+                                      <li key={i} className="leading-snug">{step}</li>
+                                    ))}
+                                  </ol>
+                                </div>
+                              )}
+                              {t.tools.length > 0 && (
+                                <div>
+                                  <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">tool calls</div>
+                                  <ul className="space-y-0.5">
+                                    {t.tools.map((tool, i) => (
+                                      <li key={i} className="flex justify-between gap-2">
+                                        <span className="text-accent/80">▸ {tool.name}</span>
+                                        <span className="shrink-0">{tool.latency_ms}ms</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 sm:grid-cols-4">
+                                <div>
+                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">tokens</div>
+                                  <div className="text-secondary-foreground">{(t.tokens_in + t.tokens_out).toLocaleString()}</div>
+                                </div>
+                                <div>
+                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">cost</div>
+                                  <div className="text-secondary-foreground">${t.cost_usd.toFixed(5)}</div>
+                                </div>
+                                <div>
+                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">latency</div>
+                                  <div className="text-secondary-foreground">{(t.latency_ms / 1000).toFixed(2)}s</div>
+                                </div>
+                                <div>
+                                  <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">thread</div>
+                                  <div className="truncate text-secondary-foreground">{t.thread_id.slice(0, 8)}</div>
+                                </div>
                               </div>
-                            )}
-                            {t.reasoning.length > 0 && <div className="italic">reasoning: {t.reasoning.join(" ").slice(0, 200)}</div>}
-                            {t.error && <div className="text-destructive">error: {t.error}</div>}
-                          </div>
-                        )}
-                      </li>
-                    ))}
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
               </CardContent>
@@ -419,14 +465,32 @@ export function DashboardView() {
               </CardHeader>
               <CardContent className="space-y-2">
                 {evalRun && (
-                  <div className="rounded border border-accent/30 bg-accent/5 p-2 text-[11px]">
-                    <span className="font-semibold text-accent">
-                      {evalRun.passed}/{evalRun.total} passed ({Math.round(evalRun.pass_rate * 100)}%)
-                    </span>
-                    {evalRun.judge_enabled && evalRun.judge_avg != null && (
-                      <span className="ml-2 text-muted-foreground">judge avg: {evalRun.judge_avg.toFixed(2)}</span>
+                  <div className="rounded border border-accent/30 bg-accent/5 p-2">
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span className="font-semibold text-accent">{evalRun.passed}/{evalRun.total} checks passed</span>
+                      <span className="text-muted-foreground">· {Math.round(evalRun.pass_rate * 100)}%</span>
+                      {evalRun.judge_enabled && evalRun.judge_avg != null && (
+                        <span className="text-muted-foreground">· judge {evalRun.judge_avg.toFixed(2)}</span>
+                      )}
+                      <span className="text-muted-foreground">· {(evalRun.latency_ms / 1000).toFixed(1)}s</span>
+                    </div>
+                    {(evalRun.checks?.length ?? 0) > 0 && (
+                      <ul className="mt-1.5 space-y-0.5">
+                        {(evalRun.checks ?? []).map((c, i) => (
+                          <li key={i} className="flex items-start gap-1.5 text-[11px]">
+                            <span className={c.passed ? "text-success" : "text-destructive"}>
+                              {c.passed ? "✓" : "✗"}
+                            </span>
+                            <span className="text-secondary-foreground">{c.question}</span>
+                            {!c.passed && (
+                              <span className="text-muted-foreground">
+                                {!c.retrieval_ok ? "(sources not found)" : "(no citation)"}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                    <span className="ml-2 text-muted-foreground">{evalRun.latency_ms}ms</span>
                   </div>
                 )}
                 {evals.length === 0 ? (
@@ -437,7 +501,12 @@ export function DashboardView() {
                   <ul className="space-y-1">
                     {evals.slice(-5).reverse().map((e, i) => (
                       <li key={i} className="flex items-center justify-between text-[11px] text-muted-foreground">
-                        <span>{e.passed}/{e.total} passed</span>
+                        <span>
+                          {e.passed}/{e.total} checks passed
+                          {(e.checks?.length ?? 0) > 0 && (
+                            <span className="ml-1 text-muted-foreground/60">· {e.checks!.map((c) => (c.passed ? "✓" : "✗")).join(" ")}</span>
+                          )}
+                        </span>
                         <span>{Math.round(e.pass_rate * 100)}%</span>
                         {e.judge_avg != null && <span>judge {e.judge_avg.toFixed(2)}</span>}
                       </li>

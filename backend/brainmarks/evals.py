@@ -185,6 +185,15 @@ async def run_golden_set(
         "pass_rate": round(passed / len(cases), 3) if cases else 0.0,
         "latency_ms": round((time.time() - started) * 1000),
         "cases": per_case,
+        "checks": [
+            {
+                "question": c.get("question", ""),
+                "passed": bool(c.get("passed")),
+                "retrieval_ok": bool(c.get("retrieval_ok")),
+                "citation_ok": bool(c.get("citation_ok")),
+            }
+            for c in per_case
+        ],
     }
 
 
