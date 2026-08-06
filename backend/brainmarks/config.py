@@ -140,6 +140,12 @@ class Settings(BaseModel):
     eval_rag_metrics: bool = Field(default=False)
     eval_llm_judge: bool = Field(default=False)
 
+    # Agent-side caching (P2-J5): toggles + answer TTL (hours).
+    cache_embedding: bool = Field(default=True)
+    cache_retrieval: bool = Field(default=True)
+    cache_answer: bool = Field(default=True)
+    cache_answer_ttl_hours: int = Field(default=24)
+
 
     @model_validator(mode="after")
     def validate_provider_and_privacy(self) -> "Settings":
@@ -339,6 +345,10 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         eval_agent_metrics=str(get_val("EVAL_AGENT_METRICS", ["eval", "agent_metrics"], "false")).lower() in ("true", "1", "yes"),
         eval_rag_metrics=str(get_val("EVAL_RAG_METRICS", ["eval", "rag_metrics"], "false")).lower() in ("true", "1", "yes"),
         eval_llm_judge=str(get_val("EVAL_LLM_JUDGE", ["eval", "llm_judge"], "false")).lower() in ("true", "1", "yes"),
+        cache_embedding=str(get_val("CACHE_EMBEDDING", ["cache", "embedding"], "true")).lower() in ("true", "1", "yes"),
+        cache_retrieval=str(get_val("CACHE_RETRIEVAL", ["cache", "retrieval"], "true")).lower() in ("true", "1", "yes"),
+        cache_answer=str(get_val("CACHE_ANSWER", ["cache", "answer"], "true")).lower() in ("true", "1", "yes"),
+        cache_answer_ttl_hours=int(get_val("CACHE_ANSWER_TTL_HOURS", ["cache", "answer_ttl_hours"], 24)),
         access_token="",
     )
 

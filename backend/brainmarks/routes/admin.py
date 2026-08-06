@@ -64,6 +64,10 @@ class UpdateConfigRequest(BaseModel):
     eval_agent_metrics: Optional[bool] = None
     eval_rag_metrics: Optional[bool] = None
     eval_llm_judge: Optional[bool] = None
+    cache_embedding: Optional[bool] = None
+    cache_retrieval: Optional[bool] = None
+    cache_answer: Optional[bool] = None
+    cache_answer_ttl_hours: Optional[int] = None
 
 
 @router.get("/config")
