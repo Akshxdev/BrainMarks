@@ -9,14 +9,21 @@
 </head>
 <body class="sidepanel">
   <!-- Header -->
-  <div style="display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--border-subtle);">
+  <div class="sp-header">
     <div class="brand-mark">B</div>
-    <div style="flex:1; font-size:13px; font-weight:600;">Chat with Bookmarks</div>
+    <div class="sp-title">Chat with Bookmarks</div>
     <div id="sidepanel-status" class="pill green"><span id="side-dot">●</span> Online</div>
   </div>
 
+  <!-- Run status strip: plan / tool activity / metrics / cache hit -->
+  <div id="sp-status" class="sp-status" hidden>
+    <span id="sp-status-text" class="sp-status-text"></span>
+    <span id="sp-metrics" class="sp-metrics" hidden></span>
+    <span id="sp-cache" class="sp-cache" hidden>⚡ cached</span>
+  </div>
+
   <!-- Category Chips / Controls -->
-  <div style="padding:8px 14px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:1px solid var(--border-subtle); background-color:var(--bg-surface);">
+  <div class="sp-controls">
     <button id="btn-new-chat" class="btn ghost" style="padding:3px 8px; font-size:11px; margin-left:auto;">+ New Chat</button>
   </div>
 
@@ -25,6 +32,12 @@
     <div class="msg assistant">
       <div class="bubble">Ask anything about your saved bookmarks or web sources!</div>
     </div>
+  </div>
+
+  <!-- Sources panel (what informed the last answer) -->
+  <div id="sources-panel" class="sp-sources" hidden>
+    <div class="sp-sources-title">SOURCES</div>
+    <div id="sources-list" class="sp-sources-list"></div>
   </div>
 
   <!-- Composer Input -->
