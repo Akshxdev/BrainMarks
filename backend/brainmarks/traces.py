@@ -52,6 +52,7 @@ class RunTrace:
         self.goal: str = ""
         self.tools: List[Dict[str, Any]] = []  # {name, started_at, ended_at}
         self.reasoning: List[str] = []
+        self.answer: str = ""  # the final assistant message text (P2-J4 dropdown)
         self.tokens_in: int = 0
         self.tokens_out: int = 0
         self.error: Optional[str] = None
@@ -101,6 +102,7 @@ class RunTrace:
             "plan": self.plan,
             "summary": self.summary(),
             "tools": self.tools,
+            "answer": self.answer,
             "tokens_in": self.tokens_in,
             "tokens_out": self.tokens_out,
             "cost_usd": estimate_cost(self.tokens_in, self.tokens_out),

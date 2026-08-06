@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { animate, motion } from "motion/react"
 import { AccordionRow } from "@/components/accordion-row"
+import { Markdown } from "@/components/markdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -132,7 +133,18 @@ function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: Run
       }
     >
       {t.error && <div className="mb-1.5 text-[10px] text-destructive">{t.error}</div>}
-      <div className="text-[11px] leading-relaxed text-secondary-foreground/90">{t.summary}</div>
+      {t.answer ? (
+        <div className="space-y-1.5">
+          <div className="rounded border border-border/40 bg-muted/20 p-1.5 text-[10px] text-muted-foreground">
+            <span className="font-mono text-accent">you:</span> {t.query}
+          </div>
+          <div className="rounded border border-border/40 bg-background/40 p-2 text-[12px] leading-relaxed text-secondary-foreground">
+            <Markdown text={t.answer} />
+          </div>
+        </div>
+      ) : (
+        <div className="text-[11px] leading-relaxed text-secondary-foreground/90">{t.summary}</div>
+      )}
       {t.plan.length > 0 && (
         <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[10px] text-muted-foreground">
           {t.plan.map((step, i) => (
@@ -167,6 +179,12 @@ function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: R
       }
     >
       <div className="space-y-2 font-mono text-[10px] text-muted-foreground">
+        {t.answer && (
+          <div className="rounded border border-border/40 bg-background/40 p-1.5 text-[11px] leading-relaxed text-secondary-foreground">
+            <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">message</div>
+            <Markdown text={t.answer} />
+          </div>
+        )}
         {t.plan.length > 0 && (
           <div>
             <div className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground/50">steps</div>
