@@ -33,6 +33,8 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
         raise HTTPException(status_code=400, detail="Query string cannot be empty")
 
     filters = filters_to_dict(payload.filters)
+    trace_store = getattr(request.app.state, "trace_store", None)
+    langfuse_exporter = getattr(request.app.state, "langfuse_exporter", None)
 
     if payload.stream:
         return StreamingResponse(
@@ -47,7 +49,9 @@ async def chat_endpoint(payload: ChatRequest, request: Request):
                 tool_policies=tool_policies,
                 tool_registry=tool_registry,
                 data_dir=data_dir,
-                sqlite_store=sqlite_store
+                sqlite_store=sqlite_store,
+                trace_store=trace_store,
+                langfuse_exporter=langfuse_exporter,
             ),
             media_type="text/event-stream"
         )
