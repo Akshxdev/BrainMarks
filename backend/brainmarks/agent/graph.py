@@ -548,15 +548,24 @@ async def stream_agent_events(
     permission_holder: Optional[Dict[str, Any]] = None,
     tool_registry: Optional[Dict[str, Any]] = None,
     data_dir: Optional[Path] = None,
-    sqlite_store: Optional[Any] = None
+    sqlite_store: Optional[Any] = None,
+    trace_store: Optional[Any] = None,
+    langfuse_exporter: Optional[Any] = None,
 ) -> AsyncGenerator[str, None]:
-    """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing."""
+    """Yield SSE-formatted event streams for agent query execution, supporting thread checkpointing.
+
+    When `trace_store` is provided, the run is traced (P2-J1) and optionally
+    exported to Langfuse on completion."""
     if not thread_id:
         thread_id = str(uuid.uuid4())
 
+    trace = trace_store.begin(thread_id, query) if trace_store else None
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
     plan = await plan_query(llm, query)
+    if trace:
+        trace.goal = plan["goal"]
+
     holder = permission_holder or {"policies": tool_policies or {}, "thread_id": thread_id, "pending": None}
     graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=holder, tool_registry=tool_registry, data_dir=data_dir, sqlite_store=sqlite_store)
 
@@ -572,6 +581,9 @@ async def stream_agent_events(
     try:
         yield f"data: {json.dumps({'type': 'thread_id', 'thread_id': thread_id})}\n\n"
         yield f"data: {json.dumps({'type': 'plan', 'goal': plan['goal'], 'steps': plan['steps']})}\n\n"
+        if trace:
+            trace.plan = plan["steps"]
+            trace.goal = plan["goal"]
         tokens_emitted = False
 
         async for event in graph.astream_events(input=initial_state, config=config, version="v2"):
@@ -582,11 +594,15 @@ async def stream_agent_events(
                     thinking = (getattr(chunk, "additional_kwargs", {}) or {}).get("thinking") or \
                         (getattr(chunk, "message", None) and ((getattr(chunk.message, "additional_kwargs", {}) or {}).get("thinking")))
                     if thinking:
+                        if trace:
+                            trace.reasoning.append(thinking)
                         yield f"data: {json.dumps({'type': 'thinking_delta', 'content': thinking})}\n\n"
                     elif getattr(chunk, "content", None):
                         content = chunk.content
                         if isinstance(content, str) and content:
                             tokens_emitted = True
+                            if trace:
+                                trace.tokens_out += 1
                             yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
             elif kind == "on_chat_model_end" and not tokens_emitted:
                 output = event.get("data", {}).get("output")
@@ -595,23 +611,44 @@ async def stream_agent_events(
                     content = getattr(msg, "content", "") or ""
                     if isinstance(content, str) and content:
                         tokens_emitted = True
+                        if trace:
+                            trace.tokens_out += max(1, len(content) // 4)
                         yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
+            elif kind == "on_chat_model_start":
+                if trace:
+                    try:
+                        usage = (event.get("data", {}).get("input", {}) or {})
+                        trace.tokens_in += 0  # streamed; usage captured at end if available
+                    except Exception:
+                        pass
             elif kind == "on_tool_start":
                 tool_name = event.get("name", "tool")
                 args = event.get("data", {}).get("input", {}) or {}
                 if not isinstance(args, dict):
                     args = {}
+                if trace:
+                    trace.tool_start(tool_name)
                 # Structured tool rationale (never raw chain-of-thought), emitted before tool_start
                 yield f"data: {json.dumps({'type': 'reasoning', 'text': tool_reasoning({'name': tool_name, 'args': args})})}\n\n"
                 yield f"data: {json.dumps({'type': 'tool_start', 'tool': tool_name})}\n\n"
             elif kind == "on_tool_end":
                 tool_name = event.get("name", "tool")
+                if trace:
+                    trace.tool_end(tool_name)
                 yield f"data: {json.dumps({'type': 'tool_end', 'tool': tool_name})}\n\n"
 
         pending = holder.get("pending") if holder else None
         if pending and pending.get("tool"):
             yield f"data: {json.dumps({'type': 'interrupt', 'tool': pending['tool'], 'args': pending.get('args') or {}})}\n\n"
         yield f"data: {json.dumps({'type': 'end'})}\n\n"
+        if trace:
+            trace.finish(outcome="ok")
+            if langfuse_exporter is not None:
+                langfuse_exporter.export(trace)
     except Exception as e:
         logging.getLogger(__name__).exception("chat stream failed")
+        if trace:
+            trace.finish(outcome="error", error=str(e))
+            if langfuse_exporter is not None:
+                langfuse_exporter.export(trace)
         yield f"data: {json.dumps(friendly_error_message(e))}\n\n"
