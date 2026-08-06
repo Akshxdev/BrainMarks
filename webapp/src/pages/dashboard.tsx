@@ -350,15 +350,13 @@ export function DashboardView() {
             </Card>
           </motion.div>
 
-          {/* Runs & Observability (P2-J4) */}
+          {/* Observability (P2-J4) — human-readable run overview */}
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.35 }}>
             <Card className="mt-4">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <CardTitle className="text-sm">Runs &amp; Observability</CardTitle>
-                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0} title="Clear this session's run history">
-                    Clear session traces
-                  </Button>
+                  <CardTitle className="text-sm">Observability</CardTitle>
+                  <span className="text-[10px] text-muted-foreground">what the agent did, at a glance</span>
                 </div>
               </CardHeader>
               <CardContent>
@@ -369,7 +367,6 @@ export function DashboardView() {
                 ) : (
                   <ul className="space-y-2">
                     {traces.map((t) => {
-                      const open = expandedTrace === t.thread_id
                       const ok = t.outcome === "ok"
                       return (
                         <li key={t.thread_id} className="rounded border border-border/50 bg-muted/20 px-3 py-2">
@@ -384,15 +381,45 @@ export function DashboardView() {
                               <span title="Estimated API cost">{t.cost_usd > 0 ? `$${t.cost_usd.toFixed(4)} API cost` : "free"}</span>
                             </div>
                           </div>
-                          <div className="mt-1.5 flex items-center gap-2">
-                            <button
-                              onClick={() => setExpandedTrace(open ? null : t.thread_id)}
-                              className="rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/10 hover:text-accent"
-                            >
-                              {open ? "▾ hide details" : "▸ show details"}
-                            </button>
-                            {t.error && <span className="truncate text-[10px] text-destructive">{t.error}</span>}
-                          </div>
+                          {t.error && <div className="mt-1 text-[10px] text-destructive">{t.error}</div>}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Traceability (P2-J4) — raw per-run trace detail */}
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
+            <Card className="mt-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Traceability</CardTitle>
+                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearTraces()} disabled={traces.length === 0} title="Clear this session's run history">
+                    Clear session traces
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {traces.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No traces yet — every agent run is traced locally (session-scoped). Ask something in Chat.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {traces.map((t) => {
+                      const open = expandedTrace === t.thread_id
+                      return (
+                        <li key={t.thread_id} className="rounded border border-border/50 bg-muted/20 px-3 py-2">
+                          <button
+                            onClick={() => setExpandedTrace(open ? null : t.thread_id)}
+                            className="flex w-full items-center justify-between gap-2 text-left"
+                          >
+                            <span className="truncate text-[12px] text-foreground">{t.query}</span>
+                            <span className="shrink-0 text-[10px] text-muted-foreground">{t.thread_id.slice(0, 8)}</span>
+                          </button>
                           {open && (
                             <div className="mt-2 space-y-2 border-t border-border/40 pt-2 font-mono text-[10px] text-muted-foreground">
                               {t.plan.length > 0 && (
