@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests, categories
+from brainmarks.routes import health, bookmarks, search, chat, admin, documents, memory, session, approve, duplicates, graph, digests, categories, traces
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.db.vector import VectorStore
 from brainmarks.pipeline.ingest import IngestionPipeline
@@ -20,6 +20,7 @@ from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.graph_store import GraphMemory
 from brainmarks.mcp_server import create_mcp_server
 from brainmarks.mcp_client import McpToolRegistry, build_external_tools
+from brainmarks.traces import TraceStore, LangfuseExporter
 from brainmarks.middleware import TokenAuthMiddleware
 
 
@@ -52,6 +53,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             )
     session_index = SessionIndex(embedding_fn=getattr(vector_store, "_embedding_fn", None))
     retriever.session_index = session_index
+    trace_store = TraceStore()
+    langfuse_exporter = LangfuseExporter(
+        host=settings.langfuse_host,
+        public_key=settings.langfuse_public_key,
+        secret_key=settings.langfuse_secret_key,
+    )
 
     mcp_server = create_mcp_server(
         retriever=retriever,
@@ -188,6 +195,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.state.tool_registry = {}
     app.state.digest_progress = {"status": "idle"}
     app.state.category_retag_progress = {"status": "idle"}
+    app.state.trace_store = trace_store
+    app.state.langfuse_exporter = langfuse_exporter
     app.state.reindex_required = False
 
     # Register routes
@@ -204,6 +213,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(graph.router)
     app.include_router(digests.router)
     app.include_router(categories.router)
+    app.include_router(traces.router)
 
     # Mount static webapp: installed package static dir first, dev repo path as fallback
     package_static = Path(__file__).parent / "static"
