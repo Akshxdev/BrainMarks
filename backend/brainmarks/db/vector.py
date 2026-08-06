@@ -17,6 +17,39 @@ from chromadb.utils import embedding_functions
 
 
 
+class _EmbeddingCacheWrapper:
+    """Cache embedding results by text hash (P2-J5-A). Deterministic per model.
+
+    Wraps a chromadb EmbeddingFunction so repeated chunk/query texts reuse the
+    stored embedding instead of re-computing (saves cloud-embedding cost + latency).
+    """
+
+    def __init__(self, inner: Any, cache: Any, provider: str, model: str):
+        self._inner = inner
+        self._cache = cache
+        self._provider = provider
+        self._model = model
+        if hasattr(inner, "name"):
+            self.name = inner.name
+
+    def __call__(self, input: Any) -> Any:
+        texts = input if isinstance(input, list) else [input]
+        if self._cache is None:
+            return self._inner(input)
+        from brainmarks.caches import stable_hash
+        result: List[Any] = []
+        for text in texts:
+            key = stable_hash(text)
+            emb = self._cache.get_embedding(key, self._provider, self._model)
+            if emb is None:
+                emb = self._inner([text])[0]
+                self._cache.set_embedding(key, self._provider, self._model, emb)
+            result.append(emb)
+        if not isinstance(input, list):
+            return result[0]
+        return result
+
+
 class VectorStore:
     def __init__(
         self,
@@ -26,6 +59,7 @@ class VectorStore:
         embedding_provider: str = "local",
         embedding_base_url: Optional[str] = None,
         embedding_api_key: Optional[str] = None,
+        cache: Optional[Any] = None,
     ):
         self.chroma_dir = Path(chroma_dir)
         self.chroma_dir.mkdir(parents=True, exist_ok=True)
@@ -34,11 +68,19 @@ class VectorStore:
         self.embedding_provider = (embedding_provider or "local").lower()
 
         self._client = chromadb.PersistentClient(path=str(self.chroma_dir))
-        self._embedding_fn = self._build_embedding_function(
+        raw_fn = self._build_embedding_function(
             provider=self.embedding_provider,
             model_name=self.embedding_model_name,
             base_url=embedding_base_url,
             api_key=embedding_api_key,
+        )
+        self._embedding_fn = raw_fn
+        if cache is not None:
+            self._embedding_fn = _EmbeddingCacheWrapper(raw_fn, cache, self.embedding_provider, self.embedding_model_name)
+        self._collection = self._client.get_or_create_collection(
+            name=self.collection_name,
+            embedding_function=cast(Any, self._embedding_fn),
+            metadata={"embedding_model": self.embedding_model_name}
         )
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,

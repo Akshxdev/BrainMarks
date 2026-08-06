@@ -136,6 +136,20 @@ export interface paths {
      */
     post: operations["probe_dead_links_api_admin_probe_post"];
   };
+  "/api/admin/caches/clear": {
+    /**
+     * Clear Caches
+     * @description POST /api/admin/caches/clear — clear all agent-side caches (P2-J5).
+     */
+    post: operations["clear_caches_api_admin_caches_clear_post"];
+  };
+  "/api/admin/caches": {
+    /**
+     * Cache Stats
+     * @description GET /api/admin/caches — cache entry counts.
+     */
+    get: operations["cache_stats_api_admin_caches_get"];
+  };
   "/api/admin/reindex": {
     /**
      * Reindex All
@@ -251,6 +265,46 @@ export interface paths {
      */
     get: operations["retag_status_api_categories_status_get"];
   };
+  "/api/traces": {
+    /**
+     * List Traces
+     * @description GET /api/traces — all session-scoped run traces (thread, query, outcome, metrics).
+     */
+    get: operations["list_traces_api_traces_get"];
+    /**
+     * End Session
+     * @description DELETE /api/traces — session end: clear all session-scoped traces (spec J1).
+     */
+    delete: operations["end_session_api_traces_delete"];
+  };
+  "/api/traces/{thread_id}": {
+    /**
+     * Get Trace
+     * @description GET /api/traces/{thread_id} — a single run trace (for the Dashboard expandable view).
+     */
+    get: operations["get_trace_api_traces__thread_id__get"];
+  };
+  "/api/evals/run": {
+    /**
+     * Run Evals
+     * @description POST /api/evals/run — run the eval harness (golden set + toggled metrics/judge).
+     *
+     * Results are persisted (quality over time — NOT session-scoped).
+     */
+    post: operations["run_evals_api_evals_run_post"];
+  };
+  "/api/evals": {
+    /**
+     * List Evals
+     * @description GET /api/evals — eval result history.
+     */
+    get: operations["list_evals_api_evals_get"];
+    /**
+     * Clear Evals
+     * @description DELETE /api/evals — clear eval result history.
+     */
+    delete: operations["clear_evals_api_evals_delete"];
+  };
 }
 
 export type webhooks = Record<string, never>;
@@ -329,6 +383,11 @@ export interface components {
     DeleteBookmarkByUrlRequest: {
       /** Url */
       url: string;
+    };
+    /** EvalRunRequest */
+    EvalRunRequest: {
+      /** Golden */
+      golden?: unknown[] | null;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -460,6 +519,26 @@ export interface components {
       digest_interval_hours?: number | null;
       /** Privacy Mode */
       privacy_mode?: string | null;
+      /** Langfuse Host */
+      langfuse_host?: string | null;
+      /** Langfuse Public Key */
+      langfuse_public_key?: string | null;
+      /** Langfuse Secret Key */
+      langfuse_secret_key?: string | null;
+      /** Eval Agent Metrics */
+      eval_agent_metrics?: boolean | null;
+      /** Eval Rag Metrics */
+      eval_rag_metrics?: boolean | null;
+      /** Eval Llm Judge */
+      eval_llm_judge?: boolean | null;
+      /** Cache Embedding */
+      cache_embedding?: boolean | null;
+      /** Cache Retrieval */
+      cache_retrieval?: boolean | null;
+      /** Cache Answer */
+      cache_answer?: boolean | null;
+      /** Cache Answer Ttl Hours */
+      cache_answer_ttl_hours?: number | null;
     };
     /** UpdateFolderPathRequest */
     UpdateFolderPathRequest: {
@@ -1084,6 +1163,34 @@ export interface operations {
     };
   };
   /**
+   * Clear Caches
+   * @description POST /api/admin/caches/clear — clear all agent-side caches (P2-J5).
+   */
+  clear_caches_api_admin_caches_clear_post: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": unknown;
+        };
+      };
+    };
+  };
+  /**
+   * Cache Stats
+   * @description GET /api/admin/caches — cache entry counts.
+   */
+  cache_stats_api_admin_caches_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": unknown;
+        };
+      };
+    };
+  };
+  /**
    * Reindex All
    * @description POST /api/admin/reindex — drops vector collection and re-indexes all active SQLite sources.
    */
@@ -1475,6 +1582,126 @@ export interface operations {
    * @description GET /api/categories/status — background re-tag progress.
    */
   retag_status_api_categories_status_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * List Traces
+   * @description GET /api/traces — all session-scoped run traces (thread, query, outcome, metrics).
+   */
+  list_traces_api_traces_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * End Session
+   * @description DELETE /api/traces — session end: clear all session-scoped traces (spec J1).
+   */
+  end_session_api_traces_delete: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Get Trace
+   * @description GET /api/traces/{thread_id} — a single run trace (for the Dashboard expandable view).
+   */
+  get_trace_api_traces__thread_id__get: {
+    parameters: {
+      path: {
+        thread_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Run Evals
+   * @description POST /api/evals/run — run the eval harness (golden set + toggled metrics/judge).
+   *
+   * Results are persisted (quality over time — NOT session-scoped).
+   */
+  run_evals_api_evals_run_post: {
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["EvalRunRequest"] | null;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * List Evals
+   * @description GET /api/evals — eval result history.
+   */
+  list_evals_api_evals_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+    };
+  };
+  /**
+   * Clear Evals
+   * @description DELETE /api/evals — clear eval result history.
+   */
+  clear_evals_api_evals_delete: {
     responses: {
       /** @description Successful Response */
       200: {
