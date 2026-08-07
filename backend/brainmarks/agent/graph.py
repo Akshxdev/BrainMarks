@@ -24,7 +24,7 @@ from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
 from brainmarks.evals import run_live_eval, sample_live_run
 from brainmarks.memory.tools import create_memory_tools
-from brainmarks.permissions import is_mutating, check_permission, REQUIRES_APPROVAL, USER_DENIED
+from brainmarks.permissions import is_mutating, check_permission, PENDING_APPROVAL_MESSAGE, USER_DENIED
 from brainmarks.traces import estimate_cost
 from brainmarks.caches import LIVE_TOOLS
 
@@ -401,7 +401,9 @@ def _gated_tool(original: Any, holder: Dict[str, Any]) -> Any:
                 "tool": name,
                 "args": kwargs,
             }
-            return REQUIRES_APPROVAL
+            # Return a message that tells the agent the action is PENDING, not
+            # done, so it asks for approval instead of claiming success (#254).
+            return PENDING_APPROVAL_MESSAGE
         try:
             result = await original.ainvoke(kwargs)
             return result if isinstance(result, str) else str(result)
