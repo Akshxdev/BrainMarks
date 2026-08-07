@@ -555,6 +555,7 @@ async def stream_agent_events(
     sqlite_store: Optional[Any] = None,
     trace_store: Optional[Any] = None,
     session_store: Optional[Any] = None,
+    guardrail_store: Optional[Any] = None,
     eval_store: Optional[Any] = None,
     langfuse_exporter: Optional[Any] = None,
     cache_store: Optional[Any] = None,
@@ -688,6 +689,8 @@ async def stream_agent_events(
 
         pending = holder.get("pending") if holder else None
         if pending and pending.get("tool"):
+            if guardrail_store is not None:
+                guardrail_store.record_interrupt()
             yield f"data: {json.dumps({'type': 'interrupt', 'tool': pending['tool'], 'args': pending.get('args') or {}})}\n\n"
         if trace:
             trace.answer = full_answer.strip()

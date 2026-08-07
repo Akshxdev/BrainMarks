@@ -257,6 +257,14 @@ export async function getCacheStats(): Promise<{ status: string; entries: { embe
   return r.json()
 }
 
+export type GuardrailStats = { interrupts: number; approved: number; denied: number; last_activity: number | null }
+
+export async function getGuardrailStats(): Promise<GuardrailStats> {
+  const r = await bmFetch(`/api/guardrails/stats`)
+  if (!r.ok) throw new Error(`guardrails ${r.status}`)
+  return r.json()
+}
+
 export async function clearCaches(): Promise<{ status: string; cleared: { embeddings: number; retrieval: number; answers: number } }> {
   const r = await bmFetch(`/api/admin/caches/clear`, { method: "POST" })
   if (!r.ok) throw new Error(`clear caches ${r.status}`)
