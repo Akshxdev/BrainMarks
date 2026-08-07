@@ -238,7 +238,7 @@ async def test_plan_query_parses_and_falls_back():
     # Valid JSON plan
     mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"goal": "g", "steps": ["a", "b"]}'))
     plan = await plan_query(mock_llm, "test question")
-    assert plan == {"goal": "g", "steps": ["a", "b"]}
+    assert plan == {"goal": "g", "steps": ["a", "b"], "answer": ""}
 
     # Garbage response -> default plan (never crashes)
     mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content="hmm I'm not sure"))
@@ -252,14 +252,15 @@ async def test_plan_query_parses_and_falls_back():
 
 
 def test_parse_plan_tolerates_noise():
-    assert parse_plan('{"goal": "g", "steps": ["one", "two"]}') == {"goal": "g", "steps": ["one", "two"]}
+    assert parse_plan('{"goal": "g", "steps": ["one", "two"]}') == {"goal": "g", "steps": ["one", "two"], "answer": ""}
     assert parse_plan("no json here") is None
     assert parse_plan("") is None
 
 
 def test_parse_plan_accepts_empty_steps_for_direct_answer():
-    """An empty steps list means 'answer directly, no tools' (#224)."""
-    assert parse_plan('{"goal": "g", "steps": []}') == {"goal": "g", "steps": []}
+    """An empty steps list + answer means 'answer directly, no tools' (#224)."""
+    assert parse_plan('{"goal": "g", "steps": []}') == {"goal": "g", "steps": [], "answer": ""}
+    assert parse_plan('{"goal": "g", "steps": [], "answer": "Paris."}') == {"goal": "g", "steps": [], "answer": "Paris."}
     assert parse_plan('{"goal": "g", "steps": []}') is not None  # valid, not a fallback
 
 
@@ -268,14 +269,14 @@ async def test_plan_query_accepts_empty_steps():
     from brainmarks.config import Settings
     settings = Settings(privacy_mode="strict")
     mock_llm = MagicMock()
-    mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"goal": "capital of france", "steps": []}'))
+    mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"goal": "capital of france", "steps": [], "answer": "Paris."}'))
     plan = await plan_query(mock_llm, "What is the capital of France?")
-    assert plan == {"goal": "capital of france", "steps": []}
+    assert plan == {"goal": "capital of france", "steps": [], "answer": "Paris."}
 
 
 @pytest.mark.asyncio
 async def test_stream_direct_answer_skips_tools():
-    """A plan with no tool steps streams a direct answer — no tool frames."""
+    """A plan with no tool steps + an answer streams directly — no tool frames, no second LLM call."""
     from brainmarks.config import Settings
     from brainmarks.agent.graph import stream_agent_events
     from unittest.mock import patch, MagicMock
@@ -283,21 +284,17 @@ async def test_stream_direct_answer_skips_tools():
     settings = Settings(privacy_mode="strict")
 
     async def fake_plan(llm, query):
-        return {"goal": query, "steps": []}
+        return {"goal": query, "steps": [], "answer": "Paris is the capital of France."}
+
+    # The plan call itself produces the answer — litellm.acompletion is called once (non-stream),
+    # and no second call should happen for the direct path.
+    acompletion_calls = []
 
     async def fake_acompletion(*args, **kwargs):
-        if not kwargs.get("stream"):
-            resp = MagicMock()
-            resp.choices = [MagicMock(message=MagicMock(content='{"goal": "g", "steps": []}'))]
-            return resp
-
-        async def gen():
-            c = MagicMock()
-            c.choices = [MagicMock()]
-            c.choices[0].delta.content = "Paris is the capital of France."
-            c.choices[0].delta.reasoning_content = None
-            yield c
-        return gen()
+        acompletion_calls.append(kwargs)
+        resp = MagicMock()
+        resp.choices = [MagicMock(message=MagicMock(content='{"goal": "g", "steps": [], "answer": "Paris is the capital of France."}'))]
+        return resp
 
     with patch("brainmarks.agent.graph.plan_query", side_effect=fake_plan), \
          patch("litellm.acompletion", side_effect=fake_acompletion):
@@ -310,6 +307,8 @@ async def test_stream_direct_answer_skips_tools():
     assert "Paris is the capital" in joined
     assert '"type": "tool_start"' not in joined
     assert '"type": "end"' in joined
+    # Direct path must NOT make a second LLM call for the answer (single round-trip).
+    assert len(acompletion_calls) == 0
 
 
 
