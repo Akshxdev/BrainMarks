@@ -119,6 +119,21 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     config_set_parser = config_subparsers.add_parser("set", help="Set configuration key-value pair")
     config_set_parser.add_argument("key", type=str, help="Configuration key")
     config_set_parser.add_argument("value", type=str, help="Configuration value")
+    config_get_parser = config_subparsers.add_parser("get", help="Read a configuration value")
+    config_get_parser.add_argument("key", type=str, help="Configuration key")
+
+    # 'list' subcommand — list saved bookmarks
+    list_parser = subparsers.add_parser("list", help="List saved bookmarks (requires a running server)")
+    list_parser.add_argument("--limit", type=int, default=25, help="Max bookmarks to list (default 25)")
+    list_parser.add_argument("--category", type=str, help="Filter by category (comma-separated)")
+
+    # 'search' subcommand — search saved content
+    search_parser = subparsers.add_parser("search", help="Search saved bookmarks (requires a running server)")
+    search_parser.add_argument("query", type=str, help="Search query")
+    search_parser.add_argument("--top-k", type=int, default=5, help="Max results (default 5)")
+
+    # 'status' subcommand — server + config status
+    subparsers.add_parser("status", help="Show server health and configuration status")
 
     # 'eval' subcommand
     eval_parser = subparsers.add_parser("eval", help="Run the golden-set evaluation harness (quality gate)")
@@ -541,11 +556,127 @@ def run_eval_cli(parsed: argparse.Namespace) -> None:
     sys.exit(0 if result["failed"] == 0 else 1)
 
 
+def run_config_get(key: str) -> None:
+    """Read a config value from the .env file (mask secrets)."""
+    settings = load_settings()
+    env_key = KEY_MAP.get(key.lower(), key.upper())
+    env_file = settings.data_dir / ".env"
+
+    value = None
+    if env_file.exists() and env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith(f"{env_key}="):
+                value = line.split("=", 1)[1]
+                break
+
+    if value is None:
+        # Fall back to the live settings object (covers defaults not in .env).
+        value = str(getattr(settings, env_key.lower(), "") or "")
+
+    if not value:
+        print(f"{env_key} is not set")
+        return
+
+    if env_key in ("LLM_API_KEY", "ACCESS_TOKEN", "EMBEDDING_API_KEY", "LANGFUSE_SECRET_KEY"):
+        value = value[:6] + "…" if len(value) > 6 else "…"
+    print(f"{env_key}={value}")
+
+
+def _api_base() -> str:
+    settings = load_settings()
+    return getattr(settings, "backend_url", None) or f"http://127.0.0.1:{settings.port}"
+
+
+def _server_request(method: str, path: str, **kwargs) -> Optional[Dict[str, Any]]:
+    """Hit the running BrainMarks server; return JSON or None with a friendly error."""
+    import httpx
+    base = _api_base()
+    settings = load_settings()
+    headers = {}
+    if getattr(settings, "access_token", None):
+        headers["Authorization"] = f"Bearer {settings.access_token}"
+    try:
+        with httpx.Client(timeout=15) as client:
+            resp = client.request(method, f"{base}{path}", headers=headers, **kwargs)
+        if resp.status_code >= 400:
+            print(f"Server error {resp.status_code}: {resp.text[:200]}", file=sys.stderr)
+            return None
+        return resp.json()
+    except httpx.HTTPError as e:
+        print(f"Cannot reach server at {base} (is 'brainmarks start' running?): {e}", file=sys.stderr)
+        return None
+
+
+def run_list(parsed: argparse.Namespace) -> None:
+    """List saved bookmarks via the running server."""
+    data = _server_request("GET", "/api/bookmarks", params={"limit": parsed.limit})
+    if data is None:
+        return
+    bookmarks = data if isinstance(data, list) else data.get("bookmarks", [])
+    cats = [c.strip().lower() for c in (parsed.category or "").split(",") if c.strip()]
+    if cats:
+        bookmarks = [b for b in bookmarks if any(
+            (t or "").lower() in cats for t in b.get("tags", [])
+        )]
+    if not bookmarks:
+        print("No bookmarks found.")
+        return
+    print(f"{len(bookmarks)} bookmark(s):")
+    for b in bookmarks:
+        title = b.get("title") or b.get("url", "")
+        tags = ", ".join(b.get("tags") or [])
+        extra = f"  [{tags}]" if tags else ""
+        print(f"  • {title} — {b.get('url', '')}{extra}")
+
+
+def run_search(parsed: argparse.Namespace) -> None:
+    """Search saved content via the running server."""
+    data = _server_request("POST", "/api/search", json={
+        "query": parsed.query,
+        "top_k": parsed.top_k,
+        "dedupe_by_parent": True,
+    })
+    if data is None:
+        return
+    results = data.get("results", data) if isinstance(data, dict) else data
+    if not results:
+        print(f"No results for {parsed.query!r}.")
+        return
+    print(f"Top {len(results)} result(s) for {parsed.query!r}:")
+    for r in results:
+        title = r.get("title") or r.get("url", "")
+        score = r.get("score", "")
+        score_txt = f" (score {score:.2f})" if isinstance(score, (int, float)) else ""
+        print(f"  • {title} — {r.get('url', '')}{score_txt}")
+
+
+def run_status() -> None:
+    """Show server health + config status."""
+    settings = load_settings()
+    base = _api_base()
+    data = _server_request("GET", "/health")
+    if data is None:
+        print(f"Server: OFFLINE at {base}")
+    else:
+        print(f"Server: ONLINE ({data.get('status')})")
+        print(f"  version:      {data.get('version')}")
+        print(f"  provider:     {data.get('provider')}")
+        print(f"  model:        {data.get('llm_model')}")
+        print(f"  privacy_mode: {data.get('privacy_mode')}")
+    print("Config:")
+    print(f"  data_dir:  {settings.data_dir}")
+    print(f"  provider:  {settings.llm_provider}")
+    print(f"  model:     {settings.llm_model}")
+    print(f"  embedding: {settings.embedding_model}")
+    print(f"  privacy:   {settings.privacy_mode}")
+    print(f"  memory:    {settings.memory_backend} (enabled={settings.memory_enabled})")
+
+
 def main(args: Optional[List[str]] = None):
     if args is None:
         args = sys.argv[1:]
 
-    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "eval", "-h", "--help", "-v", "--version"}
+    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "eval", "list", "search", "status", "-h", "--help", "-v", "--version"}
     if not args or (args[0] not in known_top_level):
         args = ["start"] + args
 
@@ -569,8 +700,16 @@ def main(args: Optional[List[str]] = None):
     elif parsed.subcommand == "config":
         if parsed.config_action == "set":
             run_config_set(parsed.key, parsed.value)
+        elif parsed.config_action == "get":
+            run_config_get(parsed.key)
         else:
-            print("Usage: brainmarks config set KEY VALUE")
+            print("Usage: brainmarks config <set KEY VALUE|get KEY>")
+    elif parsed.subcommand == "list":
+        run_list(parsed)
+    elif parsed.subcommand == "search":
+        run_search(parsed)
+    elif parsed.subcommand == "status":
+        run_status()
     else:
         run_start(parsed)
 
