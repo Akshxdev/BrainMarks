@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-from brainmarks.cli import parse_args, main, run_token_show, run_config_set, run_config_get, run_list, run_search, run_status
+from brainmarks.cli import parse_args, main, run_token_show, run_config_set, run_config_get, run_list, run_search, run_status, run_stop
 from brainmarks.config import load_settings
 
 
@@ -212,6 +212,30 @@ def test_cli_status_offline_ok(capsys, tmp_path):
         out = capsys.readouterr().out
         assert "OFFLINE" in out
         assert "Config:" in out
+
+
+def test_cli_stop_offline_ok(capsys, tmp_path):
+    """#268: stopping a server that isn't running is a friendly no-op, exit 0."""
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}), \
+         patch("brainmarks.cli._server_request", return_value=None), \
+         patch("brainmarks.cli._pids_on_port", return_value=[]):
+        args = parse_args(["stop"])
+        run_stop(args)
+        out = capsys.readouterr().out
+        assert "not running" in out
+
+
+def test_cli_stop_terminates_listener(capsys, tmp_path):
+    """#268: online server -> SIGTERM the listener on the port, wait, report stopped."""
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}), \
+         patch("brainmarks.cli._server_request", side_effect=[{"status": "ok"}, None]), \
+         patch("brainmarks.cli._pids_on_port", side_effect=[[1234], None]), \
+         patch("brainmarks.cli.os.kill") as kill:
+        args = parse_args(["stop", "--port", "8008"])
+        run_stop(args)
+        out = capsys.readouterr().out
+        kill.assert_called_once_with(1234, 15)  # SIGTERM
+        assert "Server stopped on port 8008" in out
 
 
 def test_cli_config_set_validation(tmp_path):

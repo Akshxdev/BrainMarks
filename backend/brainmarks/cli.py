@@ -135,6 +135,12 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     # 'status' subcommand — server + config status
     subparsers.add_parser("status", help="Show server health and configuration status")
 
+    # 'stop' subcommand — gracefully stop the running server
+    stop_parser = subparsers.add_parser("stop", help="Stop the running BrainMarks backend server")
+    stop_parser.add_argument("--port", type=int, help="Port to stop (default: configured port, 8008)")
+    stop_parser.add_argument("--config", type=str, help="Path to YAML or env configuration file")
+    stop_parser.add_argument("--force", action="store_true", help="Send SIGKILL instead of SIGTERM if graceful stop fails")
+
     # 'eval' subcommand
     eval_parser = subparsers.add_parser("eval", help="Run the golden-set evaluation harness (quality gate)")
     eval_parser.add_argument("--golden", type=str, help="Path to a golden-set JSON file (default: evals/golden_set.json)")
@@ -655,10 +661,10 @@ def _api_base() -> str:
     return getattr(settings, "backend_url", None) or f"http://127.0.0.1:{settings.port}"
 
 
-def _server_request(method: str, path: str, **kwargs) -> Optional[Dict[str, Any]]:
+def _server_request(method: str, path: str, base: Optional[str] = None, **kwargs) -> Optional[Dict[str, Any]]:
     """Hit the running BrainMarks server; return JSON or None with a friendly error."""
     import httpx
-    base = _api_base()
+    base = base or _api_base()
     settings = load_settings()
     headers = {}
     if getattr(settings, "access_token", None):
@@ -740,11 +746,73 @@ def run_status() -> None:
     print(f"  memory:    {settings.memory_backend} (enabled={settings.memory_enabled})")
 
 
+def _pids_on_port(port: int) -> List[int]:
+    """Return PIDs of processes listening on `port` (cross-platform, no PID file)."""
+    import signal  # noqa: F401  (kept for parity; kill uses signal below)
+    if platform.system() == "Darwin":
+        cmd = ["lsof", "-ti", f":{port}"]
+    else:
+        cmd = ["lsof", "-t", f"-i:{port}"]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        if out.returncode == 0:
+            return [int(p) for p in out.stdout.split() if p.isdigit()]
+    except (subprocess.SubprocessError, FileNotFoundError, OSError):
+        pass
+    # lsof unavailable/odd -> fall back to fuser.
+    try:
+        out = subprocess.run(["fuser", f"{port}/tcp"], capture_output=True, text=True, timeout=10)
+        if out.returncode == 0:
+            return [int(p) for p in out.stdout.split()]
+    except (subprocess.SubprocessError, FileNotFoundError, OSError):
+        pass
+    return []
+
+
+def run_stop(parsed: argparse.Namespace) -> None:
+    """Gracefully stop the running BrainMarks server on the configured port."""
+    import signal
+    settings = load_settings(config_path=parsed.config)
+    port = parsed.port if parsed.port is not None else settings.port
+    base = f"http://{getattr(settings, 'host', '127.0.0.1')}:{port}"
+
+    if _server_request("GET", "/health", base=base) is None:
+        print(f"Server: not running on port {port}. Nothing to stop.")
+        return
+
+    pids = _pids_on_port(port)
+    if not pids:
+        print(f"Server reports ONLINE but no listener found on port {port} (no permission to inspect?).", file=sys.stderr)
+        sys.exit(1)
+
+    for pid in pids:
+        try:
+            if parsed.force:
+                os.kill(pid, signal.SIGKILL)
+            else:
+                os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            continue
+
+    # Wait for the port to free (graceful uvicorn shutdown).
+    import time
+    for _ in range(50):
+        if not _pids_on_port(port):
+            break
+        time.sleep(0.1)
+
+    if _server_request("GET", "/health", base=base) is None:
+        print(f"Server stopped on port {port}.")
+    else:
+        print(f"Server on port {port} did not stop gracefully.", file=sys.stderr)
+        sys.exit(1)
+
+
 def main(args: Optional[List[str]] = None):
     if args is None:
         args = sys.argv[1:]
 
-    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "eval", "list", "search", "status", "-h", "--help", "-v", "--version"}
+    known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "eval", "list", "search", "status", "stop", "-h", "--help", "-v", "--version"}
     # Bare `brainmarks` or `brainmarks --port 9000` (flags only) default to `start`.
     # Unknown positional subcommands error clearly instead of being silently
     # remapped to `start` (#247) — which could otherwise launch the server
@@ -792,6 +860,8 @@ def main(args: Optional[List[str]] = None):
         run_search(parsed)
     elif parsed.subcommand == "status":
         run_status()
+    elif parsed.subcommand == "stop":
+        run_stop(parsed)
     else:
         run_start(parsed)
 
