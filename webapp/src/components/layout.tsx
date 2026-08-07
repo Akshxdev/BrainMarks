@@ -62,9 +62,12 @@ export const DASHBOARD_SECTIONS: { id: DashboardSection; label: string }[] = [
 
 function BrandMark({ onClick, label = "brainmarks" }: { onClick?: () => void; label?: string }) {
   const mark = (
-    <div className="flex h-[22px] w-[22px] items-center justify-center rounded-sm bg-primary font-bold text-[12px] text-background shadow-[0_0_12px_rgba(0,217,146,0.5)]">
-      B
-    </div>
+    <img
+      src="/favicon.svg"
+      alt=""
+      className="h-[22px] w-[22px] rounded-sm"
+      style={{ filter: "drop-shadow(0 0 6px rgba(0,217,146,0.45))" }}
+    />
   )
   if (!onClick) return <>{mark}</>
   return (
