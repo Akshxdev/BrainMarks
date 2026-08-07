@@ -272,11 +272,24 @@ function startImport(items) {
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg && msg.type === "START_FULL_IMPORT") {
-    startImport(null).then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: String(e) }));
-    return true; // async response
+    // Respond immediately — the import runs in the background; the popup polls
+    // GET_IMPORT_PROGRESS for real progress instead of waiting for completion
+    // (which for 500+ bookmarks takes minutes, #259).
+    try {
+      startImport(null);
+      sendResponse({ ok: true });
+    } catch (e) {
+      sendResponse({ ok: false, error: String(e) });
+    }
+    return true;
   }
   if (msg && msg.type === "START_IMPORT_ITEMS") {
-    startImport(msg.items || []).then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    try {
+      startImport(msg.items || []);
+      sendResponse({ ok: true });
+    } catch (e) {
+      sendResponse({ ok: false, error: String(e) });
+    }
     return true;
   }
   if (msg && msg.type === "GET_IMPORT_PROGRESS") {
