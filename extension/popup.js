@@ -9,6 +9,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   const optinBanner = document.getElementById("optin-banner");
   const installGuide = document.getElementById("install-guide");
 
+  // Show the correct uv installer line for this OS (Unix: curl | sh; Windows: irm | iex).
+  function showInstallGuide() {
+    const isWindows = /Win/i.test(navigator.userAgent);
+    document.getElementById("install-uv-unix").style.display = isWindows ? "none" : "block";
+    document.getElementById("install-uv-win").style.display = isWindows ? "block" : "none";
+    installGuide.style.display = "block";
+  }
+
   const btnSaveCurrent = document.getElementById("btn-save-current");
   const btnFullImport = document.getElementById("btn-full-import");
   const btnToggleTree = document.getElementById("btn-toggle-tree");
@@ -66,7 +74,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       statusDot.textContent = "●";
       statusDot.className = "pill red";
       statusText.textContent = "Backend offline";
-      installGuide.style.display = "block";
+      showInstallGuide();
     }
   }
 
