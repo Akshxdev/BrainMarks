@@ -108,3 +108,41 @@ def test_cli_autostart():
     res = configure_autostart(enable=True)
     assert res in (True, False)
 
+
+def test_cli_does_not_import_main_at_module_load():
+    """#245: lightweight commands must stay instant — importing brainmarks.cli
+    must NOT pull in brainmarks.main (which builds the app and loads ML weights).
+    Only start/mcp/eval should import it, lazily, inside their handlers."""
+    import subprocess
+    import sys
+    import os
+    from pathlib import Path
+
+    # A fresh interpreter imports the CLI and asserts brainmarks.main stayed out.
+    code = (
+        "import sys; sys.path.insert(0, 'backend')\n"
+        "import brainmarks.cli\n"
+        "assert 'brainmarks.main' not in sys.modules, 'cli import must not load brainmarks.main'\n"
+        "assert 'brainmarks.vector' not in sys.modules\n"
+        "print('OK')\n"
+    )
+    r = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True, text=True,
+        cwd=str(Path(__file__).resolve().parents[2]),
+    )
+    assert r.returncode == 0, f"cli import pulled in heavy deps:\n{r.stderr}"
+    assert "OK" in r.stdout
+
+
+def test_cli_lazy_import_in_handlers():
+    """start/mcp/eval import brainmarks.main lazily inside their handler."""
+    from brainmarks.cli import run_start, run_eval_cli, run_mcp
+    import inspect
+
+    src_start = inspect.getsource(run_start)
+    src_eval = inspect.getsource(run_eval_cli)
+    src_mcp = inspect.getsource(run_mcp)
+    for fn_src, name in [(src_start, "run_start"), (src_eval, "run_eval_cli"), (src_mcp, "run_mcp")]:
+        assert "from brainmarks.main import create_app" in fn_src, f"{name} must import create_app lazily"
+
