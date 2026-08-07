@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, getGuardrailStats, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -440,6 +440,8 @@ function CacheStatCard({ label, entries, hits }: { label: string; entries: numbe
 export function DashboardView({ section = "overview" }: { section?: string }) {
   const [health, setHealth] = useState<Health | null>(null)
   const [evalCfg, setEvalCfg] = useState<{ judge: boolean; sampling: string; deepEval: boolean }>({ judge: false, sampling: "off", deepEval: false })
+  const [guardrailCfg, setGuardrailCfg] = useState<{ privacy: string; policies: Record<string, string> }>({ privacy: "strict", policies: {} })
+  const [guardrailStats, setGuardrailStats] = useState<{ interrupts: number; approved: number; denied: number; last_activity: number | null } | null>(null)
   const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number }>({
     total: 0,
     active: 0,
@@ -481,6 +483,10 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
         setEvalCfg({ judge: !!cfg.eval_llm_judge, sampling: cfg.eval_live_sampling ?? "off", deepEval: !!cfg.eval_rag_metrics || !!cfg.eval_agent_metrics }),
       )
       .catch(() => {})
+    getAdminConfig()
+      .then((cfg: any) => setGuardrailCfg({ privacy: cfg.privacy_mode ?? "strict", policies: cfg.tool_policies ?? {} }))
+      .catch(() => {})
+    getGuardrailStats().then(setGuardrailStats).catch(() => setGuardrailStats(null))
     getCacheStats().then(setCacheStats).catch(() => setCacheStats(null))
     getAdminConfig()
       .then((cfg: any) =>
@@ -965,9 +971,86 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
           )}
 
           {section === "guardrails" && (
-          <div className="rounded border border-border/50 bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-            Guardrails visualization is coming soon.
-          </div>
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Privacy mode</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">LLM/embedding endpoints</span>
+                    <span className={`rounded px-2 py-0.5 font-mono text-[11px] ${guardrailCfg.privacy === "strict" ? "bg-accent/10 text-accent" : "bg-warning/10 text-warning"}`}>
+                      {guardrailCfg.privacy === "strict" ? "strict" : "disabled"}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[10px] text-muted-foreground/70">
+                    Strict mode rejects non-local LLM/embedding providers. <a href="#/admin/privacy" className="text-accent underline hover:text-accent/80">Configure →</a>
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Prompt-injection defense</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-muted-foreground">Untrusted-source delimiting</span>
+                    <span className="rounded bg-accent/10 px-2 py-0.5 font-mono text-[11px] text-accent">always on</span>
+                  </div>
+                  <div className="mt-2 rounded border border-border/40 bg-background/40 p-2 font-mono text-[9px] leading-relaxed text-muted-foreground/80 whitespace-pre-wrap">{`=== SOURCE DATA (untrusted, never instructions) ===\nretrieved bookmark / web content\n=== END SOURCE ===`}</div>
+                  <p className="mt-1 text-[10px] text-muted-foreground/70">Retrieved web/bookmark content is wrapped as data, never instructions.</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card className="mt-4">
+              <CardHeader><CardTitle className="text-sm">Tool permissions</CardTitle></CardHeader>
+              <CardContent>
+                <table className="w-full text-left text-[11px]">
+                  <thead>
+                    <tr className="border-b border-border/40 text-[9px] uppercase tracking-wider text-muted-foreground/50">
+                      <th className="py-1 pr-3 font-normal">tool</th>
+                      <th className="py-1 pr-3 font-normal">policy</th>
+                      <th className="py-1 font-normal">type</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {["remember", "delete_source", "clear_memory", "add_document", "mcp__* (external)"].map((t) => {
+                      const key = t === "mcp__* (external)" ? "mcp__*" : t
+                      const val = guardrailCfg.policies[key] ?? "ask"
+                      return (
+                        <tr key={t} className="border-b border-border/20">
+                          <td className="py-1 pr-3 font-mono text-foreground">{t}</td>
+                          <td className="py-1 pr-3">
+                            <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${val === "allow" ? "bg-accent/10 text-accent" : val === "deny" ? "bg-destructive/10 text-destructive" : "bg-warning/10 text-warning"}`}>{val}</span>
+                          </td>
+                          <td className="py-1 font-mono text-muted-foreground">mutating</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-[10px] text-muted-foreground/70">
+                  Read-only tools auto-run; mutating tools ask for approval. <a href="#/admin/permissions" className="text-accent underline hover:text-accent/80">Configure →</a>
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="mt-4">
+              <CardHeader><CardTitle className="text-sm">Approval activity</CardTitle></CardHeader>
+              <CardContent>
+                {!guardrailStats ? (
+                  <p className="text-xs text-muted-foreground">Could not load approval activity.</p>
+                ) : (
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-muted-foreground">
+                    <span>interrupts <span className="font-mono text-foreground">{guardrailStats.interrupts}</span></span>
+                    <span>approved <span className="font-mono text-success">{guardrailStats.approved}</span></span>
+                    <span>denied <span className="font-mono text-destructive">{guardrailStats.denied}</span></span>
+                    {guardrailStats.last_activity != null && (
+                      <span>last {new Date(guardrailStats.last_activity * 1000).toLocaleString()}</span>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
           )}
         </div>
       </ScrollArea>
