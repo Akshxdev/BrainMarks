@@ -913,3 +913,13 @@ async def test_memory_searched_once_per_turn_not_per_node():
             result = await run_agent("remember something", settings=settings, memory=memory, llm_override=StubLLM())
 
     assert memory.calls <= 2, f"memory.search called {memory.calls} times — should be ~1 (once per turn, maybe +1 in plan)"
+
+
+def test_plan_prompt_mentions_memory_tools():
+    """#232: the planner must know memory tools exist and route recall to query_memory."""
+    from brainmarks.agent.graph import PLAN_PROMPT
+    assert "query_memory" in PLAN_PROMPT
+    assert "remember" in PLAN_PROMPT
+    assert "never answer \"I have no memory\" directly" in PLAN_PROMPT or "NEVER answer" in PLAN_PROMPT
+    # The SYSTEM_PROMPT also instructs the agent about memory tools.
+    assert "query_memory" in SYSTEM_PROMPT
