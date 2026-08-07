@@ -40,11 +40,15 @@ class CacheConfig:
         retrieval_enabled: bool = True,
         answer_enabled: bool = True,
         answer_ttl_hours: int = 24,
+        live_tools_enabled: bool = True,
+        live_tools_ttl_hours: int = 1,
     ):
         self.embedding_enabled = embedding_enabled
         self.retrieval_enabled = retrieval_enabled
         self.answer_enabled = answer_enabled
         self.answer_ttl_hours = answer_ttl_hours
+        self.live_tools_enabled = live_tools_enabled
+        self.live_tools_ttl_hours = live_tools_ttl_hours
 
 
 class CacheStore:

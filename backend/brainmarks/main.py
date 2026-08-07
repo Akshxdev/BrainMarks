@@ -42,6 +42,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         retrieval_enabled=settings.cache_retrieval,
         answer_enabled=settings.cache_answer,
         answer_ttl_hours=settings.cache_answer_ttl_hours,
+        live_tools_enabled=settings.cache_live_tools,
+        live_tools_ttl_hours=settings.cache_live_tools_ttl_hours,
     )
     vector_store = VectorStore(
         chroma_dir=chroma_dir,
