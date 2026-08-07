@@ -432,7 +432,9 @@ def run_doctor() -> None:
     print(f" [✓] Provider: {settings.llm_provider}")
     print(f" [✓] Model: {settings.llm_model}")
     print(f" [✓] Privacy Mode: {settings.privacy_mode}")
-    print(f" [✓] Access Token: {settings.access_token[:8]}...")
+    # Never leak the token prefix in plaintext output (#247) — just presence.
+    token_state = "set" if settings.access_token else "unset"
+    print(f" [✓] Access Token: {token_state}")
 
     if has_real_static:
         print("\nResult: All diagnostics PASSED! Real UI is ready to serve.")
@@ -487,11 +489,70 @@ def run_mcp(parsed: argparse.Namespace):
         server.run(transport="stdio")
 
 
+_BOOL_KEYS = {"TAGGING_ENABLED", "COGNEE_ENABLED", "MEMORY_ENABLED", "MCP_ENABLED", "MCP_HTTP_ENABLED"}
+# Keys whose values must be one of a fixed set; anything else is free-form.
+_ENUM_KEYS = {
+    "PRIVACY_MODE": {"strict", "disabled"},
+    "PROVIDER": set(PRESETS.keys()),
+    "MEMORY_BACKEND": {"local", "mem0"},
+    "EMBEDDING_PROVIDER": {"local", "openai", "voyage", "custom"},
+}
+# Embedding models must be a real sentence-transformers family name — a bogus
+# value would make the next server start hang on HuggingFace retries (#247).
+_EMBEDDING_MODELS = {
+    "all-MiniLM-L6-v2",
+    "all-mpnet-base-v2",
+    "multi-qa-MiniLM-L6-cos-v1",
+    "multi-qa-mpnet-base-dot-v1",
+    "all-distilroberta-v1",
+    "intfloat/multilingual-e5-small",
+    "intfloat/multilingual-e5-base",
+    "sentence-transformers/all-MiniLM-L6-v2",
+}
+
+
+def _validate_config_value(env_key: str, value: str) -> Optional[str]:
+    """Return an error message if the value is invalid for the key, else None."""
+    if env_key in _ENUM_KEYS and value.lower() not in _ENUM_KEYS[env_key]:
+        allowed = ", ".join(sorted(_ENUM_KEYS[env_key]))
+        return f"Invalid value for {env_key}: {value!r}. Must be one of: {allowed}"
+    if env_key in _BOOL_KEYS and value.lower() not in ("true", "false", "1", "0", "yes", "no"):
+        return f"Invalid boolean for {env_key}: {value!r}. Use true/false."
+    if env_key == "EMBEDDING_MODEL" and value not in _EMBEDDING_MODELS:
+        return (
+            f"Unknown embedding model {value!r}. Refusing to write it — a bogus "
+            f"model makes the next start hang on HuggingFace retries. Known models: "
+            f"{', '.join(sorted(_EMBEDDING_MODELS))}"
+        )
+    if env_key in ("PORT", "MCP_HTTP_PORT"):
+        try:
+            int(value)
+        except ValueError:
+            return f"Port must be an integer, got {value!r}"
+    return None
+
+
+def _resolve_data_dir() -> Path:
+    """Resolve the data dir WITHOUT validating settings.
+
+    Must not call load_settings() (which validates the full config and can
+    crash on a broken .env). config set is the recovery path for exactly that
+    situation (#247): if the current config bricks the app, you must still be
+    able to change it.
+    """
+    env_dir = os.environ.get("DATA_DIR")
+    return Path(env_dir) if env_dir else Path.home() / ".brainmarks"
+
+
 def run_config_set(key: str, value: str):
-    settings = load_settings()
     env_key = KEY_MAP.get(key.lower(), key.upper())
 
-    data_dir = settings.data_dir
+    err = _validate_config_value(env_key, value)
+    if err:
+        print(f"Error: {err}", file=sys.stderr)
+        sys.exit(1)
+
+    data_dir = _resolve_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
     env_file = data_dir / ".env"
 
@@ -557,10 +618,13 @@ def run_eval_cli(parsed: argparse.Namespace) -> None:
 
 
 def run_config_get(key: str) -> None:
-    """Read a config value from the .env file (mask secrets)."""
-    settings = load_settings()
+    """Read a config value from the .env file (mask secrets).
+
+    Uses _resolve_data_dir (no settings validation) so it works even when the
+    current config is broken — the same recovery guarantee as config set.
+    """
     env_key = KEY_MAP.get(key.lower(), key.upper())
-    env_file = settings.data_dir / ".env"
+    env_file = _resolve_data_dir() / ".env"
 
     value = None
     if env_file.exists() and env_file.is_file():
@@ -571,7 +635,11 @@ def run_config_get(key: str) -> None:
 
     if value is None:
         # Fall back to the live settings object (covers defaults not in .env).
-        value = str(getattr(settings, env_key.lower(), "") or "")
+        try:
+            settings = load_settings()
+            value = str(getattr(settings, env_key.lower(), "") or "")
+        except Exception:
+            value = ""
 
     if not value:
         print(f"{env_key} is not set")
@@ -677,8 +745,22 @@ def main(args: Optional[List[str]] = None):
         args = sys.argv[1:]
 
     known_top_level = {"start", "setup", "autostart", "doctor", "token", "config", "mcp", "eval", "list", "search", "status", "-h", "--help", "-v", "--version"}
-    if not args or (args[0] not in known_top_level):
-        args = ["start"] + args
+    # Bare `brainmarks` or `brainmarks --port 9000` (flags only) default to `start`.
+    # Unknown positional subcommands error clearly instead of being silently
+    # remapped to `start` (#247) — which could otherwise launch the server
+    # unexpectedly or produce a confusing argparse message.
+    if not args:
+        args = ["start"]
+    elif args[0] not in known_top_level:
+        if args[0].startswith("-"):
+            args = ["start"] + args
+        else:
+            print(
+                f"Unknown command: {args[0]!r}\n"
+                f"Run 'brainmarks --help' to see available commands.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
 
     parsed = parse_args(args)
 
