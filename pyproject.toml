@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "brainmarks"
+name = "brainmarks-agent"
 version = "0.1.0"
 description = "Local-first agentic bookmark RAG and knowledge base"
 readme = "README.md"
