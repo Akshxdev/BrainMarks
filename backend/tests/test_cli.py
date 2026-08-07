@@ -213,3 +213,72 @@ def test_cli_status_offline_ok(capsys, tmp_path):
         assert "OFFLINE" in out
         assert "Config:" in out
 
+
+def test_cli_config_set_validation(tmp_path):
+    """#247: config set rejects invalid values instead of bricking the CLI."""
+    from brainmarks.cli import run_config_set, _validate_config_value
+
+    # unknown embedding model -> rejected
+    err = _validate_config_value("EMBEDDING_MODEL", "test-model")
+    assert err and "Unknown embedding model" in err
+    # valid embedding -> no error
+    assert _validate_config_value("EMBEDDING_MODEL", "all-MiniLM-L6-v2") is None
+    # enum keys validated
+    err = _validate_config_value("PRIVACY_MODE", "nope")
+    assert err and "Must be one of" in err
+    assert _validate_config_value("PRIVACY_MODE", "strict") is None
+    assert _validate_config_value("MEMORY_BACKEND", "bogus")
+    assert _validate_config_value("MEMORY_BACKEND", "mem0") is None
+    # ports must be ints
+    assert _validate_config_value("PORT", "not-a-number")
+
+    # run_config_set refuses the bogus write (exit 1, nothing written)
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        env_file = tmp_path / ".env"
+        env_file.write_text("EMBEDDING_MODEL=all-MiniLM-L6-v2\n")
+        import pytest
+        with pytest.raises(SystemExit) as ei:
+            run_config_set("EMBEDDING_MODEL", "test-model")
+        assert ei.value.code == 1
+        # .env unchanged
+        assert "all-MiniLM-L6-v2" in env_file.read_text()
+        assert "test-model" not in env_file.read_text()
+
+
+def test_cli_config_set_works_even_when_config_broken(tmp_path, capsys):
+    """#247: config set must not validate the current config — it's the recovery
+    path when the .env is already broken (e.g. PRIVACY_MODE=strict + cloud LLM)."""
+    from brainmarks.cli import run_config_set
+    env_file = tmp_path / ".env"
+    # A config that would crash load_settings(): strict privacy + non-local LLM.
+    env_file.write_text(
+        "PROVIDER=custom\nLLM_BASE_URL=https://example.com/v1\nLLM_MODEL=m\nPRIVACY_MODE=strict\n"
+    )
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        run_config_set("PRIVACY_MODE", "disabled")  # must not raise
+    assert "PRIVACY_MODE=disabled" in env_file.read_text()
+
+
+def test_cli_doctor_masks_token(tmp_path, capsys):
+    """#247: doctor reports token presence, never the value."""
+    from brainmarks.cli import main
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        env_file = tmp_path / ".env"
+        env_file.write_text("ACCESS_TOKEN=supersecrettokenvalue\n")
+        main(["doctor"])
+        out = capsys.readouterr().out
+        assert "Access Token: set" in out
+        assert "supersecret" not in out
+
+
+def test_cli_unknown_command_errors(capsys):
+    """#247: unknown subcommands error clearly instead of becoming `start`."""
+    from brainmarks.cli import main
+    import pytest
+    with pytest.raises(SystemExit) as ei:
+        main(["frobnicate"])
+    assert ei.value.code == 2
+    out = capsys.readouterr().err
+    assert "Unknown command" in out
+    assert "frobnicate" in out
+
