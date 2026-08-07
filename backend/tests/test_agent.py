@@ -268,6 +268,38 @@ async def test_agent_injects_plan_into_first_call():
 
 
 @pytest.mark.asyncio
+async def test_agent_tool_loop_is_capped():
+    """An agent that keeps calling tools must be forced to stop (no runaway loop)."""
+    from brainmarks.config import Settings
+    settings = Settings(privacy_mode="strict")
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+
+    calls = 0
+    max_allowed = 20  # generous; the cap (8) must stop it well before this
+
+    async def always_tool(messages):
+        nonlocal calls
+        calls += 1
+        return AIMessage(content="", tool_calls=[{"name": "list_bookmarks", "args": {}, "id": f"c{calls}"}])
+
+    mock_llm.ainvoke = AsyncMock(side_effect=always_tool)
+
+    async def fake_list(*args, **kwargs):
+        return "no bookmarks"
+
+    from langchain_core.tools import StructuredTool
+    fake_tool = StructuredTool.from_function(coroutine=fake_list, name="list_bookmarks", description="list")
+
+    with patch("brainmarks.agent.graph.plan_query", side_effect=lambda llm, query, history=None: {"goal": query, "steps": ["search_bookmarks"], "answer": ""}), \
+         patch("brainmarks.agent.tools.create_agent_tools", return_value=[fake_tool]):
+        res = await run_agent("loop forever", settings=settings, llm_override=mock_llm)
+
+    assert calls < max_allowed, f"tool loop not capped: agent called LLM {calls} times"
+    assert calls <= 9, f"expected ~8 tool rounds + final, got {calls}"
+
+
+@pytest.mark.asyncio
 async def test_plan_query_parses_and_falls_back():
     settings = Settings(privacy_mode="strict")
     mock_llm = MagicMock()
