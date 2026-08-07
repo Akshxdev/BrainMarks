@@ -27,7 +27,7 @@ Load-unpacked source lives in `extension/`; the zip is the CWS upload artifact.
 >
 > **Auto-sync (opt-in):** keep your index in sync as you add, move, or remove bookmarks. Sync is OFF by default — you decide when to enable it.
 >
-> **Works with the BrainMarks backend:** the extension connects to the BrainMarks server on your machine (install via `uv tool install brainmarks`). It reads, searches, and chats with the local index; the popup shows a guided setup if the backend isn't running.
+> **Works with the BrainMarks backend:** the extension connects to the BrainMarks server on your machine (install via `uv tool install brainmarks-agent`). It reads, searches, and chats with the local index; the popup shows a guided setup if the backend isn't running.
 >
 > Privacy-first: no telemetry, no accounts, no cloud. Your bookmarks and answers stay on your device.
 
