@@ -2,6 +2,11 @@
 
 **Agentic RAG for your browser bookmarks — local-first, BYOM, privacy-focused.** Turn your browser bookmarks into a private, queryable knowledge base — ask a natural-language question and get a cited, synthesized answer from your own saved pages.
 
+![PyPI - Version](https://img.shields.io/pypi/v/brainmarks-agent)
+![PyPI - Python Version](https://img.shields.io/pypi/pyversions/brainmarks-agent)
+![PyPI - License](https://img.shields.io/pypi/l/brainmarks-agent)
+![PyPI - Downloads](https://img.shields.io/pypi/dm/brainmarks-agent)
+
 ```
 ❯ what was that article about local-first architecture?
 
@@ -122,7 +127,8 @@ Set them in the Admin panel (persists across restarts) or `.env`.
 ## Architecture
 
 **API:** the stable, third-party-consumable REST surface (auth, curl quickstart,
-endpoint reference) is documented in [docs/api.md](docs/api.md). Interactive docs at
+endpoint reference) is documented in [docs/api.md](https://github.com/Akshxdev/BrainMarks/blob/main/docs/api.md).
+Interactive docs at
 `/docs` (Swagger) and `/openapi.json`.
 
 ```
@@ -145,7 +151,7 @@ uv sync                          # backend deps + dev group
 uv run brainmarks                # backend on :8008
 cd webapp && npm install && npm run dev   # webapp on :5173 (CORS configured)
 
-uv run pytest                    # 227 tests
+uv run pytest                    # backend test suite
 cd webapp && npm run build       # type-check + bundle
 python scripts/generate_openapi.py  # regenerate frontend API types from the contract
 ```
