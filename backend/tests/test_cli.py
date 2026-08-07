@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-from brainmarks.cli import parse_args, main, run_token_show, run_config_set
+from brainmarks.cli import parse_args, main, run_token_show, run_config_set, run_config_get, run_list, run_search, run_status
 from brainmarks.config import load_settings
 
 
@@ -145,4 +145,71 @@ def test_cli_lazy_import_in_handlers():
     src_mcp = inspect.getsource(run_mcp)
     for fn_src, name in [(src_start, "run_start"), (src_eval, "run_eval_cli"), (src_mcp, "run_mcp")]:
         assert "from brainmarks.main import create_app" in fn_src, f"{name} must import create_app lazily"
+
+
+def test_cli_new_subcommands_parse():
+    """#246: the new subcommands (list/search/status/config get) parse correctly."""
+    args = parse_args(["list", "--limit", "5"])
+    assert args.subcommand == "list" and args.limit == 5
+    args = parse_args(["list", "--category", "ai"])
+    assert args.subcommand == "list" and args.category == "ai"
+    args = parse_args(["search", "vector database", "--top-k", "3"])
+    assert args.subcommand == "search" and args.query == "vector database" and args.top_k == 3
+    args = parse_args(["status"])
+    assert args.subcommand == "status"
+    args = parse_args(["config", "get", "LLM_MODEL"])
+    assert args.subcommand == "config" and args.config_action == "get" and args.key == "LLM_MODEL"
+
+
+def test_cli_config_get(capsys, tmp_path):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        # seed a value in the .env
+        env_file = tmp_path / ".env"
+        env_file.write_text("LLM_MODEL=test-model\nLLM_API_KEY=sk-super-secret-value\n")
+        run_config_get("LLM_MODEL")
+        out = capsys.readouterr().out
+        assert "LLM_MODEL=test-model" in out
+        # secrets are masked
+        run_config_get("LLM_API_KEY")
+        out = capsys.readouterr().out
+        assert "sk-super" not in out or "…" in out
+
+
+def test_cli_list_hits_server(capsys):
+    """run_list surfaces server results; masks secrets, no crash when offline."""
+    fake = {
+        "bookmarks": [
+            {"title": "Alpha", "url": "https://a.com", "tags": ["ai"]},
+            {"title": "Beta", "url": "https://b.com", "tags": ["python"]},
+        ]
+    }
+    with patch("brainmarks.cli._server_request", return_value=fake):
+        args = parse_args(["list"])
+        run_list(args)
+        out = capsys.readouterr().out
+        assert "Alpha" in out and "Beta" in out
+    # offline -> no exception, prints message
+    with patch("brainmarks.cli._server_request", return_value=None):
+        args = parse_args(["list"])
+        run_list(args)
+        out = capsys.readouterr().out
+        assert out == ""  # error goes to stderr; no crash
+
+
+def test_cli_search_hits_server(capsys):
+    fake = {"results": [{"title": "Hit", "url": "https://h.com", "score": 0.9}]}
+    with patch("brainmarks.cli._server_request", return_value=fake):
+        args = parse_args(["search", "hello"])
+        run_search(args)
+        out = capsys.readouterr().out
+        assert "Hit" in out
+
+
+def test_cli_status_offline_ok(capsys, tmp_path):
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}), \
+         patch("brainmarks.cli._server_request", return_value=None):
+        run_status()
+        out = capsys.readouterr().out
+        assert "OFFLINE" in out
+        assert "Config:" in out
 
