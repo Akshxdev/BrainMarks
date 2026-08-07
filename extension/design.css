@@ -414,3 +414,45 @@ input:checked + .slider:before {
 .sp-sources-list a:hover {
   background: rgba(0, 217, 146, 0.18);
 }
+
+/* Open webapp header link (#204) */
+.sp-open-webapp {
+  color: var(--accent-emerald);
+  font-size: 10.5px;
+  text-decoration: none;
+  border: 1px solid rgba(0, 217, 146, 0.25);
+  border-radius: 4px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.sp-open-webapp:hover {
+  background: rgba(0, 217, 146, 0.15);
+}
+
+/* Inline approval prompt (#204) */
+.approval-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid rgba(0, 217, 146, 0.3);
+  background: rgba(0, 217, 146, 0.06);
+  border-radius: 6px;
+}
+.approval-label {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+.approval-allow {
+  background: var(--accent-emerald);
+  color: #050507;
+  font-weight: 600;
+}
+.approval-deny {
+  background: var(--accent-red);
+  color: #fff;
+  font-weight: 600;
+}
