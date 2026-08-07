@@ -189,14 +189,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   async function startBackgroundImport(labelText = "Importing bookmarks…") {
     progressLabel.textContent = labelText;
-    progressCount.textContent = "Starting…";
+    progressCount.textContent = "Counting…";
     progressBar.style.width = "0%";
     progressWrapper.style.display = "block";
     if (chrome.runtime && chrome.runtime.sendMessage) {
+      // Start polling immediately — don't wait for the (now-instant) ack.
+      pollImportProgress();
       chrome.runtime.sendMessage({ type: "START_FULL_IMPORT" }, (res) => {
-        if (res && res.ok) {
-          pollImportProgress();
-        } else {
+        if (!res || !res.ok) {
           progressLabel.textContent = "Failed to start import";
         }
       });
