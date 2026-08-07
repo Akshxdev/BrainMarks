@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -497,6 +497,15 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
     }
   }
 
+  async function handleDeleteMemory(id: string) {
+    try {
+      await deleteMemory(id)
+      setMemories((prev) => prev.filter((m) => m.id !== id))
+    } catch {
+      /* ignore */
+    }
+  }
+
   const indexed = bookmarks.active
   const pct = bookmarks.total > 0 ? Math.round((indexed / bookmarks.total) * 100) : 0
 
@@ -618,6 +627,12 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
                 </div>
               </CardHeader>
               <CardContent>
+                <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                  <span>{memories.length} memor{memories.length === 1 ? "y" : "ies"}</span>
+                  {memories.length > 0 && memories[0].created_at && (
+                    <span>latest {memories[0].created_at.slice(0, 10)}</span>
+                  )}
+                </div>
                 {memories.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     No memories yet — the agent saves conversational facts here. Bookmark content never enters memory.
@@ -625,11 +640,19 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
                 ) : (
                   <ul className="space-y-1.5">
                     {memories.map((m) => (
-                      <li key={m.id} className="text-xs text-secondary-foreground">
-                        <span className="mr-2 text-[10px] text-muted-foreground/50">
-                          {m.created_at ? m.created_at.slice(0, 16) : ""}
-                        </span>
-                        {m.text}
+                      <li key={m.id} className="flex items-start justify-between gap-2 rounded border border-border/50 bg-muted/20 px-3 py-2">
+                        <div className="min-w-0">
+                          <div className="text-xs text-secondary-foreground">{m.text}</div>
+                          {m.created_at && <div className="mt-0.5 text-[10px] text-muted-foreground/60">{m.created_at.slice(0, 16)}</div>}
+                        </div>
+                        <button
+                          onClick={() => void handleDeleteMemory(m.id)}
+                          title="Delete memory"
+                          aria-label="Delete memory"
+                          className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground/60 hover:bg-destructive/10 hover:text-destructive"
+                        >
+                          ✕
+                        </button>
                       </li>
                     ))}
                   </ul>
