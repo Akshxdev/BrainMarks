@@ -89,6 +89,7 @@ export type AdminConfig = {
   tagger_base_url?: string | null
   tagging_enabled: boolean
   memory_enabled: boolean
+  memory_backend: string
   cognee_enabled: boolean
   mcp_http_enabled: boolean
   mcp_http_port: number

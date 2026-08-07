@@ -18,6 +18,7 @@ from brainmarks.pipeline.tagger import Tagger
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.session import SessionIndex
 from brainmarks.memory.store import LocalMemory
+from brainmarks.memory.mem0_store import Mem0Memory
 from brainmarks.memory.graph_store import GraphMemory
 from brainmarks.mcp_server import create_mcp_server
 from brainmarks.mcp_client import McpToolRegistry, build_external_tools
@@ -66,6 +67,15 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     if settings.memory_enabled:
         if settings.cognee_enabled:
             memory_store = GraphMemory(data_dir=settings.data_dir / "memory")
+        elif settings.memory_backend == "mem0":
+            memory_store = Mem0Memory(
+                data_dir=settings.data_dir / "memory",
+                llm_provider=settings.llm_provider,
+                llm_model=settings.llm_model,
+                llm_base_url=settings.llm_base_url,
+                llm_api_key=settings.llm_api_key,
+                embedding_model=settings.embedding_model,
+            )
         else:
             memory_store = LocalMemory(
                 data_dir=settings.data_dir / "memory",

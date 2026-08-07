@@ -9,7 +9,6 @@ from fastmcp import FastMCP
 
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.retrieval.retriever import retrieve
-from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.tools import SOURCE_DELIMITER
 from brainmarks.db.sqlite import SQLiteStore
 from brainmarks.pipeline.ingest import IngestionPipeline

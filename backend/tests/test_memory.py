@@ -120,3 +120,79 @@ def test_memory_disabled_no_store():
         MockVector.return_value._embedding_fn = None
         app = create_app(settings)
     assert app.state.memory is None
+
+
+def test_memory_backend_setting_validation():
+    # 'local' and 'mem0' are valid
+    assert Settings(memory_backend="local", data_dir="/tmp/x", privacy_mode="strict").memory_backend == "local"
+    assert Settings(memory_backend="mem0", data_dir="/tmp/x", privacy_mode="strict").memory_backend == "mem0"
+    # Unknown backend raises
+    with pytest.raises(ValueError, match="memory backend"):
+        Settings(memory_backend="nope", data_dir="/tmp/x", privacy_mode="strict")
+
+
+class _FakeMem0:
+    """Minimal async fake of mem0's AsyncMemory that mirrors its result shapes."""
+
+    def __init__(self):
+        self._items = []
+        self._next_id = 1
+
+    async def add(self, text, user_id=None):
+        if isinstance(text, str):
+            text = [text]
+        results = []
+        for t in text:
+            self._items.append({"id": f"mem-{self._next_id}", "memory": t})
+            results.append({"id": f"mem-{self._next_id}", "memory": t})
+            self._next_id += 1
+        return {"results": results}
+
+    async def search(self, query, top_k=5, filters=None):
+        return {"results": [dict(i, score=0.5) for i in self._items[:top_k]]}
+
+    async def get_all(self, top_k=50, filters=None):
+        return {"results": list(self._items[:top_k])}
+
+    async def delete(self, mem_id):
+        for i, item in enumerate(self._items):
+            if item["id"] == mem_id:
+                self._items.pop(i)
+                return {"message": "deleted"}
+        return {"message": "not found"}
+
+    async def reset(self):
+        self._items = []
+
+
+@pytest.mark.asyncio
+async def test_mem0_adapter_interface_mapping(tmp_path):
+    """Mem0Memory maps mem0's result shapes to LocalMemory's interface."""
+    mem0_module = pytest.importorskip("mem0")
+
+    from brainmarks.memory.mem0_store import Mem0Memory
+
+    store = Mem0Memory(tmp_path / "memory", llm_model="test-model", user_id="u1")
+    fake = _FakeMem0()
+    store._mem = fake
+
+    # add() returns an id from mem0's results
+    mem_id = await store.add("The user prefers coffee over tea.")
+    assert mem_id == "mem-1"
+
+    # search() maps 'memory' -> 'text'
+    results = await store.search("what does the user prefer?")
+    assert results[0]["text"] == "The user prefers coffee over tea."
+    assert "id" in results[0] and "created_at" in results[0]
+
+    # recent() maps get_all()
+    recent = await store.recent()
+    assert len(recent) == 1
+
+    # delete + clear
+    assert await store.delete("mem-1") is True
+    assert await store.recent() == []
+    await store.add("Another fact.")
+    assert await store.clear() == 1
+    assert await store.recent() == []
+

@@ -3,7 +3,7 @@
   "info": {
     "title": "BrainMarks API",
     "description": "Local-first agentic bookmark RAG and knowledge base backend",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "paths": {
     "/health": {
@@ -2650,6 +2650,17 @@
               }
             ],
             "title": "Memory Enabled"
+          },
+          "memory_backend": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Backend"
           },
           "cognee_enabled": {
             "anyOf": [
