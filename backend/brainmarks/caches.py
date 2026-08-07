@@ -202,6 +202,9 @@ class CacheStore:
             emb = conn.execute("DELETE FROM embedding_cache").rowcount
             ret = conn.execute("DELETE FROM retrieval_cache").rowcount
             ans = conn.execute("DELETE FROM answer_cache").rowcount
+            # Reset persisted hit counters too, so the dashboard stays consistent
+            # (entries 0 should never pair with stale hits, #266).
+            conn.execute("DELETE FROM cache_meta WHERE key IN ('embedding_hits','retrieval_hits','answer_hits')")
         return {"embeddings": emb, "retrieval": ret, "answers": ans}
 
     def stats(self) -> Dict[str, int]:

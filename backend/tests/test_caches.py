@@ -114,6 +114,21 @@ def test_clear_all_stats(cache):
     assert cache.stats() == {"embeddings": 0, "retrieval": 0, "answers": 0}
 
 
+def test_clear_all_resets_hit_counters(cache):
+    """#266: after a clear, entries=0 must not pair with stale persisted hits."""
+    # Seed an answer, hit it twice, and confirm hits are recorded.
+    cache.set_answer(normalize_question("q"), {"answer": "a", "plan": [], "goal": ""}, 24)
+    assert cache.get_answer(normalize_question("q")) == {"answer": "a", "plan": [], "goal": ""}
+    assert cache.get_answer(normalize_question("q")) == {"answer": "a", "plan": [], "goal": ""}
+    assert cache.hits()["answer"] == 2
+
+    # After clear_all, both the entries AND the hit counters must reset.
+    cache.clear_all()
+    assert cache.stats() == {"embeddings": 0, "retrieval": 0, "answers": 0}
+    hits = cache.hits()
+    assert hits["answer"] == 0, f"hit counter should reset on clear, got {hits}"
+
+
 def test_stream_skips_cache_for_live_tools():
     """The exact-answer cache must NOT be populated when the run used live tools."""
     from brainmarks.caches import LIVE_TOOLS
