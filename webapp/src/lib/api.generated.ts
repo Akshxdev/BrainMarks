@@ -146,7 +146,7 @@ export interface paths {
   "/api/admin/caches": {
     /**
      * Cache Stats
-     * @description GET /api/admin/caches — cache entry counts.
+     * @description GET /api/admin/caches — cache entry counts + persisted hit counts.
      */
     get: operations["cache_stats_api_admin_caches_get"];
   };
@@ -162,6 +162,10 @@ export interface paths {
     get: operations["list_memories_api_memory_get"];
     /** Clear Memories */
     delete: operations["clear_memories_api_memory_delete"];
+  };
+  "/api/memory/{memory_id}": {
+    /** Delete Memory */
+    delete: operations["delete_memory_api_memory__memory_id__delete"];
   };
   "/api/approve": {
     /** Approve Tool */
@@ -304,6 +308,13 @@ export interface paths {
      * @description PATCH /api/sessions/{thread_id}/name — set a user-facing session name.
      */
     patch: operations["rename_session_api_sessions__thread_id__name_patch"];
+  };
+  "/api/guardrails/stats": {
+    /**
+     * Guardrail Stats
+     * @description GET /api/guardrails/stats — persisted approval activity (interrupts, approved, denied, last activity).
+     */
+    get: operations["guardrail_stats_api_guardrails_stats_get"];
   };
   "/api/evals/run": {
     /**
@@ -562,6 +573,10 @@ export interface components {
       cache_answer?: boolean | null;
       /** Cache Answer Ttl Hours */
       cache_answer_ttl_hours?: number | null;
+      /** Cache Live Tools */
+      cache_live_tools?: boolean | null;
+      /** Cache Live Tools Ttl Hours */
+      cache_live_tools_ttl_hours?: number | null;
     };
     /** UpdateFolderPathRequest */
     UpdateFolderPathRequest: {
@@ -1201,7 +1216,7 @@ export interface operations {
   };
   /**
    * Cache Stats
-   * @description GET /api/admin/caches — cache entry counts.
+   * @description GET /api/admin/caches — cache entry counts + persisted hit counts.
    */
   cache_stats_api_admin_caches_get: {
     responses: {
@@ -1249,6 +1264,30 @@ export interface operations {
           "application/json": {
             [key: string]: unknown;
           };
+        };
+      };
+    };
+  };
+  /** Delete Memory */
+  delete_memory_api_memory__memory_id__delete: {
+    parameters: {
+      path: {
+        memory_id: string;
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -1746,6 +1785,22 @@ export interface operations {
       422: {
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  /**
+   * Guardrail Stats
+   * @description GET /api/guardrails/stats — persisted approval activity (interrupts, approved, denied, last activity).
+   */
+  guardrail_stats_api_guardrails_stats_get: {
+    responses: {
+      /** @description Successful Response */
+      200: {
+        content: {
+          "application/json": {
+            [key: string]: unknown;
+          };
         };
       };
     };
