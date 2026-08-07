@@ -525,6 +525,8 @@ export interface components {
       tagging_enabled?: boolean | null;
       /** Memory Enabled */
       memory_enabled?: boolean | null;
+      /** Memory Backend */
+      memory_backend?: string | null;
       /** Cognee Enabled */
       cognee_enabled?: boolean | null;
       /** Mcp Http Enabled */

@@ -41,6 +41,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [strict, setStrict] = useState<boolean>(true)
   const [tagging, setTagging] = useState<boolean>(true)
   const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true)
+  const [memoryBackend, setMemoryBackend] = useState<string>("local")
   const [cogneeEnabled, setCogneeEnabled] = useState<boolean>(false)
   const [mcpHttpEnabled, setMcpHttpEnabled] = useState<boolean>(false)
   const [mcpPort, setMcpPort] = useState<number>(8900)
@@ -144,6 +145,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setTaggerModel(cfg.tagger_model ?? "")
         setTagging(cfg.tagging_enabled ?? true)
         setMemoryEnabled(cfg.memory_enabled ?? true)
+        setMemoryBackend(cfg.memory_backend ?? "local")
         setCogneeEnabled(cfg.cognee_enabled ?? false)
         setMcpHttpEnabled(cfg.mcp_http_enabled ?? false)
         setMcpPort(cfg.mcp_http_port ?? 8900)
@@ -255,6 +257,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         tagger_model: taggerModel || null,
         tagging_enabled: tagging,
         memory_enabled: memoryEnabled,
+        memory_backend: memoryBackend,
         cognee_enabled: cogneeEnabled,
         mcp_http_enabled: mcpHttpEnabled,
         mcp_http_port: mcpPort,
@@ -793,10 +796,14 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         </div>
                       )}
                     </div>
-                  )}
+                   )}
                 </CardContent>
               </Card>
+              </>
+              )}
 
+              {section === "memory" && (
+              <>
               <Card id="sec-memory" className="mt-6 border-t-2 border-t-accent/30">
                 <CardHeader>
                   <CardTitle className="text-sm font-semibold text-foreground">Memory</CardTitle>
@@ -810,6 +817,24 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       </div>
                     </div>
                     <Switch aria-label="Memory (local)" checked={memoryEnabled} onCheckedChange={setMemoryEnabled} />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Memory backend</Label>
+                    <select
+                      name="memoryBackend"
+                      aria-label="Memory backend"
+                      value={memoryBackend}
+                      onChange={(e) => setMemoryBackend(e.target.value)}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
+                    >
+                      <option value="local">Local (air-gapped, SQLite + vectors)</option>
+                      <option value="mem0">Mem0 (LLM-based extraction, opt-in)</option>
+                    </select>
+                    {memoryBackend === "mem0" && (
+                      <p className="mt-1 text-[11px] text-muted-foreground">
+                        Mem0 uses the configured LLM to extract and update facts on save. Requires the LLM to be reachable.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
