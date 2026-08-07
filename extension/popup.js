@@ -155,86 +155,87 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, 2000);
   });
 
-  // Batch import helper with animated progress
-  async function runBatchImport(items, labelText = "Importing bookmarks…") {
-    if (!items.length) return;
-
+  // Full import: run in the background service worker (survives popup close,
+  // #259) and poll its progress from storage. The popup only shows progress.
+  function showImportProgress(state) {
     progressWrapper.style.display = "block";
-    progressLabel.textContent = labelText;
-    progressCount.textContent = `0 / ${items.length}`;
-    progressBar.style.width = "0%";
-
-    const CHUNK_SIZE = 10;
-    let completed = 0;
-
-    for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-      const chunk = items.slice(i, i + CHUNK_SIZE);
-      try {
-        await fetch(`${API_BASE}/api/bookmarks/batch`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items: chunk })
-        });
-      } catch (err) {
-        console.error("Batch import error:", err);
-      }
-
-      completed += chunk.length;
-      const pct = Math.min(100, Math.round((completed / items.length) * 100));
-      progressCount.textContent = `${completed} / ${items.length}`;
+    if (state.running) {
+      const pct = state.total > 0 ? Math.min(100, Math.round((state.done / state.total) * 100)) : 0;
+      progressCount.textContent = state.total > 0 ? `${state.done} / ${state.total}` : "Starting…";
       progressBar.style.width = `${pct}%`;
+      progressLabel.textContent = state.total > 0 ? "Importing bookmarks…" : "Counting bookmarks…";
+    } else if (state.error) {
+      progressLabel.textContent = "Import failed";
+      progressCount.textContent = state.error;
+    } else {
+      progressLabel.textContent = "Import complete!";
+      progressCount.textContent = `${state.done} imported`;
+      progressBar.style.width = "100%";
+      checkBackend();
+      setTimeout(() => { progressWrapper.style.display = "none"; }, 2500);
     }
-
-    progressLabel.textContent = "Import complete!";
-    await checkBackend();
-    setTimeout(() => {
-      progressWrapper.style.display = "none";
-    }, 2500);
   }
 
-  // Flatten Chrome bookmark tree nodes with folder_path
-  function extractUrlItems(nodes) {
-    const items = [];
-    function traverse(list, currentPath = "") {
-      for (const node of list) {
-        const nextPath = node.children
-          ? (currentPath ? `${currentPath}/${node.title || "Folder"}` : (node.title && node.id !== "0" ? node.title : ""))
-          : currentPath;
-
-        if (node.url) {
-          items.push({
-            url: node.url,
-            title: node.title || node.url,
-            folder_path: currentPath
-          });
+  function pollImportProgress() {
+    if (chrome.runtime && chrome.runtime.sendMessage) {
+      chrome.runtime.sendMessage({ type: "GET_IMPORT_PROGRESS" }, (state) => {
+        if (state) {
+          showImportProgress(state);
+          if (state.running) setTimeout(pollImportProgress, 1000);
         }
-        if (node.children) {
-          traverse(node.children, nextPath);
-        }
-      }
+      });
     }
-    traverse(nodes);
-    return items;
   }
 
-  // 2. One-Click Full Import
-  btnFullImport.addEventListener("click", async () => {
-    btnFullImport.disabled = true;
-    if (chrome.bookmarks && chrome.bookmarks.getTree) {
-      chrome.bookmarks.getTree(async (tree) => {
-        const urlItems = extractUrlItems(tree);
-        await runBatchImport(urlItems, "Full import in progress…");
-        btnFullImport.disabled = false;
+  async function startBackgroundImport(labelText = "Importing bookmarks…") {
+    progressLabel.textContent = labelText;
+    progressCount.textContent = "Starting…";
+    progressBar.style.width = "0%";
+    progressWrapper.style.display = "block";
+    if (chrome.runtime && chrome.runtime.sendMessage) {
+      chrome.runtime.sendMessage({ type: "START_FULL_IMPORT" }, (res) => {
+        if (res && res.ok) {
+          pollImportProgress();
+        } else {
+          progressLabel.textContent = "Failed to start import";
+        }
       });
     } else {
+      // Preview/no-extension fallback: small demo set inline.
       const demoItems = [
         { url: "https://fastapi.tiangolo.com", title: "FastAPI Documentation", folder_path: "Bookmarks bar/Tools" },
         { url: "https://python.org", title: "Python Software Foundation", folder_path: "Bookmarks bar/Python" },
         { url: "https://langchain.com", title: "LangChain", folder_path: "Bookmarks bar/AI research" }
       ];
-      await runBatchImport(demoItems, "Full import demo…");
-      btnFullImport.disabled = false;
+      runInlineDemoImport(demoItems);
     }
+  }
+
+  async function runInlineDemoImport(items) {
+    let done = 0;
+    for (const item of items) {
+      try {
+        await fetch(`${API_BASE}/api/bookmarks`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(item)
+        });
+      } catch (err) { console.error("Demo import error:", err); }
+      done += 1;
+      progressCount.textContent = `${done} / ${items.length}`;
+      progressBar.style.width = `${Math.round((done / items.length) * 100)}%`;
+    }
+    progressLabel.textContent = "Import complete!";
+    checkBackend();
+    setTimeout(() => { progressWrapper.style.display = "none"; }, 2500);
+  }
+
+  // 2. One-Click Full Import — runs in the background worker (survives popup
+  //    close, #259); the popup only reports progress.
+  btnFullImport.addEventListener("click", async () => {
+    btnFullImport.disabled = true;
+    await startBackgroundImport("Full import in progress…");
+    btnFullImport.disabled = false;
   });
 
   // 3. Selective Tree Picker Render & Import
@@ -337,7 +338,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     treeCard.style.display = "none";
-    await runBatchImport(selectedItems, "Importing selected bookmarks…");
+    progressLabel.textContent = "Importing selected bookmarks…";
+    progressCount.textContent = `0 / ${selectedItems.length}`;
+    progressBar.style.width = "0%";
+    progressWrapper.style.display = "block";
+    if (chrome.runtime && chrome.runtime.sendMessage) {
+      chrome.runtime.sendMessage({ type: "START_IMPORT_ITEMS", items: selectedItems }, () => {
+        pollImportProgress();
+      });
+    } else {
+      await runInlineDemoImport(selectedItems);
+    }
   });
 
   // Open Admin Link Handler (Spec §9)

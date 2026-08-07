@@ -152,3 +152,136 @@ chrome.bookmarks.onRemoved.addListener(async (id, removeInfo) => {
     console.error("[BrainMarks Sync] Failed to sync deleted bookmark:", err);
   }
 });
+
+// 6. FULL IMPORT — runs in the background service worker so it survives the
+// popup closing (#259). With ~3s ingest per bookmark, a 500-bookmark import
+// takes minutes; the MV3 popup closes on focus loss and killed it mid-run.
+// Progress is written to chrome.storage.local and polled by the popup.
+
+const IMPORT_STORAGE_KEY = "import_progress";
+const IMPORT_BATCH_SIZE = 10;
+
+async function setImportProgress(state) {
+  const existing = await new Promise((r) => chrome.storage.local.get([IMPORT_STORAGE_KEY], r));
+  const merged = { running: false, done: 0, total: 0, error: null, ...(existing[IMPORT_STORAGE_KEY] || {}), ...state };
+  chrome.storage.local.set({ [IMPORT_STORAGE_KEY]: merged });
+  return merged;
+}
+
+function flattenBookmarkTree(nodes) {
+  const items = [];
+  function traverse(list, currentPath = "") {
+    for (const node of list) {
+      const nextPath = node.children
+        ? (currentPath ? `${currentPath}/${node.title || "Folder"}` : (node.title && node.id !== "0" ? node.title : ""))
+        : currentPath;
+      if (node.url) {
+        items.push({ url: node.url, title: node.title || node.url, folder_path: currentPath });
+      }
+      if (node.children) traverse(node.children, nextPath);
+    }
+  }
+  traverse(nodes);
+  return items;
+}
+
+async function runFullImport() {
+  await setImportProgress({ running: true, done: 0, total: 0, error: null });
+  try {
+    const tree = await chrome.bookmarks.getTree();
+    const items = flattenBookmarkTree(tree);
+    await setImportProgress({ total: items.length });
+    const base = await getApiBase();
+
+    let completed = 0;
+    for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
+      const chunk = items.slice(i, i + IMPORT_BATCH_SIZE);
+      try {
+        await fetch(`${base}/api/bookmarks/batch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: chunk })
+        });
+      } catch (err) {
+        console.error("[BrainMarks Sync] batch import error:", err);
+      }
+      completed += chunk.length;
+      await setImportProgress({ done: completed });
+    }
+    await setImportProgress({ running: false, done: items.length });
+  } catch (err) {
+    console.error("[BrainMarks Sync] full import failed:", err);
+    await setImportProgress({ running: false, error: String(err) });
+  }
+}
+
+let _importPromise = null;
+let _keepAliveTimer = null;
+
+function startKeepAlive() {
+  // MV3 service workers are terminated after ~30s of inactivity. A long import
+  // (minutes for 500+ bookmarks) must keep the worker alive — a periodic alarm
+  // fires while the import runs so Chrome doesn't reap it mid-way (#259).
+  if (_keepAliveTimer) return;
+  chrome.alarms.create("import-keepalive", { periodInMinutes: 1 / 60 }); // every 1s
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === "import-keepalive" && _importPromise) {
+      // touch: no-op listener keeps the worker awake while import runs
+    } else if (alarm.name === "import-keepalive") {
+      chrome.alarms.clear("import-keepalive");
+    }
+  });
+  _keepAliveTimer = true;
+}
+
+function stopKeepAlive() {
+  if (_keepAliveTimer) {
+    chrome.alarms.clear("import-keepalive");
+    _keepAliveTimer = null;
+  }
+}
+
+async function runImportItems(items) {
+  await setImportProgress({ running: true, done: 0, total: items.length, error: null });
+  const base = await getApiBase();
+  let completed = 0;
+  for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
+    const chunk = items.slice(i, i + IMPORT_BATCH_SIZE);
+    try {
+      await fetch(`${base}/api/bookmarks/batch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: chunk })
+      });
+    } catch (err) {
+      console.error("[BrainMarks Sync] batch import error:", err);
+    }
+    completed += chunk.length;
+    await setImportProgress({ done: completed });
+  }
+  await setImportProgress({ running: false, done: items.length });
+}
+
+function startImport(items) {
+  if (_importPromise) return _importPromise;
+  startKeepAlive();
+  _importPromise = (items === null ? runFullImport() : runImportItems(items))
+    .finally(() => { stopKeepAlive(); _importPromise = null; });
+  return _importPromise;
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg && msg.type === "START_FULL_IMPORT") {
+    startImport(null).then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true; // async response
+  }
+  if (msg && msg.type === "START_IMPORT_ITEMS") {
+    startImport(msg.items || []).then(() => sendResponse({ ok: true })).catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (msg && msg.type === "GET_IMPORT_PROGRESS") {
+    chrome.storage.local.get([IMPORT_STORAGE_KEY], (res) => sendResponse(res[IMPORT_STORAGE_KEY] || { running: false, done: 0, total: 0, error: null }));
+    return true;
+  }
+  return false;
+});
