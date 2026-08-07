@@ -66,6 +66,17 @@ async def test_query_memory_empty_store(memory_store):
     assert "No memories found" in res
 
 
+@pytest.mark.asyncio
+async def test_memory_delete_one(memory_store):
+    await memory_store.add("First fact.")
+    second_id = await memory_store.add("Second fact.")
+    assert await memory_store.delete(second_id) is True
+    assert await memory_store.delete("missing-id") is False
+    remaining = await memory_store.recent()
+    assert len(remaining) == 1
+    assert remaining[0]["text"] == "First fact."
+
+
 def test_memory_api_route(tmp_path):
     settings = Settings(data_dir=tmp_path / "mem_data", privacy_mode="strict")
     app = create_app(settings)
@@ -87,9 +98,17 @@ def test_memory_api_route(tmp_path):
         res2 = client.get("/api/memory")
         assert res2.json()["count"] == 1
 
+        # Per-item delete via API
+        mem_id = res2.json()["memories"][0]["id"]
+        del_res = client.delete(f"/api/memory/{mem_id}")
+        assert del_res.status_code == 200
+        assert del_res.json()["status"] == "deleted"
+        missing = client.delete("/api/memory/does-not-exist")
+        assert missing.status_code == 404
+
         clear = client.delete("/api/memory")
         assert clear.status_code == 200
-        assert clear.json()["cleared_count"] == 1
+        assert clear.json()["cleared_count"] == 0
 
         res3 = client.get("/api/memory")
         assert res3.json()["count"] == 0

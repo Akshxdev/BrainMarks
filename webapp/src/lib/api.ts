@@ -633,6 +633,11 @@ export async function clearMemories(): Promise<number> {
   return data.cleared_count ?? 0
 }
 
+export async function deleteMemory(id: string): Promise<void> {
+  const r = await bmFetch(`/api/memory/${encodeURIComponent(id)}`, { method: "DELETE" })
+  if (!r.ok) throw new Error(`delete memory ${r.status}`)
+}
+
 export async function approveTool(
   tool: string,
   args: Record<string, unknown>,
