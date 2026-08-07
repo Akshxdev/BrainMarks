@@ -115,7 +115,12 @@ class VectorStore:
                 model_name=model_name,
             )
         return embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name=model_name
+            model_name=model_name,
+            # Force CPU for local sentence-transformers: some machines have a GPU
+            # whose compute capability the installed PyTorch build doesn't support
+            # (e.g. GTX 10-series vs torch CC 7.5+), which makes the model hang on
+            # CUDA instead of failing fast (#233). CPU is reliable everywhere.
+            device="cpu",
         )
 
     def add_chunks(self, bookmark_id: str, chunks: List[Dict[str, Any]]) -> List[str]:

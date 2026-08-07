@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import asyncio
+import os
 from pathlib import Path
 from typing import Optional, List, Any
 from fastapi import FastAPI
@@ -31,6 +32,11 @@ from brainmarks.middleware import TokenAuthMiddleware
 def create_app(settings: Optional[Settings] = None) -> FastAPI:
     if settings is None:
         settings = load_settings()
+
+    # Force CPU for sentence-transformers before any model loads (#233): some GPUs
+    # (compute capability < 7.5) aren't supported by the installed torch build and
+    # hang on CUDA. CPU is reliable everywhere and embeddings are small.
+    os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
     db_path = settings.data_dir / "brainmarks.db"
     chroma_dir = settings.data_dir / "chroma"
