@@ -32,18 +32,39 @@ PROVIDER_BASE_URLS: Dict[str, str] = {
 def resolve_litellm_model(provider: str, model: str) -> str:
     """Return the provider-prefixed model string litellm requires.
 
-    - ollama / empty provider: model passes through
+    - empty provider: model passes through
+    - ollama: prefixed ``ollama/<model>`` so litellm routes to the Ollama
+      provider using the configured api_base (litellm rejects a bare model name
+      for ollama, #263)
     - custom (OpenAI-compatible endpoint): prefixed with ``openai/`` so litellm
       routes to the OpenAI-compatible path using the custom api_base
     - any other provider: prefixed with ``<provider>/`` unless already prefixed
     """
     provider = (provider or "").lower()
     model = (model or "").strip()
-    if provider in ("", "ollama"):
+    if provider == "":
         return model
+    if provider == "ollama":
+        return f"ollama/{model}" if not model.startswith("ollama/") else model
     if provider == "custom":
         return f"openai/{model}" if not model.startswith("openai/") else model
     return f"{provider}/{model}" if not model.startswith(f"{provider}/") else model
+
+
+def resolve_litellm_base_url(provider: str, base_url: Optional[str]) -> Optional[str]:
+    """Return the api_base litellm needs for the provider.
+
+    The native litellm 'ollama/' provider hits /api/chat directly, so the base
+    must NOT carry the OpenAI-compatible '/v1' suffix (litellm appends its own
+    path → 404 otherwise, #263). Other providers pass through unchanged.
+    """
+    if not base_url:
+        return base_url
+    if (provider or "").lower() == "ollama":
+        cleaned = base_url.rstrip("/")
+        if cleaned.endswith("/v1"):
+            return cleaned[:-3]
+    return base_url
 
 
 def is_localhost_url(url: str) -> bool:
