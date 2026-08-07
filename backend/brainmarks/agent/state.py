@@ -12,3 +12,4 @@ class AgentState(TypedDict):
     citations: List[Dict[str, Any]]
     plan: List[str]
     goal: str
+    tool_steps: int
