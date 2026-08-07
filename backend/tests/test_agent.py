@@ -944,6 +944,105 @@ def test_compact_history_drops_oldest_tool_outputs():
     assert sum(len(getattr(m, "content", "") or "") for m in compacted) <= HISTORY_CHAR_BUDGET
 
 
+def test_compact_history_masks_stale_tool_outputs_before_dropping():
+    """At 70-100% budget, stale tool outputs are masked to a marker, not dropped."""
+    from brainmarks.agent.graph import _MASK_MARKER, HISTORY_MASK_BUDGET
+    big = "T" * 9_000  # 10 x 9K = 90K + overhead: between 70% (84K) and 100% (120K)
+    msgs = [SystemMessage(content="sys"), HumanMessage(content="query")]
+    # Interleave many tool outputs + assistant turns so plenty land in the tail.
+    for i in range(10):
+        msgs.append(AIMessage(content=f"thinking {i}"))
+        msgs.append(ToolMessage(content=big, tool_call_id=f"t{i}"))
+    msgs.append(HumanMessage(content="follow-up"))
+    msgs.append(AIMessage(content="answer"))
+    total = sum(len(getattr(m, "content", "") or "") for m in msgs)
+    assert HISTORY_MASK_BUDGET < total <= HISTORY_CHAR_BUDGET, "test must sit in the mask tier"
+    masked = _compact_history(msgs)
+    # The newest tool outputs stay intact; the oldest ones are masked to a marker.
+    assert any(isinstance(m, ToolMessage) and m.content == big for m in masked)
+    assert any(isinstance(m, ToolMessage) and m.content == _MASK_MARKER for m in masked)
+    assert sum(len(getattr(m, "content", "") or "") for m in masked) <= HISTORY_CHAR_BUDGET
+
+
+@pytest.mark.asyncio
+async def test_plan_injection_dedupes_duplicate_tool_steps():
+    """#244: a planner that lists the same tool twice must not inject it twice."""
+    from langchain_core.messages import AIMessage as _AIMessage
+    from unittest.mock import patch, AsyncMock, MagicMock
+
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+    captured = []
+
+    async def fake_ainvoke(messages):
+        captured.append(messages)
+        if any(isinstance(m, SystemMessage) and "PLAN (follow this)" in (m.content or "") for m in messages):
+            return _AIMessage(content="", tool_calls=[{"name": "query_memory", "args": {"query": "x"}, "id": "c1"}])
+        return _AIMessage(content="done")
+
+    mock_llm.ainvoke = AsyncMock(side_effect=fake_ainvoke)
+
+    with patch("brainmarks.agent.graph.plan_query", side_effect=lambda llm, query, history=None: {
+        "goal": "recall", "steps": ["Use query_memory to recall", "query_memory", "query_memory"], "answer": ""
+    }), patch("brainmarks.agent.tools.create_agent_tools", return_value=[]):
+        from brainmarks.agent.graph import run_agent
+        from brainmarks.config import Settings
+        await run_agent(
+            "what do you remember?", settings=Settings(privacy_mode="strict"), llm_override=mock_llm
+        )
+
+    plan_msg = None
+    for msgs in captured:
+        for m in msgs:
+            if isinstance(m, SystemMessage) and "PLAN (follow this)" in (m.content or ""):
+                plan_msg = m.content
+    assert plan_msg is not None, "plan must be injected"
+    # The bare tool-name steps were deduped: 'query_memory' should appear as a
+    # standalone step at most once (it may still appear inside a descriptive
+    # step like 'Use query_memory to recall', which is fine).
+    bare_steps = [s for s in plan_msg.split("→") if s.strip() == "query_memory"]
+    assert len(bare_steps) <= 1, f"duplicate query_memory step in plan: {plan_msg!r}"
+
+
+@pytest.mark.asyncio
+async def test_memory_injection_keeps_system_prompt_immutable():
+    """#244: memory must NOT be prepended to / merged with the SYSTEM_PROMPT,
+    so the KV-cache prefix stays stable across requests."""
+    from brainmarks.agent.graph import SYSTEM_PROMPT
+    from langchain_core.messages import AIMessage as _AIMessage
+    from unittest.mock import patch, AsyncMock, MagicMock
+
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+    captured = []
+
+    async def fake_ainvoke(messages):
+        captured.append(messages)
+        return _AIMessage(content="ok")
+
+    mock_llm.ainvoke = AsyncMock(side_effect=fake_ainvoke)
+
+    class FakeMemory:
+        async def search(self, query, top_k=5):
+            return [{"text": "User likes Python."}]
+
+    with patch("brainmarks.agent.graph.plan_query", side_effect=lambda llm, query, history=None: {"goal": "g", "steps": [], "answer": "ok"}):
+        from brainmarks.agent.graph import run_agent
+        from brainmarks.config import Settings
+        await run_agent(
+            "hi", settings=Settings(privacy_mode="strict"), llm_override=mock_llm, memory=FakeMemory()
+        )
+
+    # On the first agent call, SYSTEM_PROMPT must remain the exact first message
+    # (never merged with memory). Memory lives in a separate message after it.
+    first_msgs = captured[0] if captured else []
+    sys_msgs = [m for m in first_msgs if isinstance(m, SystemMessage) and m.content == SYSTEM_PROMPT]
+    assert sys_msgs, "SYSTEM_PROMPT must be present verbatim"
+    assert first_msgs[0].content == SYSTEM_PROMPT, "SYSTEM_PROMPT must stay the immutable first message"
+    mem_msgs = [m for m in first_msgs if isinstance(m, SystemMessage) and "Relevant memory" in (m.content or "")]
+    assert mem_msgs, "memory should be injected as a separate message"
+
+
 @pytest.mark.asyncio
 async def test_memory_searched_once_per_turn_not_per_node():
     """#229: with a tool loop, memory.search runs ONCE for the turn, not per agent node."""
