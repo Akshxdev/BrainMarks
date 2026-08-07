@@ -93,6 +93,12 @@ class LocalMemory:
             rows = await cursor.fetchall()
         return [dict(r) for r in rows]
 
+    async def delete(self, mem_id: str) -> bool:
+        conn = await self.get_connection()
+        cursor = await conn.execute("DELETE FROM memories WHERE id = ?", (mem_id,))
+        await conn.commit()
+        return cursor.rowcount > 0
+
     async def clear(self) -> int:
         conn = await self.get_connection()
         cursor = await conn.execute("DELETE FROM memories")
