@@ -96,12 +96,26 @@ class CacheStore:
                 "SELECT embedding FROM embedding_cache WHERE text_hash=? AND provider=? AND model=?",
                 (text_hash, provider, model),
             ).fetchone()
-        if not row:
-            return None
+        if row is not None:
+            self._bump_hit("embedding_hits")
+            return self._parse_embedding(row["embedding"])
+        return None
+
+    @staticmethod
+    def _parse_embedding(raw: str) -> Optional[List[float]]:
         try:
-            return json.loads(row["embedding"])
+            return json.loads(raw)
         except Exception:
             return None
+
+    def _bump_hit(self, key: str) -> None:
+        """Increment a persisted hit counter in cache_meta (P2-J6/J8)."""
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO cache_meta (key, value) VALUES (?, '1') "
+                "ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1",
+                (key,),
+            )
 
     def set_embedding(self, text_hash: str, provider: str, model: str, embedding: List[float]) -> None:
         # Normalize numpy arrays to plain floats for JSON serialization.
@@ -130,6 +144,7 @@ class CacheStore:
             ).fetchone()
         if not row or row["expires_at"] < now:
             return None
+        self._bump_hit("retrieval_hits")
         try:
             return json.loads(row["result"])
         except Exception:
@@ -158,6 +173,7 @@ class CacheStore:
             ).fetchone()
         if not row or row["expires_at"] < now:
             return None
+        self._bump_hit("answer_hits")
         try:
             return json.loads(row["answer"])
         except Exception:
@@ -190,6 +206,21 @@ class CacheStore:
             ret = conn.execute("SELECT COUNT(*) AS n FROM retrieval_cache").fetchone()["n"]
             ans = conn.execute("SELECT COUNT(*) AS n FROM answer_cache").fetchone()["n"]
         return {"embeddings": emb, "retrieval": ret, "answers": ans}
+
+    def hits(self) -> Dict[str, int]:
+        """Persisted hit counts per cache type (embedding/retrieval/answer)."""
+        with self._conn() as conn:
+            def _get(key: str) -> int:
+                row = conn.execute("SELECT value FROM cache_meta WHERE key=?", (key,)).fetchone()
+                try:
+                    return int(row["value"]) if row else 0
+                except Exception:
+                    return 0
+            return {
+                "embedding": _get("embedding_hits"),
+                "retrieval": _get("retrieval_hits"),
+                "answer": _get("answer_hits"),
+            }
 
 
 LIVE_TOOLS = {"fetch_page", "web_search"}
