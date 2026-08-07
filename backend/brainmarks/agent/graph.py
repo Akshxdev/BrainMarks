@@ -471,32 +471,52 @@ def build_agent_graph(
         messages = list(state.get("messages", []))
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [SystemMessage(content=SYSTEM_PROMPT)] + messages
-        # Inject the planner's plan on the FIRST agent call only (no tool results
-        # yet): the agent routes on the goal/steps instead of re-deriving them,
-        # which makes tool choices deterministic and cheaper. Once tools have run,
-        # the plan is redundant (the loop is already executing it).
-        if not any(isinstance(m, ToolMessage) for m in messages):
+        first_call = not any(isinstance(m, ToolMessage) for m in messages)
+        if first_call:
+            # Inject the planner's plan on the FIRST agent call only (no tool results
+            # yet): the agent routes on the goal/steps instead of re-deriving them,
+            # which makes tool choices deterministic and cheaper. Once tools have run,
+            # the plan is redundant (the loop is already executing it).
             goal = state.get("goal") or ""
             steps = list(state.get("plan") or [])
             if steps or goal:
+                # Dedupe the planner's steps: the planner often lists a tool name
+                # more than once ("Use query_memory to...", "query_memory",
+                # "query_memory"), and injecting those duplicates makes the agent
+                # call the same tool repeatedly (#244). Keep unique steps in order.
+                seen = set()
+                uniq = []
+                for s in steps:
+                    key = s.strip().lower()
+                    if key and key not in seen:
+                        seen.add(key)
+                        uniq.append(s)
+                steps = uniq
                 plan_text = goal + (f" → {' → '.join(steps)}" if steps else "")
+                # Keep the SYSTEM_PROMPT immutable as message[0] (stable KV-cache
+                # prefix); plan goes in a separate message right after it.
                 messages = messages[:1] + [SystemMessage(
                     content=f"PLAN (follow this): {plan_text}"
                 )] + messages[1:]
-        # Inject memory ONCE per turn: only on the first agent invocation for a query
-        # (no tool results yet). Avoids re-searching + re-injecting on every
-        # agent→tools→agent iteration, which bloats context and wastes embedding calls.
-        if memory is not None and not any(isinstance(m, ToolMessage) for m in messages):
-            query = state.get("query") or ""
-            try:
-                mem_results = await memory.search(query, top_k=3)
-                if mem_results:
-                    mem_text = "\n".join(f"- {r['text']}" for r in mem_results)
-                    messages = [SystemMessage(
-                        content="Relevant memory from past conversations:\n" + mem_text + "\n\n" + SYSTEM_PROMPT
-                    )] + messages
-            except Exception:
-                pass
+            # Inject memory ONCE per turn: only on the first agent invocation for a
+            # query (no tool results yet). Avoids re-searching + re-injecting on
+            # every agent→tools→agent iteration, which bloats context and wastes
+            # embedding calls. The memory message is ALWAYS present (even when
+            # empty) so the message structure is stable across requests — the
+            # SYSTEM_PROMPT stays immutable and dynamic memory never prepends to it.
+            if memory is not None:
+                query = state.get("query") or ""
+                mem_text = ""
+                try:
+                    mem_results = await memory.search(query, top_k=3)
+                    if mem_results:
+                        mem_text = "\n".join(f"- {r['text']}" for r in mem_results)
+                except Exception:
+                    pass
+                if mem_text:
+                    messages = messages[:1] + [SystemMessage(
+                        content="Relevant memory from past conversations:\n" + mem_text
+                    )] + messages[1:]
         # History ceiling (context-engineering #230): if accumulated tool outputs
         # exceed the budget, drop the OLDEST tool messages but keep the user query,
         # the most recent turns, and any assistant content. Prevents long sessions
@@ -918,24 +938,58 @@ async def stream_agent_events(
 
 
 HISTORY_CHAR_BUDGET = 120_000  # ceiling for accumulated messages (context-engineering #230)
+# Mask (not drop) stale tool outputs once history reaches 70% of budget. Graded
+# degradation per context-optimization: compress old observations before evicting
+# them entirely, so the loop degrades smoothly instead of losing context wholesale.
+HISTORY_MASK_BUDGET = int(HISTORY_CHAR_BUDGET * 0.7)
+_MASK_MARKER = "[previous tool output elided]"
+
+
+def _mask_stale_tool_outputs(messages: List[Any]) -> List[Any]:
+    """Replace the OLDEST tool outputs (after the head) with a compact marker.
+
+    The head (system prompt + recent plan/memory) and the newest tool outputs stay
+    intact; only stale retrieval from several turns back is compressed. The marker
+    keeps the message structure (an assistant tool_call is always followed by its
+    ToolMessage) so LangGraph's state remains consistent.
+    """
+    head = messages[:8]
+    tail = messages[8:]
+    # Mask all but the 4 newest tool outputs.
+    tool_idx = [i for i, m in enumerate(tail) if isinstance(m, ToolMessage)]
+    mask = set(tool_idx[:-4] if len(tool_idx) > 4 else [])
+    out = []
+    for i, m in enumerate(tail):
+        if i in mask:
+            m = m.model_copy() if hasattr(m, "model_copy") else m
+            m.content = _MASK_MARKER
+        out.append(m)
+    return head + out
 
 
 def _compact_history(messages: List[Any]) -> List[Any]:
-    """If accumulated messages exceed the budget, drop the OLDEST tool outputs.
+    """Manage accumulated message context in two graded tiers:
+
+    1. At 70% budget: mask the OLDEST tool outputs to a compact marker (graded
+       degradation — the loop keeps working, just with compressed stale context).
+    2. At 100% budget: drop the oldest tool messages entirely, keeping the head,
+       user queries, and the newest tool results.
 
     Keeps the system prompt, user queries, and the most recent messages (assistant
     content + latest tool results) — the parts the current decision needs. Stale
     retrieval from many turns back is the first thing evicted (tool outputs
     dominate context in agentic loops)."""
     total = sum(len(getattr(m, "content", "") or "") for m in messages)
-    if total <= HISTORY_CHAR_BUDGET:
+    if total <= HISTORY_MASK_BUDGET:
         return messages
-
-    # Keep the head (system + user query + early assistant) and the most recent
-    # messages (tail). Then drop the OLDEST ToolMessages (after the head) until
-    # under budget.
-    head = messages[:8]
-    tail = messages[8:]
+    # Tier 1: mask stale tool outputs before considering a hard drop.
+    masked = _mask_stale_tool_outputs(messages)
+    total = sum(len(getattr(m, "content", "") or "") for m in masked)
+    if total <= HISTORY_CHAR_BUDGET:
+        return masked
+    # Tier 2: drop the OLDEST ToolMessages (after the head) until under budget.
+    head = masked[:8]
+    tail = masked[8:]
     tool_idx = [i for i, m in enumerate(tail) if isinstance(m, ToolMessage)]
     drop = set(tool_idx[:max(0, len(tool_idx) - 8)])  # keep the 8 newest tool outputs
     trimmed = head + [m for i, m in enumerate(tail) if i not in drop]
