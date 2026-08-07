@@ -264,14 +264,79 @@ async def cache_stats(request: Request):
     return {"status": "ok", "entries": cache_store.stats(), "hits": cache_store.hits()}
 
 
+@router.get("/model-status")
+async def model_status(request: Request, provider: Optional[str] = None, model: Optional[str] = None, base_url: Optional[str] = None):
+    """GET /api/admin/model-status — report LLM model availability.
+
+    For the 'ollama' provider, queries the local Ollama /api/tags to list
+    downloaded models and whether the configured model is ready. For other
+    providers, reports unknown (can't introspect a remote endpoint).
+
+    Optional query params (provider/model/base_url) let the Admin UI check a
+    PENDING selection before it's saved (#260); defaults to the saved config.
+    """
+    import httpx
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        raise HTTPException(status_code=500, detail="Settings not initialized")
+
+    # Prefer explicitly passed params (UI pending selection) over saved config.
+    provider = (provider or settings.llm_provider or "").lower()
+    model = (model or settings.llm_model or "")
+    base_url = (base_url or settings.llm_base_url or "http://localhost:11434").rstrip("/")
+
+    if provider != "ollama":
+        return {
+            "provider": provider,
+            "model": model,
+            "kind": "remote",
+            "ready": None,
+            "installed_models": None,
+            "message": f"Cannot introspect {provider} model availability from here.",
+        }
+
+    # Query Ollama for downloaded models.
+    try:
+        tags_url = base_url.replace("/v1", "") + "/api/tags"
+        async with httpx.AsyncClient(timeout=5) as client:
+            resp = await client.get(tags_url)
+            if resp.status_code != 200:
+                return {
+                    "provider": "ollama",
+                    "model": model,
+                    "kind": "ollama",
+                    "ready": None,
+                    "installed_models": None,
+                    "message": f"Ollama responded {resp.status_code}.",
+                }
+            data = resp.json()
+            models = [m.get("name", "") for m in data.get("models", [])]
+            ready = model in models or any(m.split(":")[0] == model.split(":")[0] for m in models)
+            return {
+                "provider": "ollama",
+                "model": model,
+                "kind": "ollama",
+                "ready": ready,
+                "installed_models": sorted(models),
+                "message": "Model ready." if ready else f"Model '{model}' not downloaded yet — Ollama pulls it on first use.",
+            }
+    except httpx.HTTPError as e:
+        return {
+            "provider": "ollama",
+            "model": model,
+            "kind": "ollama",
+            "ready": None,
+            "installed_models": None,
+            "message": f"Could not reach Ollama at {base_url}: {e}",
+        }
+
+
 @router.post("/reindex")
 async def reindex_all(request: Request):
     """POST /api/admin/reindex — drops vector collection and re-indexes all active SQLite sources."""
     sqlite_store = request.app.state.sqlite_store
     vector_store = request.app.state.vector_store
-    pipeline = request.app.state.pipeline
-
-    # 1. Drop and recreate Chroma collection
+    pipeline = request.app.state.pipeline    # 1. Drop and recreate Chroma collection
     vector_store.clear_all()
 
     # 2. Re-index active bookmarks from SQLite

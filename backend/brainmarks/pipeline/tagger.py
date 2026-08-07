@@ -4,7 +4,7 @@ from typing import List, Optional
 
 import litellm
 
-from brainmarks.config import Settings, resolve_litellm_model
+from brainmarks.config import Settings, resolve_litellm_model, resolve_litellm_base_url
 
 
 logger = logging.getLogger(__name__)
@@ -52,7 +52,8 @@ class Tagger:
         model = settings.tagger_model or settings.llm_model
         model = resolve_litellm_model(settings.llm_provider, model)
         self._model = model
-        self._base_url = settings.tagger_base_url or settings.llm_base_url
+        base = settings.tagger_base_url or settings.llm_base_url
+        self._base_url = resolve_litellm_base_url(settings.llm_provider, base)
         self._api_key = settings.llm_api_key
 
     async def tag(self, title: str = "", url: str = "", text: str = "", taxonomy: Optional[List[str]] = None) -> List[str]:

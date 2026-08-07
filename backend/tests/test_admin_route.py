@@ -161,3 +161,64 @@ def test_reindex_retags_untagged_sources(temp_app):
 
         # Chunk metadata carries the tags (searchable/filterable).
         mock_tagger.tag.assert_awaited_once()
+
+
+def test_model_status_remote_provider(temp_app):
+    """Non-ollama providers report kind=remote without introspecting."""
+    temp_app.state.settings.llm_provider = "custom"
+    client = TestClient(temp_app)
+    res = client.get("/api/admin/model-status")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["kind"] == "remote"
+    assert data["ready"] is None
+
+
+@pytest.mark.asyncio
+async def test_model_status_ollama_ready_and_missing():
+    """Ollama provider reports ready=true when the model is downloaded and
+    ready=false with installed list when it is not (#260)."""
+    from brainmarks.routes.admin import model_status
+    from unittest.mock import patch, AsyncMock, MagicMock
+
+    class FakeResp:
+        def __init__(self, models):
+            self.status_code = 200
+            self._models = models
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+        def json(self):
+            return {"models": [{"name": m} for m in self._models]}
+
+    # ready case
+    app = MagicMock()
+    settings = MagicMock()
+    settings.llm_provider = "ollama"
+    settings.llm_base_url = "http://localhost:11434/v1"
+    settings.llm_model = "qwen2.5:0.5b"
+    app.state.settings = settings
+
+    def _mock_client(resp):
+        client = MagicMock()
+        client.get = AsyncMock(return_value=resp)
+        client.__aenter__ = AsyncMock(return_value=client)
+        client.__aexit__ = AsyncMock(return_value=False)
+        return client
+
+    with patch("httpx.AsyncClient", return_value=_mock_client(FakeResp(["qwen2.5:0.5b"]))):
+        req = MagicMock()
+        req.app = app
+        res = await model_status(req)
+        assert res["ready"] is True
+        assert "qwen2.5:0.5b" in res["installed_models"]
+
+    # missing case
+    with patch("httpx.AsyncClient", return_value=_mock_client(FakeResp(["qwen2.5:0.5b"]))):
+        settings.llm_model = "llama3.2:1b"
+        req = MagicMock()
+        req.app = app
+        res = await model_status(req)
+        assert res["ready"] is False
+        assert "not downloaded" in res["message"]
