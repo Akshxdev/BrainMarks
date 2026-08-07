@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -419,6 +419,24 @@ function DigestCard({ digest, featured = false }: { digest: { id: string; title:
   )
 }
 
+function CacheStatCard({ label, entries, hits }: { label: string; entries: number; hits: number }) {
+  return (
+    <div className="rounded border border-border/50 bg-muted/20 p-3">
+      <div className="text-[11px] font-medium text-foreground">{label} cache</div>
+      <div className="mt-1.5 flex items-baseline gap-3">
+        <div>
+          <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">entries</div>
+          <div className="font-mono text-[16px] text-secondary-foreground">{entries.toLocaleString()}</div>
+        </div>
+        <div>
+          <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">hits</div>
+          <div className="font-mono text-[16px] text-accent">{hits.toLocaleString()}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function DashboardView({ section = "overview" }: { section?: string }) {
   const [health, setHealth] = useState<Health | null>(null)
   const [evalCfg, setEvalCfg] = useState<{ judge: boolean; sampling: string; deepEval: boolean }>({ judge: false, sampling: "off", deepEval: false })
@@ -435,6 +453,9 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
   const [traces, setTraces] = useState<RunTraceData[]>([])
   const [tracesError, setTracesError] = useState(false)
   const [evalsError, setEvalsError] = useState(false)
+  const [cacheStats, setCacheStats] = useState<{ entries: { embeddings: number; retrieval: number; answers: number }; hits: { embedding: number; retrieval: number; answer: number } } | null>(null)
+  const [cacheCfg, setCacheCfg] = useState<{ answerTtl: number; liveTtl: number; liveEnabled: boolean }>({ answerTtl: 24, liveTtl: 1, liveEnabled: true })
+  const [cacheClearing, setCacheClearing] = useState(false)
   const [expandedObs, setExpandedObs] = useState<string | null>(null)
   const [expandedTrace, setExpandedTrace] = useState<string | null>(null)
   const [expandedEval, setExpandedEval] = useState<number | null>(null)
@@ -458,6 +479,12 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
     getAdminConfig()
       .then((cfg: any) =>
         setEvalCfg({ judge: !!cfg.eval_llm_judge, sampling: cfg.eval_live_sampling ?? "off", deepEval: !!cfg.eval_rag_metrics || !!cfg.eval_agent_metrics }),
+      )
+      .catch(() => {})
+    getCacheStats().then(setCacheStats).catch(() => setCacheStats(null))
+    getAdminConfig()
+      .then((cfg: any) =>
+        setCacheCfg({ answerTtl: cfg.cache_answer_ttl_hours ?? 24, liveTtl: cfg.cache_live_tools_ttl_hours ?? 1, liveEnabled: cfg.cache_live_tools ?? true }),
       )
       .catch(() => {})
     void loadTraces()
@@ -489,6 +516,19 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
       setTraces([])
     } catch {
       /* ignore */
+    }
+  }
+
+  async function handleClearCaches() {
+    if (!window.confirm("Clear all caches? This cannot be undone.")) return
+    setCacheClearing(true)
+    try {
+      await clearCaches()
+      setCacheStats(await getCacheStats())
+    } catch {
+      /* ignore */
+    } finally {
+      setCacheClearing(false)
     }
   }
 
@@ -886,9 +926,47 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
           </motion.div>
           )}
 
-          {(section === "cache" || section === "guardrails") && (
+          {section === "cache" && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
+            <Card className="mt-4">
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Caches</CardTitle>
+                  <Button variant="outline" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void handleClearCaches()} disabled={cacheClearing}>
+                    {cacheClearing ? "Clearing…" : "Clear all caches"}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {!cacheStats ? (
+                  <p className="text-xs text-muted-foreground">Could not load cache stats.</p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <CacheStatCard label="Embedding" entries={cacheStats.entries.embeddings} hits={cacheStats.hits.embedding} />
+                      <CacheStatCard label="Retrieval" entries={cacheStats.entries.retrieval} hits={cacheStats.hits.retrieval} />
+                      <CacheStatCard label="Answer" entries={cacheStats.entries.answers} hits={cacheStats.hits.answer} />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-border/40 bg-muted/20 p-2 text-[10px] text-muted-foreground">
+                      <span>RAG/reasoning TTL <span className="text-secondary-foreground">{cacheCfg.answerTtl}h</span></span>
+                      <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+                      <span>live-tools TTL <span className="text-secondary-foreground">{cacheCfg.liveTtl}h</span></span>
+                      <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+                      <span>live-tools caching <span className={cacheCfg.liveEnabled ? "text-success" : "text-destructive"}>{cacheCfg.liveEnabled ? "on" : "off"}</span></span>
+                      <span className="ml-auto">
+                        <a href="#/admin/caching" className="text-accent underline hover:text-accent/80">configure →</a>
+                      </span>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+          )}
+
+          {section === "guardrails" && (
           <div className="rounded border border-border/50 bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-            {section === "cache" ? "Cache visualization is coming soon." : "Guardrails visualization is coming soon."}
+            Guardrails visualization is coming soon.
           </div>
           )}
         </div>

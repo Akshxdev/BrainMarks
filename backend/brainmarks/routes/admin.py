@@ -240,11 +240,11 @@ async def clear_caches(request: Request):
 
 @router.get("/caches")
 async def cache_stats(request: Request):
-    """GET /api/admin/caches — cache entry counts."""
+    """GET /api/admin/caches — cache entry counts + persisted hit counts."""
     cache_store = getattr(request.app.state, "cache_store", None)
     if cache_store is None:
-        return {"status": "ok", "entries": {"embeddings": 0, "retrieval": 0, "answers": 0}}
-    return {"status": "ok", "entries": cache_store.stats()}
+        return {"status": "ok", "entries": {"embeddings": 0, "retrieval": 0, "answers": 0}, "hits": {"embedding": 0, "retrieval": 0, "answer": 0}}
+    return {"status": "ok", "entries": cache_store.stats(), "hits": cache_store.hits()}
 
 
 @router.post("/reindex")
