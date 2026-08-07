@@ -18,6 +18,16 @@ export type AdminSection =
   | "permissions"
   | "danger"
 
+export type DashboardSection =
+  | "overview"
+  | "memory"
+  | "digests"
+  | "observability"
+  | "traceability"
+  | "evaluations"
+  | "cache"
+  | "guardrails"
+
 const NAV: { view: View; label: string }[] = [
   { view: "chat", label: "Chat" },
   { view: "library", label: "Library" },
@@ -37,6 +47,17 @@ export const ADMIN_SECTIONS: { id: AdminSection; label: string }[] = [
   { id: "maintenance", label: "Maintenance" },
   { id: "permissions", label: "Permissions" },
   { id: "danger", label: "Danger" },
+]
+
+export const DASHBOARD_SECTIONS: { id: DashboardSection; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "memory", label: "Memory" },
+  { id: "digests", label: "Digests" },
+  { id: "observability", label: "Observability" },
+  { id: "traceability", label: "Traceability" },
+  { id: "evaluations", label: "Evaluations" },
+  { id: "cache", label: "Cache" },
+  { id: "guardrails", label: "Guardrails" },
 ]
 
 function BrandMark({ onClick, label = "brainmarks" }: { onClick?: () => void; label?: string }) {
@@ -91,12 +112,16 @@ export function Shell({
   onNavigate,
   adminSection,
   onAdminSection,
+  dashboardSection,
+  onDashboardSection,
   children,
 }: {
   view: View
   onNavigate: (v: View) => void
   adminSection?: AdminSection
   onAdminSection?: (s: AdminSection) => void
+  dashboardSection?: DashboardSection
+  onDashboardSection?: (s: DashboardSection) => void
   children: React.ReactNode
 }) {
   const [navOpen, setNavOpen] = useState(false)
@@ -109,6 +134,12 @@ export function Shell({
   function navigateAdmin(s: AdminSection) {
     onNavigate("admin")
     onAdminSection?.(s)
+    setNavOpen(false)
+  }
+
+  function navigateDashboard(s: DashboardSection) {
+    onNavigate("dashboard")
+    onDashboardSection?.(s)
     setNavOpen(false)
   }
 
@@ -155,6 +186,24 @@ export function Shell({
                       aria-current={adminSection === sec.id ? "page" : undefined}
                       className={`rounded-sm px-2 py-1 text-left text-[12px] transition-colors ${
                         adminSection === sec.id
+                          ? "bg-accent/10 text-accent"
+                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                      }`}
+                    >
+                      {sec.label.toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {item.view === "dashboard" && view === "dashboard" && (
+                <div className="ml-3 mt-0.5 flex flex-col gap-0.5 border-l border-border/50 pl-2">
+                  {DASHBOARD_SECTIONS.map((sec) => (
+                    <button
+                      key={sec.id}
+                      onClick={() => navigateDashboard(sec.id)}
+                      aria-current={dashboardSection === sec.id ? "page" : undefined}
+                      className={`rounded-sm px-2 py-1 text-left text-[12px] transition-colors ${
+                        dashboardSection === sec.id
                           ? "bg-accent/10 text-accent"
                           : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                       }`}

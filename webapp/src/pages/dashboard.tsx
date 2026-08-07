@@ -344,7 +344,7 @@ function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: R
   )
 }
 
-export function DashboardView() {
+export function DashboardView({ section = "overview" }: { section?: string }) {
   const [health, setHealth] = useState<Health | null>(null)
   const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number }>({
     total: 0,
@@ -518,6 +518,8 @@ export function DashboardView() {
             </div>
           )}
 
+          {section === "overview" && (
+          <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
               <Card>
@@ -591,7 +593,10 @@ export function DashboardView() {
               </CardContent>
             </Card>
           </motion.div>
+          </>
+          )}
 
+          {section === "memory" && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -632,7 +637,9 @@ export function DashboardView() {
               </CardContent>
             </Card>
           </motion.div>
+          )}
 
+          {section === "digests" && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -682,8 +689,9 @@ export function DashboardView() {
               </CardContent>
             </Card>
           </motion.div>
+          )}
 
-          {/* Observability (P2-J4) — human-readable run overview */}
+          {section === "observability" && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.35 }}>
             <CollapsibleSection
               title="Observability"
@@ -713,8 +721,9 @@ export function DashboardView() {
               )}
             </CollapsibleSection>
           </motion.div>
+          )}
 
-          {/* Traceability (P2-J4) — raw per-run trace detail */}
+          {section === "traceability" && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
             <CollapsibleSection
               title="Traceability"
@@ -748,8 +757,9 @@ export function DashboardView() {
               )}
             </CollapsibleSection>
           </motion.div>
+          )}
 
-          {/* Evaluations (P2-J4) */}
+          {section === "evaluations" && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
             <CollapsibleSection
               title="Evaluations"
@@ -787,6 +797,13 @@ export function DashboardView() {
               </div>
             </CollapsibleSection>
           </motion.div>
+          )}
+
+          {(section === "cache" || section === "guardrails") && (
+          <div className="rounded border border-border/50 bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+            {section === "cache" ? "Cache visualization is coming soon." : "Guardrails visualization is coming soon."}
+          </div>
+          )}
         </div>
       </ScrollArea>
     </>
