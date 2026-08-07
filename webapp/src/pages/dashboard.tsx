@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
+import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -199,6 +199,7 @@ function EvalRunCard({ result }: { result: EvalResult }) {
 // Observability row: collapsed → query + outcome + metrics + time; expanded → human summary.
 function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: RunTraceData; open: boolean; onToggle: () => void }) {
   const ok = t.outcome === "ok"
+  const toolNames = t.tools.map((x) => x.name)
   return (
     <AccordionRow
       id={id}
@@ -207,9 +208,12 @@ function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: Run
       header={
         <div className="flex w-full items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-medium text-foreground">{t.query}</div>
-            <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
-              <span className={ok ? "text-success" : "text-destructive"}>{ok ? "✓ completed" : "✗ failed"}</span>
+            <div className="flex items-center gap-2">
+              <span className={`shrink-0 text-[11px] ${ok ? "text-success" : "text-destructive"}`} aria-hidden="true">{ok ? "✓" : "✗"}</span>
+              <span className="truncate text-[13px] font-medium text-foreground">{t.query}</span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+              <span>{ok ? "completed" : "failed"}</span>
               <span>{(t.tokens_in + t.tokens_out).toLocaleString()} tok</span>
               {t.cost_usd > 0 && <span title="Estimated API cost">${t.cost_usd.toFixed(4)}</span>}
               <span>{(t.latency_ms / 1000).toFixed(1)}s</span>
@@ -217,30 +221,31 @@ function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: Run
               {t.live_eval && <span className="rounded bg-accent/10 px-1 py-0.5 font-mono text-[9px] text-accent" title="Sampled live auto-eval">eval {t.live_eval.judge_score.toFixed(2)}</span>}
             </div>
           </div>
+          <span className="hidden shrink-0 font-mono text-[9px] text-muted-foreground/50 md:block">{t.thread_id.slice(0, 8)}</span>
         </div>
       }
     >
       {t.error && <div className="mb-1.5 text-[10px] text-destructive">{t.error}</div>}
-      <div className="space-y-1.5">
-        <div className="rounded border border-border/40 bg-muted/20 p-1.5 text-[10px] text-muted-foreground">
+      <div className="space-y-2">
+        <div className="rounded border border-border/40 bg-muted/20 p-2 text-[11px] text-muted-foreground">
           <span className="font-mono text-accent">prompt:</span> {t.query}
         </div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] text-muted-foreground sm:grid-cols-4">
           <div>
-            <span className="text-muted-foreground/50">tokens </span>
-            <span className="text-secondary-foreground">{(t.tokens_in + t.tokens_out).toLocaleString()}</span>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">tokens</div>
+            <div className="text-[12px] text-secondary-foreground">{(t.tokens_in + t.tokens_out).toLocaleString()}</div>
           </div>
           <div>
-            <span className="text-muted-foreground/50">cost </span>
-            <span className="text-secondary-foreground">${t.cost_usd.toFixed(4)}</span>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">cost</div>
+            <div className="text-[12px] text-secondary-foreground">${t.cost_usd.toFixed(4)}</div>
           </div>
           <div>
-            <span className="text-muted-foreground/50">latency </span>
-            <span className="text-secondary-foreground">{(t.latency_ms / 1000).toFixed(1)}s</span>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">latency</div>
+            <div className="text-[12px] text-secondary-foreground">{(t.latency_ms / 1000).toFixed(1)}s</div>
           </div>
           <div>
-            <span className="text-muted-foreground/50">tools </span>
-            <span className="text-secondary-foreground">{t.tools.length}</span>
+            <div className="text-[9px] uppercase tracking-wider text-muted-foreground/50">tools</div>
+            <div className="text-[12px] text-secondary-foreground">{t.tools.length}</div>
           </div>
         </div>
         {t.live_eval && (
@@ -248,6 +253,13 @@ function RunAccordion({ id, trace: t, open, onToggle }: { id: string; trace: Run
             <span className="font-mono text-accent">live eval:</span> judge <span className="text-accent/90">{t.live_eval.judge_score.toFixed(2)}</span>
             {" · "}faithfulness <span className="text-accent/90">{t.live_eval.faithfulness != null ? t.live_eval.faithfulness.toFixed(2) : "—"}</span>
             {" · "}relevancy <span className="text-accent/90">{t.live_eval.answer_relevancy != null ? t.live_eval.answer_relevancy.toFixed(2) : "—"}</span>
+          </div>
+        )}
+        {toolNames.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {toolNames.map((name, i) => (
+              <span key={i} className="rounded bg-muted/40 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">{name}</span>
+            ))}
           </div>
         )}
       </div>
@@ -273,10 +285,17 @@ function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: R
       header={
         <div className="flex w-full items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] text-foreground">{t.query}</div>
-            <div className="mt-0.5 flex items-center gap-2 text-[10px] text-muted-foreground">
-              <span className={ok ? "text-success" : "text-destructive"}>{ok ? "✓" : "✗"}</span>
+            <div className="flex items-center gap-2">
+              <span className={`shrink-0 text-[11px] ${ok ? "text-success" : "text-destructive"}`} aria-hidden="true">{ok ? "✓" : "✗"}</span>
+              <span className="truncate text-[13px] font-medium text-foreground">{t.query}</span>
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
               <span>{t.tools.length} tool call{t.tools.length === 1 ? "" : "s"}</span>
+              <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+              <span>${t.cost_usd.toFixed(4)}</span>
+              <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+              <span>{(t.latency_ms / 1000).toFixed(1)}s</span>
+              <span aria-hidden="true" className="text-muted-foreground/40">·</span>
               <span>{fmtTime(t.started_at)}</span>
             </div>
           </div>
@@ -402,6 +421,7 @@ function DigestCard({ digest, featured = false }: { digest: { id: string; title:
 
 export function DashboardView({ section = "overview" }: { section?: string }) {
   const [health, setHealth] = useState<Health | null>(null)
+  const [evalCfg, setEvalCfg] = useState<{ judge: boolean; sampling: string; deepEval: boolean }>({ judge: false, sampling: "off", deepEval: false })
   const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number }>({
     total: 0,
     active: 0,
@@ -435,6 +455,11 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
       .catch(() => setBookmarks({ total: 0, active: 0, dead: 0 }))
     getMemories().then(setMemories).catch(() => setMemories([]))
     listDigests().then(setDigests).catch(() => setDigests([]))
+    getAdminConfig()
+      .then((cfg: any) =>
+        setEvalCfg({ judge: !!cfg.eval_llm_judge, sampling: cfg.eval_live_sampling ?? "off", deepEval: !!cfg.eval_rag_metrics || !!cfg.eval_agent_metrics }),
+      )
+      .catch(() => {})
     void loadTraces()
     void loadEvals()
   }, [])
@@ -818,6 +843,11 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
 
           {section === "evaluations" && (
           <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: 0.4 }}>
+            <div className="mb-2 flex flex-wrap gap-1.5 text-[10px]">
+              <span className={`rounded px-1.5 py-0.5 font-mono ${evalCfg.judge ? "bg-accent/10 text-accent" : "bg-muted/40 text-muted-foreground"}`}>judge {evalCfg.judge ? "on" : "off"}</span>
+              <span className="rounded bg-muted/40 px-1.5 py-0.5 font-mono text-muted-foreground">live sampling {evalCfg.sampling}</span>
+              <span className={`rounded px-1.5 py-0.5 font-mono ${evalCfg.deepEval ? "bg-accent/10 text-accent" : "bg-muted/40 text-muted-foreground"}`}>deepeval {evalCfg.deepEval ? "on" : "off"}</span>
+            </div>
             <CollapsibleSection
               title="Evaluations"
               hint="golden-set harness + live samples"
