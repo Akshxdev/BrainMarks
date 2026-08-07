@@ -65,6 +65,7 @@ brainmarks -v / --version           # print version
 | `brainmarks list [--limit N] [--category C]` | List bookmarks (needs running server) |
 | `brainmarks search QUERY [--top-k N]` | Search saved content (needs running server) |
 | `brainmarks status` | Server health + config status |
+| `brainmarks stop [--port P] [--force]` | Stop the running server (graceful SIGTERM by default) |
 | `brainmarks eval [--golden FILE] [--quiet]` | Run the golden-set evaluation harness |
 
 Common keys for `config set/get`: `PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`,
