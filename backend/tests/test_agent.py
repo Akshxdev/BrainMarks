@@ -257,6 +257,62 @@ def test_parse_plan_tolerates_noise():
     assert parse_plan("") is None
 
 
+def test_parse_plan_accepts_empty_steps_for_direct_answer():
+    """An empty steps list means 'answer directly, no tools' (#224)."""
+    assert parse_plan('{"goal": "g", "steps": []}') == {"goal": "g", "steps": []}
+    assert parse_plan('{"goal": "g", "steps": []}') is not None  # valid, not a fallback
+
+
+@pytest.mark.asyncio
+async def test_plan_query_accepts_empty_steps():
+    from brainmarks.config import Settings
+    settings = Settings(privacy_mode="strict")
+    mock_llm = MagicMock()
+    mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"goal": "capital of france", "steps": []}'))
+    plan = await plan_query(mock_llm, "What is the capital of France?")
+    assert plan == {"goal": "capital of france", "steps": []}
+
+
+@pytest.mark.asyncio
+async def test_stream_direct_answer_skips_tools():
+    """A plan with no tool steps streams a direct answer — no tool frames."""
+    from brainmarks.config import Settings
+    from brainmarks.agent.graph import stream_agent_events
+    from unittest.mock import patch, MagicMock
+
+    settings = Settings(privacy_mode="strict")
+
+    async def fake_plan(llm, query):
+        return {"goal": query, "steps": []}
+
+    async def fake_acompletion(*args, **kwargs):
+        if not kwargs.get("stream"):
+            resp = MagicMock()
+            resp.choices = [MagicMock(message=MagicMock(content='{"goal": "g", "steps": []}'))]
+            return resp
+
+        async def gen():
+            c = MagicMock()
+            c.choices = [MagicMock()]
+            c.choices[0].delta.content = "Paris is the capital of France."
+            c.choices[0].delta.reasoning_content = None
+            yield c
+        return gen()
+
+    with patch("brainmarks.agent.graph.plan_query", side_effect=fake_plan), \
+         patch("litellm.acompletion", side_effect=fake_acompletion):
+        events = []
+        async for ev in stream_agent_events("What is the capital of France?", settings=settings):
+            events.append(ev)
+
+    joined = "\n".join(events)
+    assert '"type": "token"' in joined
+    assert "Paris is the capital" in joined
+    assert '"type": "tool_start"' not in joined
+    assert '"type": "end"' in joined
+
+
+
 def test_tool_reasoning_is_structured_summary():
     assert tool_reasoning({"name": "search_bookmarks", "args": {"query": "local-first architecture"}}) == \
         "needs local-first architecture → calling search_bookmarks"
