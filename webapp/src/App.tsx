@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { Shell, ADMIN_SECTIONS, type View, type AdminSection } from "@/components/layout"
+import { Shell, ADMIN_SECTIONS, DASHBOARD_SECTIONS, type View, type AdminSection, type DashboardSection } from "@/components/layout"
 import { AdminView } from "@/pages/admin"
 import { ChatView } from "@/pages/chat"
 import { DashboardView } from "@/pages/dashboard"
@@ -54,7 +54,7 @@ function ConnectOverlay({ onClose }: { onClose: () => void }) {
   )
 }
 
-function parseHash(hash: string): { view: View; adminSection: AdminSection } {
+function parseHash(hash: string): { view: View; adminSection: AdminSection; dashboardSection: DashboardSection } {
   const parts = hash.replace(/^#\/?/, "").split("/")
   const [viewPart, sectionPart] = parts
   const view = viewPart === "library" || viewPart === "graph" || viewPart === "dashboard" || viewPart === "admin" ? viewPart : "chat"
@@ -62,25 +62,34 @@ function parseHash(hash: string): { view: View; adminSection: AdminSection } {
     view === "admin" && ADMIN_SECTIONS.some((s) => s.id === sectionPart)
       ? (sectionPart as AdminSection)
       : "models"
-  return { view, adminSection }
+  const dashboardSection =
+    view === "dashboard" && DASHBOARD_SECTIONS.some((s) => s.id === sectionPart)
+      ? (sectionPart as DashboardSection)
+      : "overview"
+  return { view, adminSection, dashboardSection }
 }
 
-function hashFor(view: View, adminSection: AdminSection): string {
-  return view === "admin" ? `#/admin/${adminSection}` : `#/${view}`
+function hashFor(view: View, adminSection: AdminSection, dashboardSection: DashboardSection): string {
+  if (view === "admin") return `#/admin/${adminSection}`
+  if (view === "dashboard") return `#/dashboard/${dashboardSection}`
+  return `#/${view}`
 }
 
 export default function App() {
   const [view, setView] = useState<View>(() => parseHash(window.location.hash).view)
   const [adminSection, setAdminSection] = useState<AdminSection>(() => parseHash(window.location.hash).adminSection)
+  const [dashboardSection, setDashboardSection] = useState<DashboardSection>(() => parseHash(window.location.hash).dashboardSection)
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter | null>(null)
   const remote = isRemoteHost()
   const [needToken, setNeedToken] = useState(remote && !getApiToken())
 
-  function navigate(v: View, section?: AdminSection) {
+  function navigate(v: View, section?: AdminSection, dashSection?: DashboardSection) {
     const nextAdmin = section ?? adminSection
+    const nextDash = dashSection ?? dashboardSection
     setView(v)
     setAdminSection(nextAdmin)
-    window.location.hash = hashFor(v, nextAdmin)
+    setDashboardSection(nextDash)
+    window.location.hash = hashFor(v, nextAdmin, nextDash)
   }
 
   // Back/forward + manual URL edits: sync state from the hash.
@@ -89,6 +98,7 @@ export default function App() {
       const r = parseHash(window.location.hash)
       setView(r.view)
       setAdminSection(r.adminSection)
+      setDashboardSection(r.dashboardSection)
     }
     window.addEventListener("hashchange", onHash)
     return () => window.removeEventListener("hashchange", onHash)
@@ -105,6 +115,8 @@ export default function App() {
       onNavigate={navigate}
       adminSection={adminSection}
       onAdminSection={(s) => navigate("admin", s)}
+      dashboardSection={dashboardSection}
+      onDashboardSection={(s) => navigate("dashboard", undefined, s)}
     >
       {needToken && <ConnectOverlay onClose={() => setNeedToken(false)} />}
       <div className={view === "chat" ? "flex flex-1 flex-col h-full overflow-hidden" : "hidden"}>
@@ -112,7 +124,7 @@ export default function App() {
       </div>
       {view === "library" && <LibraryView initialFilter={libraryFilter} />}
       {view === "graph" && <GraphView onFilter={onGraphFilter} />}
-      {view === "dashboard" && <DashboardView />}
+      {view === "dashboard" && <DashboardView section={dashboardSection} />}
       {view === "admin" && <AdminView readOnly={remote} section={adminSection} />}
     </Shell>
   )
