@@ -27,7 +27,11 @@
 **Prerequisite:** install `uv` (the Python package/venv manager) once:
 
 ```bash
+# Linux / macOS
 curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
 **Install BrainMarks (any platform — Linux / macOS / Windows):**
