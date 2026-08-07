@@ -102,12 +102,49 @@ def parse_plan(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-async def plan_query(llm: Any, query: str) -> Dict[str, Any]:
-    """Ask the LLM for an execution plan; fall back to a default on any failure."""
+def _format_history(history: List[Any], max_chars: int = 1500) -> str:
+    """Render recent prior messages for the planner as compact USER/ASSISTANT turns.
+
+    Only human/assistant turns are shown (tool outputs are omitted — they are
+    stale by the time the next query arrives and bloat the planner prompt).
+    """
+    lines = []
+    budget = max_chars
+    for m in history:
+        if isinstance(m, ToolMessage) or not isinstance(m, (HumanMessage, AIMessage)):
+            continue
+        role = "USER" if isinstance(m, HumanMessage) else "ASSISTANT"
+        text = (getattr(m, "content", "") or "").strip()
+        if not text:
+            continue
+        if len(text) > 400:
+            text = text[:400] + "…"
+        entry = f"{role}: {text}"
+        budget -= len(entry)
+        if budget < 0:
+            break
+        lines.append(entry)
+    return "\n".join(lines)
+
+
+async def plan_query(llm: Any, query: str, history: Optional[List[Any]] = None) -> Dict[str, Any]:
+    """Ask the LLM for an execution plan; fall back to a default on any failure.
+
+    history: prior thread messages (previous user + assistant turns). Passed so
+    the planner can resolve referents like 'search the web' when it follows up
+    on the assistant's own previous offer. Without it the plan is made in
+    isolation and such follow-ups lose context.
+    """
     if not query:
         return default_plan(query)
     try:
-        resp = await llm.ainvoke([SystemMessage(content=PLAN_PROMPT), HumanMessage(content=query)])
+        prompt: List[Any] = [SystemMessage(content=PLAN_PROMPT)]
+        if history:
+            hist = _format_history(history)
+            if hist:
+                prompt.append(SystemMessage(content=f"CONVERSATION HISTORY (prior turns, for context only — plan for the LATEST user message):\n{hist}"))
+        prompt.append(HumanMessage(content=query))
+        resp = await llm.ainvoke(prompt)
         content = getattr(resp, "content", "") or ""
         parsed = parse_plan(str(content))
         if parsed:
@@ -431,6 +468,18 @@ def build_agent_graph(
         messages = list(state.get("messages", []))
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [SystemMessage(content=SYSTEM_PROMPT)] + messages
+        # Inject the planner's plan on the FIRST agent call only (no tool results
+        # yet): the agent routes on the goal/steps instead of re-deriving them,
+        # which makes tool choices deterministic and cheaper. Once tools have run,
+        # the plan is redundant (the loop is already executing it).
+        if not any(isinstance(m, ToolMessage) for m in messages):
+            goal = state.get("goal") or ""
+            steps = list(state.get("plan") or [])
+            if steps or goal:
+                plan_text = goal + (f" → {' → '.join(steps)}" if steps else "")
+                messages = messages[:1] + [SystemMessage(
+                    content=f"PLAN (follow this): {plan_text}"
+                )] + messages[1:]
         # Inject memory ONCE per turn: only on the first agent invocation for a query
         # (no tool results yet). Avoids re-searching + re-injecting on every
         # agent→tools→agent iteration, which bloats context and wastes embedding calls.
@@ -510,6 +559,18 @@ def friendly_error_message(e: Exception) -> Dict[str, Any]:
     return {"type": "error", "code": "internal_error", "error": f"Something went wrong: {e}"}
 
 
+async def _prior_messages(graph: Any, config: RunnableConfig) -> List[Any]:
+    """Fetch the last few thread messages from the checkpointer for planner context."""
+    try:
+        snap = await graph.aget_state(config)
+        messages = (snap.values or {}).get("messages") or []
+        # Keep the tail of the thread (the most recent turns) — skip the head
+        # that would be dominated by the system prompt and long tool outputs.
+        return list(messages)[-8:]
+    except Exception:
+        return []
+
+
 async def run_agent(
     query: str,
     settings: Optional[Settings] = None,
@@ -531,8 +592,9 @@ async def run_agent(
 
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
-    plan = await plan_query(llm, query)
     graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=permission_holder, tool_registry=tool_registry, data_dir=data_dir, sqlite_store=sqlite_store)
+    history = await _prior_messages(graph, config)
+    plan = await plan_query(llm, query, history=history)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],
@@ -632,11 +694,15 @@ async def stream_agent_events(
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
 
+    holder = permission_holder or {"policies": tool_policies or {}, "thread_id": thread_id, "pending": None}
+    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=holder, tool_registry=tool_registry, data_dir=data_dir, sqlite_store=sqlite_store)
+    history = await _prior_messages(graph, config)
+
     # Single-call design (context-engineering): the planner call produces BOTH the
     # routing decision AND the direct answer when no tools are needed (steps: [],
     # answer: "…"). This makes general-knowledge questions ONE LLM round-trip
     # (~4.5s) instead of plan (~3s) + answer (~4.5s).
-    plan = await plan_query(llm, query)
+    plan = await plan_query(llm, query, history=history)
     if trace:
         trace.goal = plan["goal"]
 
@@ -675,9 +741,6 @@ async def stream_agent_events(
                 trace.finish(outcome="error", error=str(e))
             yield f"data: {json.dumps(friendly_error_message(e))}\n\n"
             return
-
-    holder = permission_holder or {"policies": tool_policies or {}, "thread_id": thread_id, "pending": None}
-    graph = build_agent_graph(settings=settings, retriever=retriever, llm_override=llm_override, filters=filters, memory=memory, external_tools=external_tools, tool_policies=tool_policies, permission_holder=holder, tool_registry=tool_registry, data_dir=data_dir, sqlite_store=sqlite_store)
 
     initial_state: AgentState = {
         "messages": [HumanMessage(content=query)],

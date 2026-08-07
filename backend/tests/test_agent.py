@@ -231,6 +231,43 @@ async def test_agent_graph_execution_loop():
 
 
 @pytest.mark.asyncio
+async def test_agent_injects_plan_into_first_call():
+    """The planner's goal/steps must be injected into the agent node's FIRST LLM
+    call so the agent routes on the plan instead of re-deriving it."""
+    from brainmarks.config import Settings
+    settings = Settings(privacy_mode="strict")
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value = mock_llm
+
+    captured = []
+
+    async def fake_ainvoke(messages):
+        captured.append(messages)
+        content = "\n".join(getattr(m, "content", "") or "" for m in messages)
+        # First call should carry the plan; subsequent tool-loop calls should not.
+        if any(isinstance(m, SystemMessage) and "PLAN (follow this)" in (m.content or "") for m in messages):
+            return AIMessage(content="", tool_calls=[{"name": "search_bookmarks", "args": {"query": "x"}, "id": "c1"}])
+        return AIMessage(content="done")
+
+    mock_llm.ainvoke = AsyncMock(side_effect=fake_ainvoke)
+
+    await run_agent(
+        query="What is FastAPI?",
+        settings=settings,
+        retriever=None,
+        llm_override=mock_llm,
+        tool_policies={}, tool_registry={},
+    )
+
+    # The plan appears in at least one (the first) agent call.
+    plan_injected = any(
+        any(isinstance(m, SystemMessage) and "PLAN (follow this)" in (m.content or "") for m in msgs)
+        for msgs in captured
+    )
+    assert plan_injected, "expected the plan to be injected into an agent LLM call"
+
+
+@pytest.mark.asyncio
 async def test_plan_query_parses_and_falls_back():
     settings = Settings(privacy_mode="strict")
     mock_llm = MagicMock()
@@ -275,6 +312,28 @@ async def test_plan_query_accepts_empty_steps():
 
 
 @pytest.mark.asyncio
+async def test_plan_query_includes_prior_history():
+    """The planner must see prior thread turns so follow-ups like 'search the web'
+    (referring to the assistant's own earlier offer) keep their context (#context)."""
+    from langchain_core.messages import AIMessage as _AIMessage, HumanMessage as _HumanMessage
+    from brainmarks.agent.graph import plan_query
+    mock_llm = MagicMock()
+    mock_llm.ainvoke = AsyncMock(return_value=AIMessage(content='{"goal": "g", "steps": []}'))
+
+    history = [
+        _HumanMessage(content="How many bookmarks do I have? Can you search Goku?"),
+        _AIMessage(content="You have 4 bookmarks. Want me to search the web for Goku?"),
+    ]
+    await plan_query(mock_llm, "search web", history=history)
+
+    prompt = mock_llm.ainvoke.await_args.args[0]
+    joined = "\n".join(getattr(m, "content", "") or "" for m in prompt)
+    assert "CONVERSATION HISTORY" in joined
+    assert "Goku" in joined
+    assert "search web" in joined  # latest user query is present
+
+
+@pytest.mark.asyncio
 async def test_stream_direct_answer_skips_tools():
     """A plan with no tool steps + an answer streams directly — no tool frames, no second LLM call."""
     from brainmarks.config import Settings
@@ -283,7 +342,7 @@ async def test_stream_direct_answer_skips_tools():
 
     settings = Settings(privacy_mode="strict")
 
-    async def fake_plan(llm, query):
+    async def fake_plan(llm, query, history=None):
         return {"goal": query, "steps": [], "answer": "Paris is the capital of France."}
 
     # The plan call itself produces the answer — litellm.acompletion is called once (non-stream),
@@ -906,7 +965,7 @@ async def test_memory_searched_once_per_turn_not_per_node():
         from brainmarks.agent.graph import run_agent
         # Patch plan_query to a fixed plan and run.
         from unittest.mock import AsyncMock as _AM
-        async def _plan(llm, query):
+        async def _plan(llm, query, history=None):
             return {"goal": query, "steps": ["search_bookmarks"]}
         with patch("brainmarks.agent.graph.plan_query", side_effect=_plan), \
              patch("brainmarks.agent.tools.create_agent_tools", return_value=[fake_tool]):
