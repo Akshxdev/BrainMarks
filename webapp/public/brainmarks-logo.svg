@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Dark tile + green border -->
+  <rect x="3" y="3" width="122" height="122" rx="28" fill="#0d0e14"/>
+  <rect x="3" y="3" width="122" height="122" rx="28" fill="none" stroke="#00d992" stroke-opacity="0.45" stroke-width="3"/>
+  <!-- Blocky terminal "B" -->
+  <g fill="#00d992">
+    <rect x="24" y="28" width="48" height="8"/>
+    <rect x="24" y="36" width="8" height="8"/>
+    <rect x="64" y="36" width="8" height="8"/>
+    <rect x="24" y="44" width="8" height="8"/>
+    <rect x="64" y="44" width="8" height="8"/>
+    <rect x="24" y="52" width="48" height="8"/>
+    <rect x="24" y="60" width="8" height="8"/>
+    <rect x="64" y="60" width="8" height="8"/>
+    <rect x="24" y="68" width="8" height="8"/>
+    <rect x="64" y="68" width="8" height="8"/>
+    <rect x="24" y="76" width="48" height="8"/>
+    <!-- cursor block right of the B, centered on its midline -->
+    <rect x="85" y="52" width="8" height="24"/>
+  </g>
+</svg>
