@@ -1048,7 +1048,7 @@
           "admin"
         ],
         "summary": "Cache Stats",
-        "description": "GET /api/admin/caches \u2014 cache entry counts.",
+        "description": "GET /api/admin/caches \u2014 cache entry counts + persisted hit counts.",
         "operationId": "cache_stats_api_admin_caches_get",
         "responses": {
           "200": {
@@ -1119,6 +1119,50 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Clear Memories Api Memory Delete"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/memory/{memory_id}": {
+      "delete": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Delete Memory",
+        "operationId": "delete_memory_api_memory__memory_id__delete",
+        "parameters": [
+          {
+            "name": "memory_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Memory Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Delete Memory Api Memory  Memory Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1926,6 +1970,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/guardrails/stats": {
+      "get": {
+        "tags": [
+          "guardrails"
+        ],
+        "summary": "Guardrail Stats",
+        "description": "GET /api/guardrails/stats \u2014 persisted approval activity (interrupts, approved, denied, last activity).",
+        "operationId": "guardrail_stats_api_guardrails_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Guardrail Stats Api Guardrails Stats Get"
                 }
               }
             }
@@ -2844,6 +2912,28 @@
               }
             ],
             "title": "Cache Answer Ttl Hours"
+          },
+          "cache_live_tools": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Live Tools"
+          },
+          "cache_live_tools_ttl_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Live Tools Ttl Hours"
           }
         },
         "type": "object",

@@ -148,6 +148,10 @@ class Settings(BaseModel):
     cache_retrieval: bool = Field(default=True)
     cache_answer: bool = Field(default=True)
     cache_answer_ttl_hours: int = Field(default=24)
+    # Live-tool answers (P2-J5, #199): cache web_search/fetch_page answers too, with a
+    # short TTL since web content goes stale. Separate toggle + TTL.
+    cache_live_tools: bool = Field(default=True)
+    cache_live_tools_ttl_hours: int = Field(default=1)
 
 
     @model_validator(mode="after")
@@ -356,6 +360,8 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         cache_retrieval=str(get_val("CACHE_RETRIEVAL", ["cache", "retrieval"], "true")).lower() in ("true", "1", "yes"),
         cache_answer=str(get_val("CACHE_ANSWER", ["cache", "answer"], "true")).lower() in ("true", "1", "yes"),
         cache_answer_ttl_hours=int(get_val("CACHE_ANSWER_TTL_HOURS", ["cache", "answer_ttl_hours"], 24)),
+        cache_live_tools=str(get_val("CACHE_LIVE_TOOLS", ["cache", "live_tools"], "true")).lower() in ("true", "1", "yes"),
+        cache_live_tools_ttl_hours=int(get_val("CACHE_LIVE_TOOLS_TTL_HOURS", ["cache", "live_tools_ttl_hours"], 1)),
         access_token="",
     )
 
