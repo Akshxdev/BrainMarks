@@ -2,7 +2,7 @@ import pytest
 import pytest_asyncio
 from unittest.mock import patch, AsyncMock, MagicMock
 
-from brainmarks.permissions import is_mutating, default_decision, check_permission, REQUIRES_APPROVAL, USER_DENIED
+from brainmarks.permissions import is_mutating, default_decision, check_permission, PENDING_APPROVAL_MESSAGE, USER_DENIED
 from brainmarks.agent.graph import build_agent_graph, apply_permissions
 from brainmarks.config import Settings
 
@@ -63,7 +63,8 @@ async def test_mutating_ask_interrupts_and_allow_runs():
 
     # default ask -> interrupt (no side effect)
     res = await remember.ainvoke({"text": "hello"})
-    assert REQUIRES_APPROVAL in res
+    assert PENDING_APPROVAL_MESSAGE in res
+    assert "NOT been executed" in res  # #254: the agent must know it's pending, not done
     assert holder["pending"]["tool"] == "remember"
     assert holder["pending"]["args"] == {"text": "hello"}
     assert holder["pending"]["thread_id"] == "t1"
