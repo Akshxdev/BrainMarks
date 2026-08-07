@@ -536,6 +536,9 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && void runSearch()}
           placeholder="Search bookmarks, text, domains…"
+          aria-label="Search bookmarks, text, domains"
+          name="search"
+          id="library-search-input"
           className="max-w-md bg-muted/30 text-xs"
         />
         <Button variant="outline" size="sm" onClick={() => void runSearch()}>
@@ -571,6 +574,9 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           value={filterFolder}
           onChange={(e) => setFilterFolder(e.target.value)}
           placeholder="folder path filter"
+          aria-label="Filter by folder path"
+          name="folder-filter"
+          id="library-folder-filter"
           className="ml-auto h-6 max-w-[180px] bg-muted/30 text-[11px]"
         />
         <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
@@ -579,6 +585,8 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
             checked={includeDead}
             onChange={(e) => setIncludeDead(e.target.checked)}
             className="accent-accent"
+            name="include-dead"
+            id="include-dead-checkbox"
           />
           include dead
         </label>
