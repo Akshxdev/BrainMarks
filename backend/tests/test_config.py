@@ -25,8 +25,9 @@ def test_is_localhost_url():
 
 
 def test_resolve_litellm_model():
-    # ollama / empty pass through
-    assert resolve_litellm_model("ollama", "llama3.2:3b") == "llama3.2:3b"
+    # empty passes through; ollama gets prefixed so litellm routes correctly (#263)
+    assert resolve_litellm_model("ollama", "llama3.2:3b") == "ollama/llama3.2:3b"
+    assert resolve_litellm_model("ollama", "ollama/llama3.2:3b") == "ollama/llama3.2:3b"
     assert resolve_litellm_model("", "llama3.2:3b") == "llama3.2:3b"
     # non-ollama providers get prefixed once
     assert resolve_litellm_model("openrouter", "google/gemma-2-9b-it") == "openrouter/google/gemma-2-9b-it"
@@ -35,6 +36,17 @@ def test_resolve_litellm_model():
     assert resolve_litellm_model("custom", "deepseek-v4-flash") == "openai/deepseek-v4-flash"
     assert resolve_litellm_model("custom", "openai/deepseek-v4-flash") == "openai/deepseek-v4-flash"
     assert resolve_litellm_model("custom", "openai/gpt-4o") == "openai/gpt-4o"
+
+
+def test_resolve_litellm_base_url():
+    from brainmarks.config import resolve_litellm_base_url
+    # ollama: /v1 stripped (#263)
+    assert resolve_litellm_base_url("ollama", "http://localhost:11434/v1") == "http://localhost:11434"
+    assert resolve_litellm_base_url("ollama", "http://localhost:11434") == "http://localhost:11434"
+    # other providers pass through
+    assert resolve_litellm_base_url("custom", "https://opencode.ai/zen/go/v1") == "https://opencode.ai/zen/go/v1"
+    assert resolve_litellm_base_url("openai", "https://api.openai.com/v1") == "https://api.openai.com/v1"
+    assert resolve_litellm_base_url("ollama", None) is None
 
 
 def test_build_llm_uses_custom_provider_prefix():
