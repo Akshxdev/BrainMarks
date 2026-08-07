@@ -9,6 +9,7 @@ export type View = "chat" | "library" | "dashboard" | "admin" | "graph"
 export type AdminSection =
   | "models"
   | "categories"
+  | "memory"
   | "privacy"
   | "remote"
   | "mcp"
@@ -39,6 +40,7 @@ const NAV: { view: View; label: string }[] = [
 export const ADMIN_SECTIONS: { id: AdminSection; label: string }[] = [
   { id: "models", label: "Models" },
   { id: "categories", label: "Categories" },
+  { id: "memory", label: "Memory" },
   { id: "privacy", label: "Privacy" },
   { id: "remote", label: "Remote" },
   { id: "mcp", label: "MCP" },
