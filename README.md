@@ -24,26 +24,20 @@
 
 ## Install
 
-**Linux / macOS:**
+**Prerequisite:** install `uv` (the Python package/venv manager) once:
 
 ```bash
-curl -fsSL https://github.com/Akshxdev/BrainMarks/install.sh | bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-**Windows (PowerShell):**
-
-```powershell
-irm https://github.com/Akshxdev/BrainMarks/install.ps1 | iex
-```
-
-The installer: installs uv if missing → installs the BrainMarks CLI → sets up autostart → prints your webapp URL, extension store links, and access token.
-
-**Manual (any platform):**
+**Install BrainMarks (any platform — Linux / macOS / Windows):**
 
 ```bash
 uv tool install brainmarks
 brainmarks          # starts server on :8008 + opens the webapp
 ```
+
+The wheel bundles the webapp UI and the CLI. `brainmarks` sets up autostart and prints your webapp URL, extension store links, and access token.
 
 Then install the extension (Chrome Web Store / Firefox Add-ons) — enable sync in the popup and import your bookmarks.
 

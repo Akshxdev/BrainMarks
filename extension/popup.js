@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const syncToggle = document.getElementById("sync-toggle");
   const syncStatusLabel = document.getElementById("sync-status-label");
   const optinBanner = document.getElementById("optin-banner");
+  const installGuide = document.getElementById("install-guide");
 
   const btnSaveCurrent = document.getElementById("btn-save-current");
   const btnFullImport = document.getElementById("btn-full-import");
@@ -65,6 +66,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       statusDot.textContent = "●";
       statusDot.className = "pill red";
       statusText.textContent = "Backend offline";
+      installGuide.style.display = "block";
     }
   }
 
