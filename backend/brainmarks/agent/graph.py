@@ -34,9 +34,15 @@ PLAN_PROMPT = """You are the planner for BrainMarks, a bookmark-RAG assistant.
 Given the user's question, write a short execution plan BEFORE any tool action is taken.
 The plan has a one-sentence goal and an ordered list of steps. Steps should name the tools you
 intend to use (search_bookmarks, fetch_page, web_search) and what you will look up.
+
+IMPORTANT: Only use tools when you actually need external information. If the question is
+general knowledge, common facts, a simple calculation, or something you can answer confidently
+from your own knowledge, return an EMPTY steps list ([]) — you will answer directly without tools.
+This keeps responses fast for questions that don't need the library or the web.
+
 Respond with ONLY a JSON object of the form:
 {"goal": "<one sentence goal>", "steps": ["<step 1>", "<step 2>", ...]}
-Do not include markdown, explanations, or any text outside the JSON object."""
+Use [] for the steps when no tools are needed. Do not include markdown, explanations, or any text outside the JSON object."""
 
 
 def default_plan(query: str) -> Dict[str, Any]:
@@ -78,7 +84,8 @@ def parse_plan(text: str) -> Optional[Dict[str, Any]]:
         data = json.loads(text[start:end + 1])
         steps = data.get("steps")
         goal = data.get("goal")
-        if isinstance(steps, list) and steps:
+        if isinstance(steps, list):
+            # [] = answer directly (no tools). Non-empty lists get truncated.
             return {"goal": str(goal or ""), "steps": [str(s) for s in steps][:6]}
     except Exception:
         pass
@@ -619,6 +626,37 @@ async def stream_agent_events(
         if trace:
             trace.plan = plan["steps"]
             trace.goal = plan["goal"]
+
+        # Direct answer: the planner returned no tool steps — answer from the
+        # model's own knowledge. Skips the graph/tool loop entirely (fast).
+        if not plan["steps"]:
+            answer_tokens = 0
+            async for chunk in llm.astream([HumanMessage(content=query)]):
+                content = getattr(chunk, "content", "")
+                if not content:
+                    continue
+                full_answer += content
+                answer_tokens += max(1, len(content) // 4)
+                yield f"data: {json.dumps({'type': 'token', 'content': content})}\n\n"
+            if trace:
+                trace.tokens_out = answer_tokens
+                trace.answer = full_answer.strip()
+                trace.finish(outcome="ok")
+                if session_store is not None:
+                    session_store.record_turn(thread_id, query, trace.answer)
+            # Cache direct answers too (RAG/reasoning TTL) — repeated questions stay fast.
+            if (cache_store is not None and cache_config is not None and cache_config.answer_enabled
+                    and full_answer.strip()):
+                from brainmarks.caches import normalize_question
+                cache_store.set_answer(
+                    normalize_question(query),
+                    {"answer": full_answer, "plan": plan["steps"], "goal": plan["goal"]},
+                    cache_config.answer_ttl_hours,
+                )
+            yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': 0, 'tokens_out': answer_tokens, 'cost_usd': estimate_cost(0, answer_tokens), 'latency_ms': trace.latency_ms() if trace else 0})}\n\n"
+            yield f"data: {json.dumps({'type': 'end'})}\n\n"
+            return
+
         tokens_emitted = False
 
         async for event in graph.astream_events(input=initial_state, config=config, version="v2"):
