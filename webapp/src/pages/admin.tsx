@@ -92,7 +92,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   // Capture the "clean" baseline once the config finishes loading and the
   // state has flushed, then track changes against it.
   useEffect(() => {
-    if (loading || baselineCaptured.current) return
+    if (loading || catLoading || baselineCaptured.current) return
     baselineCaptured.current = true
     snapshotRef.current = JSON.stringify([
       provider, baseUrl, apiKey, model,
