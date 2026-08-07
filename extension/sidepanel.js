@@ -4,7 +4,20 @@
 // Renders markdown (links, headers, lists, bold, italic, code) and collects a
 // SOURCES panel from cited URLs, matching the webapp's chat experience.
 
-const API_BASE = "http://127.0.0.1:8008";
+const DEFAULT_API_BASE = "http://127.0.0.1:8008";
+
+// Resolve the backend URL from storage (user-configurable port, #257).
+function getApiBase() {
+  return new Promise((resolve) => {
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(["backend_url"], (res) => {
+        resolve(res.backend_url || DEFAULT_API_BASE);
+      });
+    } else {
+      resolve(DEFAULT_API_BASE);
+    }
+  });
+}
 
 let currentThreadId = null;
 
@@ -155,26 +168,26 @@ document.addEventListener("DOMContentLoaded", () => {
     denyBtn.className = "btn approval-deny";
     denyBtn.textContent = "Deny";
 
-    function decide(decision) {
+    async function decide(decision) {
       allowBtn.disabled = true;
       denyBtn.disabled = true;
       label.textContent = decision === "allow" ? "Approved — continuing…" : "Denied — continuing…";
-      fetch(`${API_BASE}/api/approve`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ thread_id: currentThreadId, tool, args, decision }),
-      })
-        .then((r) => r.json())
-        .then((res) => {
-          if (res.status === "executed") label.textContent = "Approved and executed.";
-          else if (res.status === "denied") label.textContent = "Denied.";
-          else label.textContent = "Approval sent.";
-        })
-        .catch(() => {
-          label.textContent = "Approval failed — check backend.";
-          allowBtn.disabled = false;
-          denyBtn.disabled = false;
+      try {
+        const base = await getApiBase();
+        const r = await fetch(`${base}/api/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ thread_id: currentThreadId, tool, args, decision }),
         });
+        const res = await r.json();
+        if (res.status === "executed") label.textContent = "Approved and executed.";
+        else if (res.status === "denied") label.textContent = "Denied.";
+        else label.textContent = "Approval sent.";
+      } catch {
+        label.textContent = "Approval failed — check backend.";
+        allowBtn.disabled = false;
+        denyBtn.disabled = false;
+      }
     }
 
     allowBtn.addEventListener("click", () => decide("allow"));
@@ -238,7 +251,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const { bubbleDiv: bubbleEl } = appendMessage("assistant", "…");
 
     try {
-      const response = await fetch(`${API_BASE}/api/chat`, {
+      const base = await getApiBase();
+      const response = await fetch(`${base}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

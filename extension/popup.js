@@ -1,4 +1,19 @@
-const API_BASE = "http://127.0.0.1:8008";
+const DEFAULT_API_BASE = "http://127.0.0.1:8008";
+
+// Resolve the backend URL from storage, falling back to the default. Lets users
+// point the extension at a server running on a non-default port
+// (e.g. `brainmarks start --port 9000`) without editing source (#257).
+function getApiBase() {
+  return new Promise((resolve) => {
+    if (chrome.storage && chrome.storage.local) {
+      chrome.storage.local.get(["backend_url"], (res) => {
+        resolve(res.backend_url || DEFAULT_API_BASE);
+      });
+    } else {
+      resolve(DEFAULT_API_BASE);
+    }
+  });
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
   const statusDot = document.getElementById("status-dot");
@@ -8,6 +23,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   const syncStatusLabel = document.getElementById("sync-status-label");
   const optinBanner = document.getElementById("optin-banner");
   const installGuide = document.getElementById("install-guide");
+  const backendUrlInput = document.getElementById("backend-url");
+  const btnSaveBackend = document.getElementById("btn-save-backend");
+
+  let API_BASE = DEFAULT_API_BASE;
 
   // Show the correct uv installer line for this OS (Unix: curl | sh; Windows: irm | iex).
   function showInstallGuide() {
@@ -52,8 +71,27 @@ document.addEventListener("DOMContentLoaded", async () => {
         updateSyncUI(isEnabled);
       });
     });
+
+    // Backend URL setting (port may differ from the default via the CLI).
+    chrome.storage.local.get(["backend_url"], (res) => {
+      API_BASE = res.backend_url || DEFAULT_API_BASE;
+      if (backendUrlInput) backendUrlInput.value = API_BASE;
+    });
   } else {
     updateSyncUI(false);
+  }
+
+  if (btnSaveBackend && backendUrlInput) {
+    btnSaveBackend.addEventListener("click", async () => {
+      let url = (backendUrlInput.value || "").trim().replace(/\/+$/, "");
+      if (!url) url = DEFAULT_API_BASE;
+      if (!/^https?:\/\//.test(url)) url = `http://${url}`;
+      API_BASE = url;
+      chrome.storage.local.set({ backend_url: url }, async () => {
+        await checkBackend();
+        statusText.textContent = "Backend re-checked";
+      });
+    });
   }
 
   // Check Backend Health & Bookmark Count
@@ -305,10 +343,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Open Admin Link Handler (Spec §9)
   document.getElementById("btn-open-admin")?.addEventListener("click", (e) => {
     e.preventDefault();
+    const adminUrl = `${API_BASE}/#/admin`;
     if (chrome.tabs && chrome.tabs.create) {
-      chrome.tabs.create({ url: "http://127.0.0.1:8008/#/admin" });
+      chrome.tabs.create({ url: adminUrl });
     } else {
-      window.open("http://127.0.0.1:8008/#/admin", "_blank");
+      window.open(adminUrl, "_blank");
+    }
+  });
+
+  // Footer "Webapp →" link follows the configured backend URL.
+  document.getElementById("btn-open-webapp")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    const webUrl = `${API_BASE}/`;
+    if (chrome.tabs && chrome.tabs.create) {
+      chrome.tabs.create({ url: webUrl });
+    } else {
+      window.open(webUrl, "_blank");
     }
   });
 });
