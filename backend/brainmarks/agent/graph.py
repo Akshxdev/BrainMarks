@@ -15,7 +15,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph, START, END
-from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.prebuilt import ToolNode
 from langchain_core.tools import StructuredTool
 
 from brainmarks.config import Settings, load_settings, resolve_litellm_model
@@ -182,8 +182,11 @@ Your goal is to provide accurate, helpful, and synthesized answers to the user's
 </INSTRUCTIONS>
 
 <OUTPUT>
+- Answer the user directly and concisely. Do NOT narrate your process — never start with "Let me check...", "I will...", "I need to...", "Based on what I have...", or describe what you're about to do. Just give the answer.
+- When you use tools, the result is already retrieved: present the findings, don't describe the retrieval.
 - Be accurate and grounded in retrieved content when using tools.
 - Cite sources inline with Title and URL.
+- If you have nothing relevant to say, say so briefly and offer a concrete next step.
 </OUTPUT>
 
 <GUARDRAIL>
@@ -510,16 +513,35 @@ def build_agent_graph(
                 name = tc.get("name") if isinstance(tc, dict) else getattr(tc, "name", "?")
                 new_steps.append(str(name))
             update["plan"] = prior + new_steps
+            # Count this round of tool calls so the loop can be capped.
+            update["tool_steps"] = int(state.get("tool_steps") or 0) + 1
         return update
 
     tool_node = ToolNode(tools)
+
+    # Max tool-call rounds per turn. Guards against runaway agent loops (e.g. an
+    # eager model chaining fetch_page -> web_search repeatedly) which bloat
+    # latency and cost. When the cap is hit, the agent is forced to answer with
+    # what it has. LangGraph's recursion_limit still bounds total graph steps.
+    MAX_TOOL_STEPS = 8
+
+    async def route_after_agent(state: AgentState) -> str:
+        if not state.get("messages"):
+            return END
+        last = state["messages"][-1]
+        has_tools = bool(getattr(last, "tool_calls", None))
+        if not has_tools:
+            return END
+        if int(state.get("tool_steps") or 0) >= MAX_TOOL_STEPS:
+            return END
+        return "tools"
 
     builder = StateGraph(AgentState)
     builder.add_node("agent", agent_node)
     builder.add_node("tools", tool_node)
 
     builder.add_edge(START, "agent")
-    builder.add_conditional_edges("agent", tools_condition)
+    builder.add_conditional_edges("agent", route_after_agent, {"tools": "tools", END: END})
     builder.add_edge("tools", "agent")
 
     return builder.compile(checkpointer=checkpointer)
@@ -602,6 +624,7 @@ async def run_agent(
         "context": [],
         "citations": [],
         "plan": plan["steps"],
+        "tool_steps": 0,
         "goal": plan["goal"]
     }
 
@@ -748,6 +771,7 @@ async def stream_agent_events(
         "context": [],
         "citations": [],
         "plan": plan["steps"],
+        "tool_steps": 0,
         "goal": plan["goal"]
     }
 
@@ -877,7 +901,8 @@ async def stream_agent_events(
                 from brainmarks.caches import normalize_question
                 cache_store.set_answer(
                     normalize_question(query),
-                    {"answer": full_answer, "plan": plan["steps"], "goal": plan["goal"]},
+                    {"answer": full_answer, "plan": plan["steps"],
+        "tool_steps": 0, "goal": plan["goal"]},
                     ttl,
                 )
         yield f"data: {json.dumps({'type': 'end'})}\n\n"
