@@ -121,6 +121,47 @@ def test_stream_skips_cache_for_live_tools():
     assert "web_search" in LIVE_TOOLS
 
 
+def test_cache_config_live_tools_defaults():
+    cfg = CacheConfig()
+    assert cfg.live_tools_enabled is True
+    assert cfg.live_tools_ttl_hours == 1
+    # Explicit overrides
+    cfg2 = CacheConfig(live_tools_enabled=False, live_tools_ttl_hours=3)
+    assert cfg2.live_tools_enabled is False
+    assert cfg2.live_tools_ttl_hours == 3
+
+
+def test_admin_config_update_rebuilds_cache_config(tmp_path):
+    """PUT /api/admin/config must rebuild app.state.cache_config so toggles take effect
+    without a restart (#199)."""
+    from fastapi.testclient import TestClient
+    from brainmarks.config import Settings
+    from brainmarks.main import create_app
+
+    settings = Settings(data_dir=tmp_path / "data", privacy_mode="strict", cache_live_tools=True, cache_live_tools_ttl_hours=1)
+    app = create_app(settings)
+    assert app.state.cache_config.live_tools_enabled is True
+
+    client = TestClient(app)
+    res = client.put("/api/admin/config", json={"cache_live_tools": False, "cache_live_tools_ttl_hours": 3})
+    assert res.status_code == 200
+    assert app.state.cache_config.live_tools_enabled is False
+    assert app.state.cache_config.live_tools_ttl_hours == 3
+
+
+def test_live_tools_ttl_selection_logic():
+    """The answer-store TTL picks the live-tools TTL for live-tool runs, else the standard one.
+    Extracted from the graph block so it's a deterministic unit test."""
+    from brainmarks.agent.graph import _answer_cache_ttl
+    cfg = CacheConfig(live_tools_enabled=True, live_tools_ttl_hours=2, answer_ttl_hours=24)
+    assert _answer_cache_ttl(cfg, used_live_tools=True) == 2
+    assert _answer_cache_ttl(cfg, used_live_tools=False) == 24
+    # Disabled live caching -> live-tool runs are NOT stored (return None)
+    cfg_off = CacheConfig(live_tools_enabled=False, live_tools_ttl_hours=2, answer_ttl_hours=24)
+    assert _answer_cache_ttl(cfg_off, used_live_tools=True) is None
+    assert _answer_cache_ttl(cfg_off, used_live_tools=False) == 24
+
+
 def test_vector_store_wraps_embedding_with_cache(tmp_path):
     """A: VectorStore wraps its embedding fn with the cache when provided."""
     from brainmarks.db.vector import VectorStore, _EmbeddingCacheWrapper

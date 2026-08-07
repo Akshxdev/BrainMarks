@@ -725,15 +725,19 @@ async def stream_agent_events(
             yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
-        # P2-J5-C: store the answer only for RAG-only runs (no live tools) when caching is on.
+        # P2-J5-C: cache every successful answer. Live-tool runs (web_search /
+        # fetch_page) use a short TTL since web content goes stale; RAG/reasoning
+        # answers keep the standard TTL. Live-tool caching is separately toggleable.
         if (cache_store is not None and cache_config is not None and cache_config.answer_enabled
-                and not used_live_tools and full_answer.strip()):
-            from brainmarks.caches import normalize_question
-            cache_store.set_answer(
-                normalize_question(query),
-                {"answer": full_answer, "plan": plan["steps"], "goal": plan["goal"]},
-                cache_config.answer_ttl_hours,
-            )
+                and full_answer.strip()):
+            ttl = _answer_cache_ttl(cache_config, used_live_tools)
+            if ttl is not None:
+                from brainmarks.caches import normalize_question
+                cache_store.set_answer(
+                    normalize_question(query),
+                    {"answer": full_answer, "plan": plan["steps"], "goal": plan["goal"]},
+                    ttl,
+                )
         yield f"data: {json.dumps({'type': 'end'})}\n\n"
     except Exception as e:
         logging.getLogger(__name__).exception("chat stream failed")
@@ -744,6 +748,17 @@ async def stream_agent_events(
         if session_store is not None:
             session_store.record_turn(thread_id, query, "")
         yield f"data: {json.dumps(friendly_error_message(e))}\n\n"
+
+
+def _answer_cache_ttl(cache_config: Any, used_live_tools: bool) -> Optional[int]:
+    """Pick the answer-cache TTL for a run: short live-tools TTL when the run used
+    live tools (and live caching is enabled), else the standard TTL. Returns None
+    when live-tool caching is disabled and the run used live tools (skip store)."""
+    if used_live_tools:
+        if not getattr(cache_config, "live_tools_enabled", True):
+            return None
+        return getattr(cache_config, "live_tools_ttl_hours", cache_config.answer_ttl_hours)
+    return cache_config.answer_ttl_hours
 
 
 def _chunk_text(text: str, size: int = 60) -> List[str]:

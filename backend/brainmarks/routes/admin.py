@@ -69,6 +69,8 @@ class UpdateConfigRequest(BaseModel):
     cache_retrieval: Optional[bool] = None
     cache_answer: Optional[bool] = None
     cache_answer_ttl_hours: Optional[int] = None
+    cache_live_tools: Optional[bool] = None
+    cache_live_tools_ttl_hours: Optional[int] = None
 
 @router.get("/config")
 async def get_config(request: Request):
@@ -119,6 +121,17 @@ async def update_config(request: Request, body: UpdateConfigRequest):
     # Update app state
     request.app.state.settings = new_settings
 
+    # Rebuild the cache config so cache toggles/TTLs take effect without a restart (#199).
+    from brainmarks.caches import CacheConfig
+    request.app.state.cache_config = CacheConfig(
+        embedding_enabled=new_settings.cache_embedding,
+        retrieval_enabled=new_settings.cache_retrieval,
+        answer_enabled=new_settings.cache_answer,
+        answer_ttl_hours=new_settings.cache_answer_ttl_hours,
+        live_tools_enabled=new_settings.cache_live_tools,
+        live_tools_ttl_hours=new_settings.cache_live_tools_ttl_hours,
+    )
+
     # Reversible Cognee: disabling removes the graph store (with UI confirm).
     if current_settings.cognee_enabled and not new_settings.cognee_enabled:
         memory = getattr(request.app.state, "memory", None)
@@ -166,6 +179,8 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"CACHE_RETRIEVAL={'true' if new_settings.cache_retrieval else 'false'}\n",
             f"CACHE_ANSWER={'true' if new_settings.cache_answer else 'false'}\n",
             f"CACHE_ANSWER_TTL_HOURS={new_settings.cache_answer_ttl_hours}\n",
+            f"CACHE_LIVE_TOOLS={'true' if new_settings.cache_live_tools else 'false'}\n",
+            f"CACHE_LIVE_TOOLS_TTL_HOURS={new_settings.cache_live_tools_ttl_hours}\n",
         ]
         if new_settings.access_token:
             lines.append(f"ACCESS_TOKEN={new_settings.access_token}\n")

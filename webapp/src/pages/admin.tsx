@@ -59,6 +59,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [cacheRetrieval, setCacheRetrieval] = useState<boolean>(true)
   const [cacheAnswer, setCacheAnswer] = useState<boolean>(true)
   const [cacheTtlHours, setCacheTtlHours] = useState<number>(24)
+  const [cacheLiveTools, setCacheLiveTools] = useState<boolean>(true)
+  const [cacheLiveTtlHours, setCacheLiveTtlHours] = useState<number>(1)
   const [evalAgentMetrics, setEvalAgentMetrics] = useState<boolean>(false)
   const [evalRagMetrics, setEvalRagMetrics] = useState<boolean>(false)
   const [evalLlmJudge, setEvalLlmJudge] = useState<boolean>(false)
@@ -96,7 +98,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
-      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
+      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours, cacheLiveTools, cacheLiveTtlHours,
       evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
     ])
@@ -113,7 +115,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
-      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
+      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours, cacheLiveTools, cacheLiveTtlHours,
       evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
     ])
@@ -158,6 +160,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setCacheRetrieval(cfg.cache_retrieval ?? true)
         setCacheAnswer(cfg.cache_answer ?? true)
         setCacheTtlHours(cfg.cache_answer_ttl_hours ?? 24)
+        setCacheLiveTools(cfg.cache_live_tools ?? true)
+        setCacheLiveTtlHours(cfg.cache_live_tools_ttl_hours ?? 1)
         setEvalAgentMetrics(cfg.eval_agent_metrics ?? false)
         setEvalRagMetrics(cfg.eval_rag_metrics ?? false)
         setEvalLlmJudge(cfg.eval_llm_judge ?? false)
@@ -267,6 +271,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         cache_retrieval: cacheRetrieval,
         cache_answer: cacheAnswer,
         cache_answer_ttl_hours: cacheTtlHours,
+        cache_live_tools: cacheLiveTools,
+        cache_live_tools_ttl_hours: cacheLiveTtlHours,
         eval_agent_metrics: evalAgentMetrics,
         eval_rag_metrics: evalRagMetrics,
         eval_llm_judge: evalLlmJudge,
@@ -284,7 +290,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         mcpHttpEnabled, mcpPort, mcpServers,
         strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
-      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours,
+      digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours, cacheLiveTools, cacheLiveTtlHours,
       evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
       ])
@@ -1132,7 +1138,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                     <div className="flex items-center justify-between">
                       <div>
                         <div className="text-sm">Exact-answer cache</div>
-                        <div className="text-xs text-muted-foreground">Serve a prior good answer for an identical question (skips the whole run; not used when live tools run)</div>
+                        <div className="text-xs text-muted-foreground">Serve a prior good answer for an identical question (skips the whole run)</div>
                       </div>
                       <Switch aria-label="Exact-answer cache" checked={cacheAnswer} onCheckedChange={setCacheAnswer} />
                     </div>
@@ -1143,6 +1149,24 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                           type="number"
                           value={cacheTtlHours}
                           onChange={(e) => setCacheTtlHours(parseInt(e.target.value) || 24)}
+                          className="w-40 bg-muted/30 text-xs"
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-sm">Live-tool answer cache</div>
+                        <div className="text-xs text-muted-foreground">Cache answers from web_search / fetch_page with a short TTL (web content goes stale)</div>
+                      </div>
+                      <Switch aria-label="Live-tool answer cache" checked={cacheLiveTools} onCheckedChange={setCacheLiveTools} />
+                    </div>
+                    {cacheLiveTools && (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Live-tool answer TTL (hours)</Label>
+                        <Input
+                          type="number"
+                          value={cacheLiveTtlHours}
+                          onChange={(e) => setCacheLiveTtlHours(parseInt(e.target.value) || 1)}
                           className="w-40 bg-muted/30 text-xs"
                         />
                       </div>

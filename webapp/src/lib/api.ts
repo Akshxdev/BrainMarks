@@ -105,6 +105,8 @@ export type AdminConfig = {
   cache_retrieval?: boolean
   cache_answer?: boolean
   cache_answer_ttl_hours?: number
+  cache_live_tools?: boolean
+  cache_live_tools_ttl_hours?: number
   eval_agent_metrics?: boolean
   eval_rag_metrics?: boolean
   eval_llm_judge?: boolean
