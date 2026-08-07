@@ -37,7 +37,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 **Install BrainMarks (any platform — Linux / macOS / Windows):**
 
 ```bash
-uv tool install brainmarks
+uv tool install brainmarks-agent
 brainmarks          # starts server on :8008 + opens the webapp
 ```
 
