@@ -8,6 +8,8 @@ version = "0.1.1"
 description = "Agentic RAG for your browser bookmarks — local-first, BYOM, privacy-focused."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "fastapi>=0.110.0",
     "uvicorn[standard]>=0.28.0",
@@ -75,6 +77,12 @@ deepeval = [
 
 [project.scripts]
 brainmarks = "brainmarks.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Akshxdev/BrainMarks"
+Repository = "https://github.com/Akshxdev/BrainMarks"
+Documentation = "https://github.com/Akshxdev/BrainMarks/blob/main/docs/api.md"
+Issues = "https://github.com/Akshxdev/BrainMarks/issues"
 
 [tool.setuptools.packages.find]
 where = ["backend"]
