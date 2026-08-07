@@ -92,7 +92,9 @@ class Settings(BaseModel):
     tagger_base_url: Optional[str] = Field(default=None)
     tagging_enabled: bool = Field(default=False)
 
-    # Memory config (local Mem0-style store; air-gapped by default)
+    # Memory config. backend: 'local' (air-gapped SQLite+vectors) or 'mem0'
+    # (Mem0 library, LLM-based extraction — opt-in).
+    memory_backend: str = Field(default="local")
     memory_enabled: bool = Field(default=True)
 
     # Graph memory (opt-in; default OFF). Uses a lightweight entity-relation store.
@@ -167,6 +169,9 @@ class Settings(BaseModel):
 
         if self.eval_live_sampling not in ("off", "1-in-5", "1-in-10", "1-in-20"):
             self.eval_live_sampling = "off"
+
+        if self.memory_backend.lower() not in ("local", "mem0"):
+            raise ValueError(f"Unknown memory backend '{self.memory_backend}'. Must be one of: local, mem0")
 
         # Resolve base URL from provider map if default/unspecified
         if provider_key in PROVIDER_BASE_URLS:
@@ -272,6 +277,8 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
     else:
         memory_enabled = bool(memory_raw)
 
+    memory_backend = str(get_val("MEMORY_BACKEND", ["memory", "backend"], "local")).lower()
+
     cognee_raw = get_val("COGNEE_ENABLED", ["cognee", "enabled"], False)
     if isinstance(cognee_raw, str):
         cognee_enabled = cognee_raw.lower() in ("true", "1", "yes")
@@ -336,6 +343,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         tagger_base_url=get_val("TAGGER_BASE_URL", ["tagger", "base_url"], None) or None,
         tagging_enabled=tagging_enabled,
         memory_enabled=memory_enabled,
+        memory_backend=memory_backend,
         cognee_enabled=cognee_enabled,
         mcp_enabled=mcp_enabled,
         mcp_http_enabled=mcp_http_enabled,

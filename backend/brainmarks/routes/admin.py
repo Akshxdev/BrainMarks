@@ -46,6 +46,7 @@ class UpdateConfigRequest(BaseModel):
     tagger_base_url: Optional[str] = None
     tagging_enabled: Optional[bool] = None
     memory_enabled: Optional[bool] = None
+    memory_backend: Optional[str] = None
     cognee_enabled: Optional[bool] = None
     mcp_http_enabled: Optional[bool] = None
     mcp_http_port: Optional[int] = None
@@ -156,6 +157,7 @@ async def update_config(request: Request, body: UpdateConfigRequest):
             f"EMBEDDING_API_KEY={new_settings.embedding_api_key or ''}\n",
             f"TAGGING_ENABLED={'true' if new_settings.tagging_enabled else 'false'}\n",
             f"MEMORY_ENABLED={'true' if new_settings.memory_enabled else 'false'}\n",
+            f"MEMORY_BACKEND={new_settings.memory_backend}\n",
             f"COGNEE_ENABLED={'true' if new_settings.cognee_enabled else 'false'}\n",
             f"MCP_HTTP_ENABLED={'true' if new_settings.mcp_http_enabled else 'false'}\n",
             f"MCP_HTTP_PORT={new_settings.mcp_http_port}\n",

@@ -23,7 +23,6 @@ from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
 from brainmarks.evals import run_live_eval, sample_live_run
-from brainmarks.memory.store import LocalMemory
 from brainmarks.memory.tools import create_memory_tools
 from brainmarks.permissions import is_mutating, check_permission, REQUIRES_APPROVAL, USER_DENIED
 from brainmarks.traces import estimate_cost
@@ -398,7 +397,7 @@ def build_agent_graph(
     llm_override: Optional[Any] = None,
     checkpointer: Optional[Any] = agent_checkpointer,
     filters: Optional[Dict[str, Any]] = None,
-    memory: Optional[LocalMemory] = None,
+    memory: Optional[Any] = None,
     external_tools: Optional[List[Any]] = None,
     tool_policies: Optional[Dict[str, str]] = None,
     permission_holder: Optional[Dict[str, Any]] = None,
