@@ -7,6 +7,14 @@ approval). Policies persist per tool; external MCP tools are treated as mutating
 from typing import Dict, Optional
 
 REQUIRES_APPROVAL = "[REQUIRES_APPROVAL]"
+# Human-readable version the agent sees as a tool result. It must make the
+# agent understand the action is PENDING — not executed — so it asks the user
+# instead of claiming the action already happened (#254).
+PENDING_APPROVAL_MESSAGE = (
+    "This action requires the user's approval before it runs. It has NOT been "
+    "executed yet. Tell the user you'd like to perform it and ask for their "
+    "permission — do NOT claim it was done."
+)
 USER_DENIED = "user denied"
 
 # Local tools with side effects — interrupt for approval by default.
