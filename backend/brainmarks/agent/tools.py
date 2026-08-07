@@ -11,6 +11,25 @@ from brainmarks.retrieval.retriever import retrieve
 from brainmarks.archives import fetch_page_with_archive_fallback
 
 
+# Per-source content budget for tool outputs (context-engineering #230).
+# Keeps retrieval grounded without letting one block dominate message history.
+SOURCE_BLOCK_CHAR_CAP = 4000
+
+
+def cap_source_content(content: str, cap: int = SOURCE_BLOCK_CHAR_CAP) -> str:
+    """Truncate a source block's content to `cap` chars with an explicit marker.
+
+    The agent answers from the first `cap` chars — enough signal to cite and
+    synthesize, without bloating the message history (tool outputs dominate
+    context in agentic loops)."""
+    if content is None:
+        return ""
+    content = str(content)
+    if len(content) <= cap:
+        return content
+    return content[:cap] + f"\n...[truncated at {cap} chars]"
+
+
 def format_untrusted_source(
     title: str,
     url: str,
@@ -25,7 +44,7 @@ def format_untrusted_source(
         f"URL: {url or ''}\n"
         f"{id_line}"
         "Content:\n"
-        f"{content or ''}\n"
+        f"{cap_source_content(content or '')}\n"
         "=== END SOURCE DATA ==="
     )
 
