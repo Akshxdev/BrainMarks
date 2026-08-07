@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { animate, motion } from "motion/react"
 import { AccordionRow } from "@/components/accordion-row"
+import { Markdown } from "@/components/markdown"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -344,6 +345,61 @@ function TraceAccordion({ id, trace: t, open, onToggle }: { id: string; trace: R
   )
 }
 
+// Digest card: title + date + first-line summary; expands to load + render the
+// full body as markdown (lazy fetch on first expand).
+function DigestCard({ digest, featured = false }: { digest: { id: string; title: string; created_at?: string }; featured?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [body, setBody] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  async function toggle() {
+    const next = !open
+    setOpen(next)
+    if (next && body === null) {
+      setLoading(true)
+      try {
+        const d = await getDigest(digest.id)
+        setBody(d.body)
+      } catch {
+        setBody("")
+      } finally {
+        setLoading(false)
+      }
+    }
+  }
+
+  const preview = (digest.title || "").split("\n")[0]
+  return (
+    <AccordionRow
+      id={`digest-${digest.id}`}
+      open={open}
+      onToggle={() => void toggle()}
+      header={
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-[12px] font-medium text-foreground">{digest.title}</span>
+              {featured && <span className="shrink-0 rounded bg-accent/10 px-1.5 py-0.5 font-mono text-[9px] text-accent">latest</span>}
+            </div>
+            {digest.created_at && <div className="mt-0.5 text-[10px] text-muted-foreground/60">{digest.created_at.slice(0, 16)}</div>}
+          </div>
+          {preview && <span className="hidden max-w-xs truncate text-[10px] text-muted-foreground/70 sm:block">{preview}</span>}
+        </div>
+      }
+    >
+      {loading ? (
+        <div className="text-[11px] text-muted-foreground animate-pulse">Loading digest…</div>
+      ) : body ? (
+        <div className="rounded border border-accent/20 bg-accent/5 p-3 text-[12px] leading-relaxed text-secondary-foreground">
+          <Markdown text={body} />
+        </div>
+      ) : (
+        <div className="text-[11px] text-muted-foreground">Could not load this digest.</div>
+      )}
+    </AccordionRow>
+  )
+}
+
 export function DashboardView({ section = "overview" }: { section?: string }) {
   const [health, setHealth] = useState<Health | null>(null)
   const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number }>({
@@ -354,7 +410,6 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
   const [memories, setMemories] = useState<MemoryItem[]>([])
   const [clearing, setClearing] = useState(false)
   const [digests, setDigests] = useState<{ id: string; title: string }[]>([])
-  const [digestBody, setDigestBody] = useState<string>("")
   const [digesting, setDigesting] = useState(false)
   const [digestProgress, setDigestProgress] = useState<string>("")
   const [traces, setTraces] = useState<RunTraceData[]>([])
@@ -449,8 +504,6 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
         } else if (st.status === "done" && st.generated_id) {
           setDigesting(false)
           setDigestProgress("")
-          const d = await getDigest(st.generated_id)
-          setDigestBody(d.body)
           await listDigests().then(setDigests).catch(() => {})
           running = false
         } else {
@@ -474,15 +527,6 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
     } catch {
       setDigestProgress("")
       setDigesting(false)
-    }
-  }
-
-  async function handleViewDigest(id: string) {
-    try {
-      const d = await getDigest(id)
-      setDigestBody(d.body)
-    } catch {
-      setDigestBody("")
     }
   }
 
@@ -687,27 +731,17 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
                 {digestProgress && (
                   <div className="text-[11px] text-accent animate-pulse">{digestProgress}…</div>
                 )}
-                {digests.length === 0 && !digestBody ? (
+                {digests.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
                     No digests yet — opt in under Admin → Scheduled Digests, or generate one now.
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-1">
-                    {digests.map((d) => (
-                      <button
-                        key={d.id}
-                        onClick={() => void handleViewDigest(d.id)}
-                        className="rounded bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-accent"
-                      >
-                        {d.title}
-                      </button>
+                  <>
+                    {digests[0] && <DigestCard digest={digests[0]} featured />}
+                    {digests.slice(1).map((d) => (
+                      <DigestCard key={d.id} digest={d} />
                     ))}
-                  </div>
-                )}
-                {digestBody && (
-                  <div className="max-h-64 overflow-y-auto rounded border border-accent/30 bg-accent/5 p-3 font-mono text-[11px] text-secondary-foreground whitespace-pre-wrap">
-                    {digestBody}
-                  </div>
+                  </>
                 )}
               </CardContent>
             </Card>
