@@ -49,6 +49,53 @@ def test_answer_cache(cache):
     assert cache.get_answer(q) is None
 
 
+def test_hit_counters_increment_and_persist(cache):
+    assert cache.hits() == {"embedding": 0, "retrieval": 0, "answer": 0}
+
+    # Misses do NOT bump.
+    assert cache.get_answer(normalize_question("nothing")) is None
+    assert cache.hits()["answer"] == 0
+
+    # Hits bump.
+    cache.set_answer(normalize_question("q"), {"answer": "a", "plan": [], "goal": "g"}, ttl_hours=24)
+    cache.get_answer(normalize_question("q"))
+    cache.get_answer(normalize_question("q"))
+    assert cache.hits()["answer"] == 2
+
+    ek = stable_hash("text")
+    cache.set_embedding(ek, "local", "m", [1.0])
+    cache.get_embedding(ek, "local", "m")
+    assert cache.hits()["embedding"] == 1
+
+    rk = stable_hash("rq", {}, 1, True)
+    cache.set_retrieval(rk, ["x"], ttl_hours=1)
+    cache.get_retrieval(rk)
+    assert cache.hits()["retrieval"] == 1
+
+    # Persists across store reopen (SQLite).
+    reloaded = CacheStore(cache.path)
+    assert reloaded.hits() == {"embedding": 1, "retrieval": 1, "answer": 2}
+
+
+def test_admin_cache_stats_returns_hits(tmp_path):
+    from fastapi.testclient import TestClient
+    from brainmarks.config import Settings
+    from brainmarks.main import create_app
+
+    settings = Settings(data_dir=tmp_path / "data", privacy_mode="strict")
+    app = create_app(settings)
+    cache_store = app.state.cache_store
+    cache_store.set_answer(normalize_question("q"), {"answer": "a", "plan": [], "goal": "g"}, ttl_hours=1)
+    cache_store.get_answer(normalize_question("q"))
+
+    client = TestClient(app)
+    res = client.get("/api/admin/caches")
+    assert res.status_code == 200
+    data = res.json()
+    assert "entries" in data and "hits" in data
+    assert data["hits"]["answer"] >= 1
+
+
 def test_cache_config_defaults():
     c = CacheConfig()
     assert c.embedding_enabled and c.retrieval_enabled and c.answer_enabled
