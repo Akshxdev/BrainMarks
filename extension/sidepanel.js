@@ -141,6 +141,51 @@ document.addEventListener("DOMContentLoaded", () => {
     return out.join("");
   }
 
+  // Render inline Allow/Deny buttons for a mutating-tool approval request.
+  function showApproval(tool, args) {
+    const row = document.createElement("div");
+    row.className = "approval-row";
+    const label = document.createElement("span");
+    label.className = "approval-label";
+    label.textContent = `Approve tool: ${tool}?`;
+    const allowBtn = document.createElement("button");
+    allowBtn.className = "btn approval-allow";
+    allowBtn.textContent = "Allow";
+    const denyBtn = document.createElement("button");
+    denyBtn.className = "btn approval-deny";
+    denyBtn.textContent = "Deny";
+
+    function decide(decision) {
+      allowBtn.disabled = true;
+      denyBtn.disabled = true;
+      label.textContent = decision === "allow" ? "Approved — continuing…" : "Denied — continuing…";
+      fetch(`${API_BASE}/api/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ thread_id: currentThreadId, tool, args, decision }),
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.status === "executed") label.textContent = "Approved and executed.";
+          else if (res.status === "denied") label.textContent = "Denied.";
+          else label.textContent = "Approval sent.";
+        })
+        .catch(() => {
+          label.textContent = "Approval failed — check backend.";
+          allowBtn.disabled = false;
+          denyBtn.disabled = false;
+        });
+    }
+
+    allowBtn.addEventListener("click", () => decide("allow"));
+    denyBtn.addEventListener("click", () => decide("deny"));
+    row.appendChild(label);
+    row.appendChild(allowBtn);
+    row.appendChild(denyBtn);
+    chatMessages.appendChild(row);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
   function appendMessage(role, text, isHtml = false) {
     const msgDiv = document.createElement("div");
     msgDiv.className = `msg ${role}`;
@@ -245,6 +290,10 @@ document.addEventListener("DOMContentLoaded", () => {
               setStatus(`tool: ${ev.tool}…`);
             } else if (ev.type === "tool_end") {
               setStatus("synthesizing…");
+            } else if (ev.type === "interrupt") {
+              // Mutating tool needs approval — render inline Allow/Deny.
+              setStatus(`approval needed: ${ev.tool}`);
+              showApproval(ev.tool, ev.args || {});
             } else if (ev.type === "token") {
               if (isFirstToken) {
                 fullText = "";
