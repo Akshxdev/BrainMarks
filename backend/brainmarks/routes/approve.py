@@ -24,6 +24,10 @@ async def approve_tool(payload: ApproveRequest, request: Request):
     if not registry or payload.tool not in registry:
         raise HTTPException(status_code=404, detail=f"Tool '{payload.tool}' not found.")
 
+    guardrail_store = getattr(request.app.state, "guardrail_store", None)
+    if guardrail_store is not None:
+        guardrail_store.record_decision(payload.decision)
+
     if payload.decision == "deny":
         return {"status": "denied", "tool": payload.tool, "result": USER_DENIED}
 
