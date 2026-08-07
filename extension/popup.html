@@ -88,12 +88,26 @@
     </div>
   </div>
 
+  <!-- Backend URL setting (server port can differ from default via CLI, #257) -->
+  <div class="card" style="padding:10px; margin:0 14px 10px;">
+    <div style="font-size:11px; color:var(--text-secondary); font-weight:600; margin-bottom:4px;">Backend URL</div>
+    <div style="display:flex; gap:6px;">
+      <input id="backend-url" type="text" value="http://127.0.0.1:8008" spellcheck="false"
+             style="flex:1; min-width:0; font-size:10.5px; font-family:var(--font-mono); background:rgba(0,0,0,0.3); border:1px solid var(--border-subtle); border-radius:4px; padding:5px 8px; color:var(--text-primary); outline:none;">
+      <button id="btn-save-backend" class="btn primary" style="padding:5px 10px; font-size:10.5px;">Save</button>
+    </div>
+    <div style="font-size:9.5px; color:var(--text-quaternary); margin-top:3px;">
+      Default <code>http://127.0.0.1:8008</code> — change if you started the server on another port
+      (<code>brainmarks start --port 9000</code>).
+    </div>
+  </div>
+
   <!-- Footer -->
   <div style="border-top:1px solid var(--border-subtle); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-quaternary);">
     <span id="indexed-count-label">0 bookmarks indexed</span>
     <div style="display:flex; gap:10px;">
       <a href="#" id="btn-open-admin" style="color:var(--text-tertiary); text-decoration:none;">Admin</a>
-      <a href="http://127.0.0.1:8008" target="_blank" style="color:var(--accent-emerald); text-decoration:none;">Webapp →</a>
+      <a href="http://127.0.0.1:8008" target="_blank" id="btn-open-webapp" style="color:var(--accent-emerald); text-decoration:none;">Webapp →</a>
     </div>
   </div>
 
