@@ -52,18 +52,12 @@ body.sidepanel {
 }
 
 /* Brand & Typography */
-.brand-mark {
+.brand-mark-img {
   width: 22px;
   height: 22px;
-  background: linear-gradient(135deg, #00d992 0%, #008f60 100%);
-  color: #000;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 13px;
   border-radius: 5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
+  filter: drop-shadow(0 0 4px rgba(0, 217, 146, 0.4));
 }
 
 /* Status Pill */
