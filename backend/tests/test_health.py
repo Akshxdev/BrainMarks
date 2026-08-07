@@ -18,7 +18,7 @@ def test_health_endpoint():
 
     data = response.json()
     assert data["status"] == "ok"
-    assert data["version"] == "0.1.0"
+    assert data["version"] == __import__("brainmarks").__version__
     assert data["privacy_mode"] == "strict"
     assert data["llm_model"] == "llama3.2:3b"
     assert data["embedding_model"] == "all-MiniLM-L6-v2"
