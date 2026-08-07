@@ -233,6 +233,26 @@ export async function getAdminConfig(): Promise<AdminConfig> {
   return r.json()
 }
 
+export type ModelStatus = {
+  provider: string
+  model: string
+  kind: string
+  ready: boolean | null
+  installed_models: string[] | null
+  message: string
+}
+
+export async function getModelStatus(opts?: { provider?: string; model?: string; baseUrl?: string }): Promise<ModelStatus> {
+  const q = new URLSearchParams()
+  if (opts?.provider) q.set("provider", opts.provider)
+  if (opts?.model) q.set("model", opts.model)
+  if (opts?.baseUrl) q.set("base_url", opts.baseUrl)
+  const qs = q.toString()
+  const r = await bmFetch(`/api/admin/model-status${qs ? `?${qs}` : ""}`)
+  if (!r.ok) throw new Error(`model status ${r.status}`)
+  return r.json()
+}
+
 export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<AdminConfig> {
   const r = await bmFetch(`/api/admin/config`, {
     method: "PUT",

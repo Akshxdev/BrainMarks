@@ -152,15 +152,17 @@ async def test_tagger_disabled_is_noop():
 
 
 def test_tagger_chain_resolution_uses_main_llm_when_no_tagger_model():
+    from brainmarks.config import resolve_litellm_model
     settings = Settings(tagging_enabled=True, tagger_model=None, privacy_mode="strict")
     tagger = Tagger(settings)
-    assert tagger._model == settings.llm_model
-    assert tagger._base_url == settings.llm_base_url
+    # #263: ollama provider now prefixes the model + strips /v1 from the base.
+    assert tagger._model == resolve_litellm_model(settings.llm_provider, settings.llm_model)
+    assert tagger._base_url == "http://localhost:11434"
 
     settings_with_tagger = Settings(tagging_enabled=True, tagger_model="qwen2.5:1.5b", privacy_mode="strict")
     tagger2 = Tagger(settings_with_tagger)
-    assert tagger2._model == "qwen2.5:1.5b"
-    assert tagger2._base_url == settings_with_tagger.llm_base_url
+    assert tagger2._model == "ollama/qwen2.5:1.5b"
+    assert tagger2._base_url == "http://localhost:11434"
 
 
 def test_tagger_model_provider_prefix():

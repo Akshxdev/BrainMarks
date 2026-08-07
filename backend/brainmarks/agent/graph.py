@@ -18,7 +18,7 @@ from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode
 from langchain_core.tools import StructuredTool
 
-from brainmarks.config import Settings, load_settings, resolve_litellm_model
+from brainmarks.config import Settings, load_settings, resolve_litellm_model, resolve_litellm_base_url
 from brainmarks.retrieval.hybrid import HybridRetriever
 from brainmarks.agent.state import AgentState
 from brainmarks.agent.tools import create_agent_tools
@@ -160,10 +160,11 @@ def build_llm(settings: Optional[Settings] = None, llm_override: Optional[Any] =
     if llm_override is not None:
         return llm_override
     litellm_model = resolve_litellm_model(settings.llm_provider, settings.llm_model)
+    api_base = resolve_litellm_base_url(settings.llm_provider, settings.llm_base_url)
     return ChatLiteLLM(
         model=litellm_model,
         api_key=settings.llm_api_key,
-        api_base=settings.llm_base_url,
+        api_base=api_base,
         temperature=0.0
     )
 

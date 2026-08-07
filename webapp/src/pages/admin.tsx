@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, getModelStatus, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo, type ModelStatus } from "@/lib/api"
 import { isReadOnly } from "@/lib/remote"
 
 const PROVIDERS = [
@@ -51,6 +51,8 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [tokenSaved, setTokenSaved] = useState<boolean>(false)
   const [mcpServers, setMcpServers] = useState<McpServerConfig[]>([])
   const [toolPolicies, setToolPolicies] = useState<Record<string, string>>({})
+  const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null)
+  const [modelStatusLoading, setModelStatusLoading] = useState<boolean>(false)
   const [probeEnabled, setProbeEnabled] = useState<boolean>(false)
   const [probeInterval, setProbeInterval] = useState<number>(168)
   const [digestEnabled, setDigestEnabled] = useState<boolean>(false)
@@ -170,6 +172,9 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setEvalLiveSampling(cfg.eval_live_sampling ?? "off")
         if (cfg.tagging_enabled) void loadCategories()
         void loadCacheStats()
+        // If Ollama is the active provider, show whether the configured model is
+        // downloaded / ready (#260).
+        if ((cfg.llm_provider ?? "ollama") === "ollama") void refreshModelStatus(cfg.llm_provider ?? "ollama")
       })
       .catch(() => setErrorMsg("Failed to load admin config"))
       .finally(() => setLoading(false))
@@ -230,11 +235,35 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
     setMcpServers((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  function handleProviderChange(val: string) {
+  function   handleProviderChange(val: string) {
     setProvider(val)
     const found = PROVIDERS.find((p) => p.id === val)
     if (found && found.id !== "custom") {
       setBaseUrl(found.url)
+    }
+    // Ollama's OpenAI-compatible API key is the literal string 'ollama' — the
+    // backend default. Auto-fill it so the user doesn't have to know this (#260).
+    if (val === "ollama" && !apiKey) {
+      setApiKey("ollama")
+    }
+    setModelStatus(null)
+    void refreshModelStatus(val)
+  }
+
+  async function refreshModelStatus(forProvider?: string, forModel?: string) {
+    const p = forProvider ?? provider
+    if (p !== "ollama") {
+      setModelStatus(null)
+      return
+    }
+    setModelStatusLoading(true)
+    try {
+      const st = await getModelStatus({ provider: p, model: forModel ?? model, baseUrl })
+      setModelStatus(st)
+    } catch {
+      setModelStatus({ provider: p, model: forModel ?? model, kind: "ollama", ready: null, installed_models: null, message: "Could not check model status." })
+    } finally {
+      setModelStatusLoading(false)
     }
   }
 
@@ -286,6 +315,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       setApiKey("") // Reset to blank after save
       if (res.embedding_api_key) setHasEmbeddingKey(true)
       setEmbeddingApiKey("")
+      if (provider === "ollama") void refreshModelStatus()
       snapshotRef.current = JSON.stringify([
         provider, baseUrl, "", model,
         embeddingProvider, embeddingModel, embeddingBaseUrl, "", taggerModel,
@@ -570,10 +600,30 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       name="model"
                       aria-label="Model Name"
                       value={model}
-                      onChange={(e) => setModel(e.target.value)}
+                      onChange={(e) => {
+                        setModel(e.target.value)
+                        // Re-check readiness when the model name changes under Ollama.
+                        if (provider === "ollama") void refreshModelStatus(provider, e.target.value)
+                      }}
                       placeholder="e.g. llama3.2:3b, gpt-4o, llama-3.3-70b-versatile"
                       spellCheck={false}
                     />
+                    {provider === "ollama" && (
+                      <div className="mt-1.5">
+                        {modelStatusLoading ? (
+                          <p className="text-[11px] text-muted-foreground">Checking model status…</p>
+                        ) : modelStatus ? (
+                          <div className={`rounded-md border px-2.5 py-1.5 text-[11px] ${modelStatus.ready === true ? "border-success/40 bg-success/10 text-success" : modelStatus.ready === false ? "border-warning/40 bg-warning/10 text-warning" : "border-muted bg-muted/40 text-muted-foreground"}`}>
+                            {modelStatus.ready === true ? "✓ " : modelStatus.ready === false ? "↓ " : ""}{modelStatus.message}
+                            {modelStatus.installed_models && modelStatus.installed_models.length > 0 && (
+                              <span className="block text-[10px] text-muted-foreground mt-0.5">
+                                Installed: {modelStatus.installed_models.slice(0, 8).join(", ")}{modelStatus.installed_models.length > 8 ? "…" : ""}
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
                   </div>
                 </CardContent>
               </Card>
