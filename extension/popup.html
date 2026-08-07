@@ -38,8 +38,9 @@
     <div id="install-guide" class="card" style="display:none; background:rgba(255, 71, 87, 0.05); border-color:rgba(255, 71, 87, 0.25); padding:10px;">
       <div style="font-size:11px; color:var(--accent-red); font-weight:600; margin-bottom:2px;">Backend not running</div>
       <div style="font-size:10.5px; color:var(--text-secondary); margin-bottom:6px;">Install &amp; start the BrainMarks server, then check again:</div>
-      <div style="font-size:10px; font-family:var(--font-mono); color:var(--text-primary); background:rgba(0,0,0,0.3); border-radius:4px; padding:6px 8px; margin-bottom:6px; line-height:1.5;">
-        curl -LsSf https://astral.sh/uv/install.sh | sh<br>
+      <div id="install-steps" style="font-size:10px; font-family:var(--font-mono); color:var(--text-primary); background:rgba(0,0,0,0.3); border-radius:4px; padding:6px 8px; margin-bottom:6px; line-height:1.5;">
+        <div id="install-uv-unix" style="display:none;">curl -LsSf https://astral.sh/uv/install.sh | sh</div>
+        <div id="install-uv-win" style="display:none;">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"</div>
         uv tool install brainmarks<br>
         brainmarks
       </div>
