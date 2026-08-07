@@ -42,6 +42,34 @@ The wheel bundles the webapp UI and the CLI — one artifact, no build step. `br
 
 > **Desktop captures, everywhere reads:** the extension (bookmark capture) is desktop-only — mobile browsers have no extension API. The webapp is the read/search surface, reachable remotely via token auth.
 
+## Command Line
+
+The `brainmarks` CLI is bundled with the wheel. Lightweight commands run instantly (no model load); only `start` / `mcp` / `eval` build the backend stack.
+
+```bash
+brainmarks                          # shortcut for: brainmarks start
+brainmarks --help                   # top-level help
+brainmarks -v / --version           # print version
+```
+
+| Command | Description |
+|---|---|
+| `brainmarks start [--port P] [--host H] [--config FILE] [--no-open]` | Start the backend server + webapp |
+| `brainmarks setup [--provider X] [--model M] [--api-key K] [-y]` | Guided (or non-interactive `-y`) configuration wizard |
+| `brainmarks autostart on\|off\|enable\|disable` | Configure background autostart service |
+| `brainmarks doctor` | System diagnostics: data dir, config, static assets |
+| `brainmarks token show` | Show the access token |
+| `brainmarks mcp [--transport stdio\|http]` | Run the MCP server for external AI clients |
+| `brainmarks config set KEY VALUE` | Set a config value (validated; `.env` written) |
+| `brainmarks config get KEY` | Read a config value (secrets masked) |
+| `brainmarks list [--limit N] [--category C]` | List bookmarks (needs running server) |
+| `brainmarks search QUERY [--top-k N]` | Search saved content (needs running server) |
+| `brainmarks status` | Server health + config status |
+| `brainmarks eval [--golden FILE] [--quiet]` | Run the golden-set evaluation harness |
+
+Common keys for `config set/get`: `PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`,
+`EMBEDDING_MODEL`, `EMBEDDING_PROVIDER`, `PRIVACY_MODE`, `MEMORY_BACKEND`, `PORT`, `HOST`.
+
 ## Browser Extension
 
 The extension imports/syncs your browser bookmarks into BrainMarks and adds a side-panel chat you can use while browsing.
