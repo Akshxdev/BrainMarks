@@ -1,6 +1,15 @@
 // BrainMarks Extension Service Worker — Opt-in Background Sync & Folder Path Watcher
 
-const API_BASE = "http://127.0.0.1:8008";
+const DEFAULT_API_BASE = "http://127.0.0.1:8008";
+
+// Resolve the backend URL from storage (user-configurable port, #257).
+function getApiBase() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["backend_url"], (res) => {
+      resolve(res.backend_url || DEFAULT_API_BASE);
+    });
+  });
+}
 
 // 1. Sync must be OPT-IN: Default sync_enabled to false (absent = OFF)
 async function isSyncEnabled() {
@@ -40,7 +49,8 @@ chrome.bookmarks.onCreated.addListener(async (id, bookmark) => {
   const folderPath = await getFolderPath(bookmark.parentId);
 
   try {
-    await fetch(`${API_BASE}/api/bookmarks`, {
+    const base = await getApiBase();
+    await fetch(`${base}/api/bookmarks`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -63,7 +73,8 @@ chrome.bookmarks.onChanged.addListener(async (id, changeInfo) => {
   const folderPath = node ? await getFolderPath(node.parentId) : "";
 
   try {
-    await fetch(`${API_BASE}/api/bookmarks`, {
+    const base = await getApiBase();
+    await fetch(`${base}/api/bookmarks`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -86,9 +97,10 @@ chrome.bookmarks.onMoved.addListener(async (id, moveInfo) => {
     if (!node) return;
 
     const newFolderPath = await getFolderPath(moveInfo.parentId);
+    const base = await getApiBase();
 
     if (node.url) {
-      await fetch(`${API_BASE}/api/bookmarks/folder-path`, {
+      await fetch(`${base}/api/bookmarks/folder-path`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -103,7 +115,7 @@ chrome.bookmarks.onMoved.addListener(async (id, moveInfo) => {
         const children = await chrome.bookmarks.getChildren(folderNode.id);
         for (const child of children) {
           if (child.url) {
-            await fetch(`${API_BASE}/api/bookmarks/folder-path`, {
+            await fetch(`${base}/api/bookmarks/folder-path`, {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -130,7 +142,8 @@ chrome.bookmarks.onRemoved.addListener(async (id, removeInfo) => {
   if (!nodeUrl) return;
 
   try {
-    await fetch(`${API_BASE}/api/bookmarks/by-url`, {
+    const base = await getApiBase();
+    await fetch(`${base}/api/bookmarks/by-url`, {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ url: nodeUrl })
