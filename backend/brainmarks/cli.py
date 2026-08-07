@@ -11,7 +11,13 @@ import uvicorn
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
-from brainmarks.main import create_app
+
+# NOTE: brainmarks.main is intentionally NOT imported here. main.py constructs
+# the full app (VectorStore → sentence-transformer weights, chroma) at module
+# scope, so importing it costs ~26s and loads ML weights. Only commands that
+# actually need the backend (start / mcp / eval) import it lazily inside their
+# handler. Lightweight commands (--version, doctor, token, config, setup) stay
+# instant and weight-free. (#245)
 
 
 KEY_MAP = {
@@ -420,6 +426,8 @@ def run_doctor() -> None:
 
 
 def run_start(parsed: argparse.Namespace):
+    from brainmarks.main import create_app  # lazy: only start needs the app stack
+
     settings = load_settings(config_path=parsed.config)
 
     if parsed.host is not None:
@@ -501,6 +509,7 @@ def run_config_set(key: str, value: str):
 def run_eval_cli(parsed: argparse.Namespace) -> None:
     """Run the golden-set evaluation harness — the development quality gate."""
     import asyncio
+    from brainmarks.main import create_app  # lazy: eval needs the retriever stack
     from brainmarks.evals import GoldenSet, DEFAULT_GOLDEN_SET, run_eval
 
     settings = load_settings()
