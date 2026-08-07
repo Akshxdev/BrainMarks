@@ -251,7 +251,7 @@ export async function reindexAll(): Promise<{ status: string; reindexed_count: n
   return r.json()
 }
 
-export async function getCacheStats(): Promise<{ status: string; entries: { embeddings: number; retrieval: number; answers: number } }> {
+export async function getCacheStats(): Promise<{ status: string; entries: { embeddings: number; retrieval: number; answers: number }; hits: { embedding: number; retrieval: number; answer: number } }> {
   const r = await bmFetch(`/api/admin/caches`)
   if (!r.ok) throw new Error(`cache stats ${r.status}`)
   return r.json()
