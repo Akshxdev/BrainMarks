@@ -4,11 +4,12 @@
   "version": "1.0.0",
   "description": "Local-first AI bookmark search & chat companion.",
   "permissions": [
-    "bookmarks",
-    "storage",
-    "activeTab",
     "sidePanel",
-    "scripting"
+    "alarms",
+    "scripting",
+    "activeTab",
+    "storage",
+    "bookmarks"
   ],
   "host_permissions": [
     "http://127.0.0.1:8008/*",
