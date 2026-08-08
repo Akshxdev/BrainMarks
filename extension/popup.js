@@ -313,6 +313,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     treeCard.style.display = "none";
   });
 
+  const btnOpenSidepanel = document.getElementById("btn-open-sidepanel");
+  btnOpenSidepanel.addEventListener("click", () => {
+    // Ask the service worker to open the side panel (requires a user gesture).
+    chrome.runtime.sendMessage({ type: "OPEN_SIDE_PANEL" }, (res) => {
+      if (res && res.ok) window.close();
+      else if (res && res.error) console.error("[BrainMarks] open side panel:", res.error);
+    });
+  });
+
   selectAllBtn.addEventListener("click", (e) => {
     e.preventDefault();
     treeContainer.querySelectorAll("input[type='checkbox']").forEach((c) => (c.checked = true));
