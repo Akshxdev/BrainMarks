@@ -70,6 +70,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [langfusePublicKey, setLangfusePublicKey] = useState<string>("")
   const [langfuseSecretKey, setLangfuseSecretKey] = useState<string>("")
   const [hasLangfuseKey, setHasLangfuseKey] = useState<boolean>(false)
+  const [langfuseInstalled, setLangfuseInstalled] = useState<boolean>(true)
   const [evalAgentMetrics, setEvalAgentMetrics] = useState<boolean>(false)
   const [evalRagMetrics, setEvalRagMetrics] = useState<boolean>(false)
   const [evalLlmJudge, setEvalLlmJudge] = useState<boolean>(false)
@@ -177,6 +178,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setLangfusePublicKey(cfg.langfuse_public_key ?? "")
         if (cfg.langfuse_secret_key) setHasLangfuseKey(true)
         setLangfuseSecretKey("")
+        setLangfuseInstalled(cfg.langfuse_installed ?? true)
         setEvalAgentMetrics(cfg.eval_agent_metrics ?? false)
         setEvalRagMetrics(cfg.eval_rag_metrics ?? false)
         setEvalLlmJudge(cfg.eval_llm_judge ?? false)
@@ -1495,6 +1497,15 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                     Dashboard → Observability / Traceability. Optionally export traces to your own
                     <strong> Langfuse </strong> instance for durable cross-session analytics.
                   </p>
+                  {!langfuseInstalled && (
+                    <div className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] text-warning">
+                      <strong>Langfuse SDK not installed</strong> — traces stay local until you install the extra:
+                      <code className="mt-1 block rounded bg-black/30 px-2 py-1 font-mono text-[10px] text-warning-foreground">
+                        uv tool install --force brainmarks-agent[langfuse]
+                      </code>
+                      <span className="mt-1 block text-[10px] text-warning/80">Then restart the server and re-save your Langfuse keys.</span>
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <Label htmlFor="langfuse-host" className="text-xs text-muted-foreground">Langfuse host</Label>
                     <Input
