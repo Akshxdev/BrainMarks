@@ -101,7 +101,7 @@ class Settings(BaseModel):
     llm_provider: str = Field(default="ollama")
     llm_base_url: str = Field(default="http://localhost:11434/v1")
     llm_api_key: str = Field(default="ollama")
-    llm_model: str = Field(default="llama3.2:3b")
+    llm_model: str = Field(default="gemma:2b")
     embedding_provider: str = Field(default="local")
     embedding_model: str = Field(default="all-MiniLM-L6-v2")
     embedding_base_url: Optional[str] = Field(default=None)
@@ -355,7 +355,7 @@ def load_settings(config_path: Optional[str] = None) -> Settings:
         llm_provider=provider,
         llm_base_url=base_url,
         llm_api_key=str(get_val("LLM_API_KEY", ["llm", "api_key"], "ollama")),
-        llm_model=str(get_val("LLM_MODEL", ["llm", "model"], "llama3.2:3b")),
+        llm_model=str(get_val("LLM_MODEL", ["llm", "model"], "gemma:2b")),
         embedding_provider=str(get_val("EMBEDDING_PROVIDER", ["embedding", "provider"], "local")),
         embedding_model=str(get_val("EMBEDDING_MODEL", ["embedding", "model"], "all-MiniLM-L6-v2")),
         embedding_base_url=get_val("EMBEDDING_BASE_URL", ["embedding", "base_url"], None) or None,
