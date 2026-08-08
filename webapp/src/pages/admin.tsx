@@ -31,7 +31,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [baseUrl, setBaseUrl] = useState<string>("http://localhost:11434/v1")
   const [apiKey, setApiKey] = useState<string>("")
   const [hasExistingKey, setHasExistingKey] = useState<boolean>(false)
-  const [model, setModel] = useState<string>("qwen2.5:3b")
+  const [model, setModel] = useState<string>("gemma4:e2b")
   const [customModel, setCustomModel] = useState<boolean>(false)
   const [embeddingProvider, setEmbeddingProvider] = useState<string>("local")
   const [embeddingModel, setEmbeddingModel] = useState<string>("all-MiniLM-L6-v2")
@@ -146,7 +146,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setBaseUrl(cfg.llm_base_url ?? "http://localhost:11434/v1")
         if (cfg.llm_api_key) setHasExistingKey(true)
         setApiKey("") // Always start blank, never prefill with current key
-        setModel(cfg.llm_model ?? "qwen2.5:3b")
+        setModel(cfg.llm_model ?? "gemma4:e2b")
         setEmbeddingProvider(cfg.embedding_provider ?? "local")
         setEmbeddingModel(cfg.embedding_model ?? "all-MiniLM-L6-v2")
         if (cfg.embedding_api_key) setHasEmbeddingKey(true)
@@ -323,11 +323,11 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   }
 
   function handleRestoreLocalDefaults() {
-    if (!window.confirm("Reset LLM + embedding to fully-local defaults? Ollama qwen2.5:3b + all-MiniLM-L6-v2.")) return
+    if (!window.confirm("Reset LLM + embedding to fully-local defaults? Ollama gemma4:e2b + all-MiniLM-L6-v2.")) return
     setProvider("ollama")
     setBaseUrl("http://localhost:11434/v1")
     setApiKey("")
-    setModel("qwen2.5:3b")
+    setModel("gemma4:e2b")
     setEmbeddingProvider("local")
     setEmbeddingModel("all-MiniLM-L6-v2")
     setEmbeddingBaseUrl("")
@@ -335,7 +335,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
     setStrict(true)
     if (hasExistingKey) setHasExistingKey(false)
     if (hasEmbeddingKey) setHasEmbeddingKey(false)
-    void refreshModelStatus("ollama", "qwen2.5:3b")
+    void refreshModelStatus("ollama", "gemma4:e2b")
     setStatusMsg("Local defaults set — click 'Save config' to persist.")
   }
 
@@ -610,7 +610,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         variant="outline"
                         className="h-6 px-2 text-[11px] border-accent/50 text-accent hover:bg-accent/10"
                         onClick={handleRestoreLocalDefaults}
-                        title="Reset LLM + embedding to fully-local defaults (Ollama qwen2.5:3b + all-MiniLM-L6-v2)"
+                        title="Reset LLM + embedding to fully-local defaults (Ollama gemma4:e2b + all-MiniLM-L6-v2)"
                       >
                         ↺ Restore local defaults
                       </Button>
@@ -714,7 +714,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                           setModel(e.target.value)
                           if (provider === "ollama") void refreshModelStatus(provider, e.target.value)
                         }}
-                        placeholder={provider === "ollama" ? "type an Ollama model name (e.g. qwen2.5:3b)" : "e.g. gpt-4o, llama-3.3-70b-versatile"}
+                        placeholder={provider === "ollama" ? "type an Ollama model name (e.g. gemma4:e2b)" : "e.g. gpt-4o, llama-3.3-70b-versatile"}
                         spellCheck={false}
                       />
                     )}
