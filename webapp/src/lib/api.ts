@@ -91,7 +91,9 @@ export type AdminConfig = {
   tagging_enabled: boolean
   memory_enabled: boolean
   memory_backend: string
+  mem0_installed?: boolean
   cognee_enabled: boolean
+  cognee_installed?: boolean
   mcp_http_enabled: boolean
   mcp_http_port: number
   mcp_servers?: McpServerConfig[]
