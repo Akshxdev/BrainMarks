@@ -17,6 +17,7 @@ export type AdminSection =
   | "caching"
   | "maintenance"
   | "permissions"
+  | "observability"
   | "danger"
 
 export type DashboardSection =
@@ -48,6 +49,7 @@ export const ADMIN_SECTIONS: { id: AdminSection; label: string }[] = [
   { id: "caching", label: "Caching" },
   { id: "maintenance", label: "Maintenance" },
   { id: "permissions", label: "Permissions" },
+  { id: "observability", label: "Observability" },
   { id: "danger", label: "Danger" },
 ]
 
