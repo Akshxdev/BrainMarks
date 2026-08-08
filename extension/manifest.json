@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "BrainMarks",
-  "version": "1.0.0",
-  "description": "Local-first AI bookmark search & chat companion.",
+  "version": "1.0.1",
+  "description": "Agentic RAG for your browser bookmarks — local-first, BYOM, privacy-focused.",
   "permissions": [
     "sidePanel",
     "alarms",
