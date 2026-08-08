@@ -102,6 +102,9 @@ export type AdminConfig = {
   digest_topics?: string[]
   digest_interval_hours: number
   privacy_mode: string
+  langfuse_host?: string | null
+  langfuse_public_key?: string | null
+  langfuse_secret_key?: string | null
   cache_embedding?: boolean
   cache_retrieval?: boolean
   cache_answer?: boolean
