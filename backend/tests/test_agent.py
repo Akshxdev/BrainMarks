@@ -1113,3 +1113,24 @@ def test_plan_prompt_mentions_memory_tools():
     assert "never answer \"I have no memory\" directly" in PLAN_PROMPT or "NEVER answer" in PLAN_PROMPT
     # The SYSTEM_PROMPT also instructs the agent about memory tools.
     assert "query_memory" in SYSTEM_PROMPT
+
+
+def test_parse_text_tool_call_recovery():
+    """#317: raw-JSON tool calls streamed as content are recovered."""
+    from brainmarks.agent.graph import _parse_text_tool_call, _unwrap_json_answer
+    tc = _parse_text_tool_call('{"name": "search_bookmarks", "arguments": {"query": "pytorch"}}')
+    assert tc is not None
+    assert tc["name"] == "search_bookmarks"
+    assert tc["args"] == {"query": "pytorch"}
+
+    tc2 = _parse_text_tool_call('{"function_name": "web_search", "arguments": {"q": "x"}}')
+    assert tc2 is not None
+    assert tc2["name"] == "web_search"
+
+    # Not a tool call → None
+    assert _parse_text_tool_call("This is a normal answer.") is None
+    assert _parse_text_tool_call('{"content": "a normal wrapped answer"}') is None
+
+    # Wrapped JSON answer → unwrapped
+    assert _unwrap_json_answer('{"content": "PyTorch is a library"}') == "PyTorch is a library"
+    assert _unwrap_json_answer("plain text") is None

@@ -138,6 +138,24 @@ async def update_config(request: Request, body: UpdateConfigRequest):
         live_tools_ttl_hours=new_settings.cache_live_tools_ttl_hours,
     )
 
+    # Model/provider change: invalidate the answer cache so stale answers from the
+    # previous model are never served (#316). The LLM is rebuilt fresh on every
+    # chat request (build_llm reads app.state.settings), so the model change applies
+    # immediately — but cached answers would linger otherwise.
+    model_changed = (
+        current_settings.llm_model != new_settings.llm_model
+        or current_settings.llm_provider != new_settings.llm_provider
+        or current_settings.llm_base_url != new_settings.llm_base_url
+        or current_settings.llm_api_key != new_settings.llm_api_key
+    )
+    if model_changed:
+        cache_store = getattr(request.app.state, "cache_store", None)
+        if cache_store is not None:
+            try:
+                cache_store.invalidate_answers()
+            except Exception:
+                pass
+
     # Reversible Cognee: disabling removes the graph store (with UI confirm).
     if current_settings.cognee_enabled and not new_settings.cognee_enabled:
         memory = getattr(request.app.state, "memory", None)
@@ -312,6 +330,7 @@ async def model_status(request: Request, provider: Optional[str] = None, model: 
             "kind": "remote",
             "ready": None,
             "installed_models": None,
+            "tools_capable": None,
             "message": f"Cannot introspect {provider} model availability from here.",
         }
 
@@ -332,12 +351,25 @@ async def model_status(request: Request, provider: Optional[str] = None, model: 
             data = resp.json()
             models = [m.get("name", "") for m in data.get("models", [])]
             ready = model in models or any(m.split(":")[0] == model.split(":")[0] for m in models)
+            # Query /api/show for tool-calling capability (#315) — some models
+            # (e.g. gemma:2b) can't call tools, which breaks the agent loop.
+            tools_capable: Optional[bool] = None
+            if ready:
+                try:
+                    show_url = base_url.replace("/v1", "") + "/api/show"
+                    show_resp = await client.post(show_url, json={"model": model})
+                    if show_resp.status_code == 200:
+                        caps = show_resp.json().get("capabilities") or []
+                        tools_capable = "tools" in caps
+                except Exception:
+                    tools_capable = None
             return {
                 "provider": "ollama",
                 "model": model,
                 "kind": "ollama",
                 "ready": ready,
                 "installed_models": sorted(models),
+                "tools_capable": tools_capable,
                 "message": "Model ready." if ready else f"Model '{model}' not downloaded yet — Ollama pulls it on first use.",
             }
     except httpx.HTTPError as e:
