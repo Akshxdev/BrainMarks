@@ -37,7 +37,6 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState<string>("")
   const [embeddingApiKey, setEmbeddingApiKey] = useState<string>("")
   const [hasEmbeddingKey, setHasEmbeddingKey] = useState<boolean>(false)
-  const [taggerModel, setTaggerModel] = useState<string>("")
   const [strict, setStrict] = useState<boolean>(true)
   const [tagging, setTagging] = useState<boolean>(true)
   const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true)
@@ -96,7 +95,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
     baselineCaptured.current = true
     snapshotRef.current = JSON.stringify([
       provider, baseUrl, apiKey, model,
-      embeddingProvider, embeddingModel, embeddingBaseUrl, embeddingApiKey, taggerModel,
+      embeddingProvider, embeddingModel, embeddingBaseUrl, embeddingApiKey,
       tagging, memoryEnabled, cogneeEnabled,
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
@@ -113,7 +112,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
     if (loading || !baselineCaptured.current) return
     const current = JSON.stringify([
       provider, baseUrl, apiKey, model,
-      embeddingProvider, embeddingModel, embeddingBaseUrl, embeddingApiKey, taggerModel,
+      embeddingProvider, embeddingModel, embeddingBaseUrl, embeddingApiKey,
       tagging, memoryEnabled, cogneeEnabled,
       mcpHttpEnabled, mcpPort, mcpServers,
       strict, backendUrl, toolPolicies,
@@ -144,7 +143,6 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         if (cfg.embedding_api_key) setHasEmbeddingKey(true)
         setEmbeddingBaseUrl(cfg.embedding_base_url ?? "")
         setEmbeddingApiKey("") // never prefill the key
-        setTaggerModel(cfg.tagger_model ?? "")
         setTagging(cfg.tagging_enabled ?? true)
         setMemoryEnabled(cfg.memory_enabled ?? true)
         setMemoryBackend(cfg.memory_backend ?? "local")
@@ -283,7 +281,6 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         embedding_model: embeddingModel,
         embedding_base_url: embeddingBaseUrl || null,
         embedding_api_key: embeddingApiKey.trim() ? embeddingApiKey.trim() : undefined,
-        tagger_model: taggerModel || null,
         tagging_enabled: tagging,
         memory_enabled: memoryEnabled,
         memory_backend: memoryBackend,
@@ -318,7 +315,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       if (provider === "ollama") void refreshModelStatus()
       snapshotRef.current = JSON.stringify([
         provider, baseUrl, "", model,
-        embeddingProvider, embeddingModel, embeddingBaseUrl, "", taggerModel,
+        embeddingProvider, embeddingModel, embeddingBaseUrl, "",
         tagging, memoryEnabled, cogneeEnabled,
         mcpHttpEnabled, mcpPort, mcpServers,
         strict, backendUrl, toolPolicies,
@@ -732,28 +729,6 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   <CardTitle className="text-sm font-semibold text-foreground">Categories & Taxonomy</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs text-muted-foreground">
-                      Tagger model <span className="text-muted-foreground/60">(empty = main LLM)</span>
-                    </Label>
-                    <Input
-                      value={taggerModel}
-                      onChange={(e) => setTaggerModel(e.target.value)}
-                      placeholder="qwen2.5:1.5b"
-                      spellCheck={false}
-                    />
-                    {(isCloudSelected && !taggerModel) || (taggerModel && provider === "openrouter") ? (
-                      <p className="rounded-md border border-warning/40 bg-warning/10 p-2 text-[11px] text-warning">
-                        Cloud-cost note: a cloud tagger charges per bookmark. Recommend a small local model,
-                        e.g. qwen2.5:1.5b (Ollama), to keep ingestion free and private.
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-muted-foreground/80">
-                        Each source is assigned one primary category (optional second) at ingestion.
-                        A dedicated local tagger model keeps ingestion free and private.
-                      </p>
-                    )}
-                  </div>
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="text-sm">Enable categories</div>
@@ -771,16 +746,15 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
 
                   {tagging && (
                     <div className="rounded-md border border-border/60 bg-muted/20 p-3">
+                      <p className="mb-2 text-[11px] text-muted-foreground/80">
+                        Categorization uses your main LLM (title + URL only — fast and free/cheap per source).
+                      </p>
                       <div className="mb-2 flex items-center justify-between">
                         <div className="text-xs font-medium text-foreground">Taxonomy</div>
                         <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => void handleSuggest()} disabled={suggesting || catLoading}>
                           {suggesting ? "Suggesting…" : "✨ Suggest starter taxonomy"}
                         </Button>
                       </div>
-                      <p className="mb-2 text-[11px] text-muted-foreground/80">
-                        Auto-suggests 8–12 categories from a corpus sample. Rename, merge, add or delete, then save.
-                        New sources are categorized automatically; existing sources need one re-tag.
-                      </p>
                       {catLoading ? (
                         <p className="py-1 text-[11px] text-muted-foreground">Loading…</p>
                       ) : categories.length === 0 ? (

@@ -159,9 +159,10 @@ def test_tagger_chain_resolution_uses_main_llm_when_no_tagger_model():
     assert tagger._model == resolve_litellm_model(settings.llm_provider, settings.llm_model)
     assert tagger._base_url == "http://localhost:11434"
 
+    # #280: tagger ALWAYS uses the main LLM — tagger_model is ignored.
     settings_with_tagger = Settings(tagging_enabled=True, tagger_model="qwen2.5:1.5b", privacy_mode="strict")
     tagger2 = Tagger(settings_with_tagger)
-    assert tagger2._model == "ollama/qwen2.5:1.5b"
+    assert tagger2._model == resolve_litellm_model(settings.llm_provider, settings.llm_model)
     assert tagger2._base_url == "http://localhost:11434"
 
 
@@ -255,6 +256,38 @@ async def test_ingest_with_tagger_persists_category(tmp_path):
 
     assert await sqlite_store.list_distinct_tags() == ["machine-learning", "python"]
     await sqlite_store.close()
+
+
+@pytest.mark.asyncio
+async def test_tagger_title_url_only_no_content_excerpt():
+    """#280: categorization input is title+URL only — the text excerpt must NOT be sent."""
+    settings = Settings(tagging_enabled=True, privacy_mode="strict")
+    tagger = Tagger(settings)
+    mock_acompletion = AsyncMock()
+    mock_resp = MagicMock()
+    mock_resp.choices = [MagicMock()]
+    mock_resp.choices[0].message.content = '["python"]'
+    mock_acompletion.return_value = mock_resp
+
+    with patch("brainmarks.pipeline.tagger.litellm.acompletion", mock_acompletion):
+        tags = await tagger.tag(title="PyTorch Intro", url="https://pytorch.org/intro", text="A long body of content that must NOT be sent to the LLM", taxonomy=["python", "ai"])
+
+    assert tags == ["python"]
+    _, kwargs = mock_acompletion.call_args
+    user_msg = kwargs["messages"][1]["content"]
+    assert "PyTorch Intro" in user_msg
+    assert "https://pytorch.org/intro" in user_msg
+    assert "A long body of content" not in user_msg
+
+
+@pytest.mark.asyncio
+async def test_tagger_skips_when_no_title_or_url():
+    """#280: empty title+URL → Uncategorized, no LLM call."""
+    settings = Settings(tagging_enabled=True, privacy_mode="strict")
+    tagger = Tagger(settings)
+    with patch("brainmarks.pipeline.tagger.litellm.acompletion", new_callable=AsyncMock) as mock_acompletion:
+        assert await tagger.tag(title="", url="", text="whatever", taxonomy=["python"]) == []
+        mock_acompletion.assert_not_awaited()
 
 
 @pytest.mark.asyncio
