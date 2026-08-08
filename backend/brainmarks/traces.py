@@ -55,6 +55,8 @@ class RunTrace:
         self.answer: str = ""  # the final assistant message text (P2-J4 dropdown)
         self.tokens_in: int = 0
         self.tokens_out: int = 0
+        self.provider: Optional[str] = None
+        self.base_url: Optional[str] = None
         self.error: Optional[str] = None
         self.outcome: str = "pending"
         self.live_eval: Optional[Dict[str, Any]] = None  # P2-J6 sampled live scores
@@ -106,7 +108,7 @@ class RunTrace:
             "answer": self.answer,
             "tokens_in": self.tokens_in,
             "tokens_out": self.tokens_out,
-            "cost_usd": estimate_cost(self.tokens_in, self.tokens_out),
+            "cost_usd": estimate_cost(self.tokens_in, self.tokens_out, provider=self.provider, base_url=self.base_url),
             "latency_ms": self.latency_ms(),
             "outcome": self.outcome,
             "error": self.error,
@@ -147,11 +149,19 @@ class TraceStore:
         return self.clear()
 
 
-def estimate_cost(tokens_in: int, tokens_out: int, per_1k_in: float = 0.0005, per_1k_out: float = 0.0015) -> float:
+def estimate_cost(tokens_in: int, tokens_out: int, per_1k_in: float = 0.0005, per_1k_out: float = 0.0015, provider: Optional[str] = None, base_url: Optional[str] = None) -> float:
     """Rough cost estimate in USD (configurable-ish default rates; documented in J2).
 
     DeepSeek-style rough pricing used as a documented default; a per-provider
-    rate table can replace these constants without changing the API."""
+    rate table can replace these constants without changing the API.
+
+    Local providers (Ollama, localhost endpoints) are FREE — return 0.0 so the
+    UI doesn't show a phantom cost for a local model (#327).
+    """
+    provider = (provider or "").lower()
+    base = (base_url or "").lower()
+    if provider == "ollama" or "localhost" in base or "127.0.0.1" in base:
+        return 0.0
     return round((tokens_in / 1000) * per_1k_in + (tokens_out / 1000) * per_1k_out, 6)
 
 
