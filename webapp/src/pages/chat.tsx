@@ -70,6 +70,7 @@ export function ChatView({ refreshKey }: { refreshKey?: number }) {
   const [sessions, setSessions] = useState<ChatSession[]>([])
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
+  const [dismissLocalHint, setDismissLocalHint] = useState(false)
   const [metrics, setMetrics] = useState<{ tokens: number; cost: number; latency: number }>({ tokens: 0, cost: 0, latency: 0 })
   const [cacheHit, setCacheHit] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
@@ -189,6 +190,12 @@ export function ChatView({ refreshKey }: { refreshKey?: number }) {
     } catch {
       setEntries((e) => [...e, { kind: "error", text: "Approval failed — please try again." }])
     }
+  }
+
+  function isLocalProvider(h: Health): boolean {
+    const provider = (h.provider ?? "").toLowerCase()
+    const base = (h.llm_base_url ?? "").toLowerCase()
+    return provider === "ollama" || base.includes("localhost") || base.includes("127.0.0.1") || base.includes(":11434")
   }
 
   function isModelConfigError(msg: string): boolean {
@@ -360,6 +367,24 @@ export function ChatView({ refreshKey }: { refreshKey?: number }) {
           </button>
         </div>
       </header>
+
+      {/* Local-model latency hint (#329) — subtle, dismissible, one per session */}
+      {!dismissLocalHint && health && isLocalProvider(health) && (
+        <div className="flex items-center gap-2 border-b border-accent/30 bg-accent/5 px-4 py-1.5 text-[11px] text-accent-foreground">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+          <span className="min-w-0 flex-1">
+            Local model running on your machine — responses are private &amp; free, but slower and simpler than cloud models.
+            If you want faster, higher-quality answers, consider a cloud provider in Admin → Models.
+          </span>
+          <button
+            onClick={() => setDismissLocalHint(true)}
+            aria-label="Dismiss local model hint"
+            className="shrink-0 rounded px-1 text-muted-foreground/60 hover:text-foreground"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Topic scope — category buckets (v5) when enabled, else legacy tag chips */}
       <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border/60 bg-background px-4 py-1.5 text-[11px]">

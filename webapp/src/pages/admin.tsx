@@ -682,6 +682,13 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                     />
                   </div>
 
+                  {provider === "ollama" && (
+                    <div className="rounded-md border border-accent/30 bg-accent/5 px-2.5 py-1.5 text-[11px] text-accent-foreground">
+                      <strong>Local model</strong> — private &amp; free, runs on your machine. Local models are slower and simpler than
+                      cloud models. For faster, higher-quality answers, consider a cloud provider (deepseek, gpt, claude, etc.).
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Model Name</Label>
                     {provider === "ollama" && (modelStatus?.installed_models?.length ?? 0) > 0 && !customModel ? (
