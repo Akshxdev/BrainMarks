@@ -17,6 +17,16 @@ def temp_app(tmp_path):
     return create_app(settings)
 
 
+def test_index_stats_reports_honest_counts(temp_app):
+    """#279: index-stats returns status breakdown + live Chroma vector count."""
+    client = TestClient(temp_app)
+    res = client.get("/api/admin/index-stats")
+    assert res.status_code == 200
+    data = res.json()
+    for k in ("total", "active", "dead", "failed", "pending", "vectors"):
+        assert k in data, f"missing {k} in {data}"
+
+
 def test_get_admin_config(temp_app):
     client = TestClient(temp_app)
 

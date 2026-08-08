@@ -42,6 +42,16 @@ def test_vector_store_add_and_search(temp_vector_store):
     assert results[0]["bookmark_id"] == "bm-123"
 
 
+def test_vector_store_count_and_clear(temp_vector_store):
+    """#279: count() reflects live index size; clear_all() drops it to 0."""
+    assert temp_vector_store.count() == 0
+    temp_vector_store.add_chunks(bookmark_id="bm-a", chunks=[{"chunk_index": 0, "text": "one", "start_char": 0, "end_char": 3, "title": "A", "url": "https://a.com"}])
+    temp_vector_store.add_chunks(bookmark_id="bm-b", chunks=[{"chunk_index": 0, "text": "two", "start_char": 0, "end_char": 3, "title": "B", "url": "https://b.com"}])
+    assert temp_vector_store.count() == 2
+    temp_vector_store.clear_all()
+    assert temp_vector_store.count() == 0
+
+
 def test_vector_store_delete(temp_vector_store):
     bookmark_id = "bm-456"
     chunks = [
