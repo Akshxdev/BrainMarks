@@ -281,6 +281,18 @@ export async function pullOllamaModel(model: string, baseUrl?: string): Promise<
   })
 }
 
+export async function deleteOllamaModel(model: string, baseUrl?: string): Promise<{ status: string; model: string }> {
+  const q = new URLSearchParams()
+  q.set("model", model)
+  if (baseUrl) q.set("base_url", baseUrl)
+  const r = await bmFetch(`/api/admin/models/delete?${q.toString()}`, { method: "POST" })
+  if (!r.ok) {
+    const errData = await r.json().catch(() => null)
+    throw new Error(errData?.detail ?? `ollama delete ${r.status}`)
+  }
+  return r.json()
+}
+
 export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<AdminConfig> {
   const r = await bmFetch(`/api/admin/config`, {
     method: "PUT",

@@ -331,3 +331,36 @@ async def test_pull_ollama_model_streams_progress():
     assert parsed[0]["status"] == "pulling manifest"
     assert parsed[1]["percent"] == 50
     assert parsed[2]["status"] == "success"
+
+
+@pytest.mark.asyncio
+async def test_delete_ollama_model():
+    """#310: POST /api/admin/models/delete proxies to Ollama's DELETE /api/delete."""
+    from brainmarks.routes.admin import delete_ollama_model
+
+    class FakeResp:
+        status_code = 200
+        async def json(self):
+            return {}
+
+    class FakeClient:
+        def __init__(self, resp):
+            self._resp = resp
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+        async def request(self, *a, **kw):
+            return self._resp
+
+    app = MagicMock()
+    settings = MagicMock()
+    settings.llm_base_url = "http://localhost:11434/v1"
+    app.state.settings = settings
+
+    with patch("httpx.AsyncClient", return_value=FakeClient(FakeResp())):
+        req = MagicMock()
+        req.app = app
+        res = await delete_ollama_model(req, model="gemma:2b")
+        assert res["status"] == "ok"
+        assert res["model"] == "gemma:2b"
