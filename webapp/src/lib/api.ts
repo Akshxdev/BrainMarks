@@ -243,6 +243,7 @@ export type ModelStatus = {
   kind: string
   ready: boolean | null
   installed_models: string[] | null
+  tools_capable?: boolean | null
   message: string
 }
 
