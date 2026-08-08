@@ -86,11 +86,32 @@ def reasoning_field(delta: Any) -> Optional[str]:
 def _parse_text_tool_call(text: str) -> Optional[Dict[str, Any]]:
     """Recover a tool call streamed as raw JSON text (#317).
 
-    Ollama models (qwen2.5, gemma) stream tool calls as content JSON like
-    {"name": "search_bookmarks", "arguments": {"query": "pytorch"}} instead of
-    structured tool_calls deltas. Returns a tool-call dict on a clean parse,
-    else None (content is a normal answer).
+    Ollama models (qwen2.5, gemma) stream tool calls as content JSON instead of
+    structured tool_calls deltas. Handles several shapes:
+      {"name": "search_bookmarks", "arguments": {"query": "pytorch"}}
+      {"function_name": "web_search", "arguments": {...}}
+      {"tool_calls": [{"function_call": {"tool_name": "Search Bookmarks", "query": ...}}]}
+    Returns a tool-call dict on a clean parse, else None.
     """
+    # Map humanized tool names (some models emit these) back to real tool names.
+    TOOL_ALIASES = {
+        "search bookmarks": "search_bookmarks",
+        "search_bookmarks": "search_bookmarks",
+        "web search": "web_search",
+        "web_search": "web_search",
+        "fetch page": "fetch_page",
+        "fetch_page": "fetch_page",
+        "query memory": "query_memory",
+        "query_memory": "query_memory",
+        "list bookmarks": "list_bookmarks",
+        "list_bookmarks": "list_bookmarks",
+        "list web sources": "list_web_sources",
+        "list_web_sources": "list_web_sources",
+        "list documents": "list_documents",
+        "list_documents": "list_documents",
+        "remember": "remember",
+    }
+
     if not text:
         return None
     try:
@@ -101,19 +122,45 @@ def _parse_text_tool_call(text: str) -> Optional[Dict[str, Any]]:
         return None
     if not isinstance(data, dict):
         return None
-    name = data.get("name") or data.get("function_name")
+
+    def _norm(name: Any) -> Optional[str]:
+        if not isinstance(name, str):
+            return None
+        return TOOL_ALIASES.get(name.strip().lower())
+
+    # {"tool_calls": [...]} wrapper
+    calls = data.get("tool_calls")
+    if isinstance(calls, list) and calls:
+        first = calls[0]
+        if isinstance(first, dict):
+            fc = first.get("function_call") or first.get("function") or first
+            name = _norm(fc.get("tool_name") if isinstance(fc, dict) else None)
+            if name is None and isinstance(fc, dict):
+                name = _norm(fc.get("name"))
+            args = {}
+            if isinstance(fc, dict):
+                for k, v in fc.items():
+                    if k not in ("tool_name", "name", "arguments", "id"):
+                        args[k] = v
+                if isinstance(fc.get("arguments"), dict):
+                    args.update(fc["arguments"])
+            if name:
+                return {"name": name, "args": args, "id": "tool_call_id"}
+
+    name = _norm(data.get("name")) or _norm(data.get("function_name"))
     args = data.get("arguments")
     if not name or not isinstance(args, dict):
         return None
-    return {"name": str(name), "args": args, "id": "tool_call_id"}
+    return {"name": name, "args": args, "id": "tool_call_id"}
 
 
 def _unwrap_json_answer(text: str) -> Optional[str]:
-    """Unwrap a final answer streamed as {\"content\": \"...\"} JSON (#317).
+    """Unwrap a final answer streamed as {\"content\"|\"result\"|\"answer\": \"...\"} JSON (#317).
 
     Some Ollama models wrap the final answer in a JSON object. If the whole
-    streamed text parses to a dict with a string 'content' key (and nothing
-    else meaningful), return just that content. Returns None otherwise.
+    streamed text parses to a dict with a string 'content'/'result'/'answer'
+    key (and nothing else meaningful), return just that content. Returns None
+    otherwise.
     """
     if not text or not (text.lstrip().startswith("{") and text.rstrip().endswith("}")):
         return None
@@ -123,9 +170,10 @@ def _unwrap_json_answer(text: str) -> Optional[str]:
         return None
     if not isinstance(data, dict):
         return None
-    content = data.get("content")
-    if isinstance(content, str) and content:
-        return content
+    for key in ("content", "result", "answer"):
+        val = data.get(key)
+        if isinstance(val, str) and val:
+            return val
     return None
 
 
