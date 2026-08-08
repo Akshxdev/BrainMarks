@@ -882,6 +882,9 @@ async def stream_agent_events(
         return
 
     trace = trace_store.begin(thread_id, query) if trace_store else None
+    if trace is not None and settings is not None:
+        trace.provider = settings.llm_provider
+        trace.base_url = settings.llm_base_url
     config: RunnableConfig = {"configurable": {"thread_id": thread_id}}
     llm = build_llm(settings, llm_override)
 
@@ -923,7 +926,7 @@ async def stream_agent_events(
                     {"answer": full_answer, "plan": [], "goal": plan["goal"]},
                     cache_config.answer_ttl_hours,
                 )
-            yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': 0, 'tokens_out': answer_tokens, 'cost_usd': estimate_cost(0, answer_tokens), 'latency_ms': trace.latency_ms() if trace else 0})}\n\n"
+            yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': 0, 'tokens_out': answer_tokens, 'cost_usd': estimate_cost(0, answer_tokens, provider=settings.llm_provider if settings else None, base_url=settings.llm_base_url if settings else None), 'latency_ms': trace.latency_ms() if trace else 0})}\n\n"
             yield f"data: {json.dumps({'type': 'end'})}\n\n"
             return
         except Exception as e:
@@ -1056,7 +1059,7 @@ async def stream_agent_events(
 
                 import asyncio as _asyncio
                 _asyncio.get_event_loop().create_task(_eval_task())
-            yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out), 'latency_ms': trace.latency_ms()})}\n\n"
+            yield f"data: {json.dumps({'type': 'metrics', 'tokens_in': trace.tokens_in, 'tokens_out': trace.tokens_out, 'cost_usd': estimate_cost(trace.tokens_in, trace.tokens_out, provider=settings.llm_provider if settings else None, base_url=settings.llm_base_url if settings else None), 'latency_ms': trace.latency_ms()})}\n\n"
             if langfuse_exporter is not None:
                 langfuse_exporter.export(trace)
         # P2-J5-C: cache every successful answer. Live-tool runs (web_search /

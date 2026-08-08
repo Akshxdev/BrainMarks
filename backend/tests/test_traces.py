@@ -114,3 +114,13 @@ def test_estimate_cost():
     assert estimate_cost(1000, 0) == pytest.approx(0.0005)
     assert estimate_cost(0, 1000) == pytest.approx(0.0015)
     assert estimate_cost(0, 0) == 0.0
+
+
+def test_estimate_cost_local_is_zero():
+    """#327: local providers (ollama / localhost) report zero cost."""
+    assert estimate_cost(1000, 1000, provider="ollama", base_url="http://localhost:11434") == 0.0
+    assert estimate_cost(5000, 2000, provider="ollama", base_url="http://localhost:11434/v1") == 0.0
+    assert estimate_cost(1000, 1000, provider="custom", base_url="http://127.0.0.1:8008") == 0.0
+    # Cloud still charged
+    assert estimate_cost(1000, 1000, provider="openai", base_url="https://api.openai.com") > 0.0
+    assert estimate_cost(1000, 1000, provider="custom", base_url="https://opencode.ai/zen/go/v1") > 0.0
