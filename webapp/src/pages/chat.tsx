@@ -54,7 +54,7 @@ function SessionMenuContent({
   )
 }
 
-export function ChatView() {
+export function ChatView({ refreshKey }: { refreshKey?: number }) {
   const [entries, setEntries] = useState<Entry[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
@@ -87,7 +87,10 @@ export function ChatView() {
       })
       .catch(() => setCategoriesEnabled(false))
     refreshSessions()
-  }, [])
+    // Refetch health when navigating back to chat so a model change made in
+    // Admin shows up without a full page refresh (#316).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey])
 
   async function refreshSessions() {
     try {

@@ -82,6 +82,7 @@ export default function App() {
   const [libraryFilter, setLibraryFilter] = useState<LibraryFilter | null>(null)
   const remote = isRemoteHost()
   const [needToken, setNeedToken] = useState(remote && !getApiToken())
+  const [refreshKey, setRefreshKey] = useState(0)
 
   function navigate(v: View, section?: AdminSection, dashSection?: DashboardSection) {
     const nextAdmin = section ?? adminSection
@@ -89,6 +90,7 @@ export default function App() {
     setView(v)
     setAdminSection(nextAdmin)
     setDashboardSection(nextDash)
+    setRefreshKey((k) => k + 1) // chat + header refetch health on view change (#316)
     window.location.hash = hashFor(v, nextAdmin, nextDash)
   }
 
@@ -99,6 +101,7 @@ export default function App() {
       setView(r.view)
       setAdminSection(r.adminSection)
       setDashboardSection(r.dashboardSection)
+      setRefreshKey((k) => k + 1) // chat + header refetch health on nav (#316)
     }
     window.addEventListener("hashchange", onHash)
     return () => window.removeEventListener("hashchange", onHash)
@@ -120,7 +123,7 @@ export default function App() {
     >
       {needToken && <ConnectOverlay onClose={() => setNeedToken(false)} />}
       <div className={view === "chat" ? "flex flex-1 flex-col h-full overflow-hidden" : "hidden"}>
-        <ChatView />
+        <ChatView refreshKey={refreshKey} />
       </div>
       {view === "library" && <LibraryView initialFilter={libraryFilter} />}
       {view === "graph" && <GraphView onFilter={onGraphFilter} />}
