@@ -131,6 +131,18 @@ def test_memory_backend_setting_validation():
         Settings(memory_backend="nope", data_dir="/tmp/x", privacy_mode="strict")
 
 
+def test_mem0_backend_falls_back_to_local_when_package_missing(tmp_path):
+    """#297: MEMORY_BACKEND=mem0 with mem0 not installed → local fallback, no crash."""
+    settings = Settings(data_dir=tmp_path / "mem_data", privacy_mode="strict", memory_backend="mem0")
+    with patch("brainmarks.main.Mem0Memory", side_effect=ImportError("No module named 'mem0'")) as MockMem0, \
+         patch("brainmarks.main.VectorStore") as MockVector:
+        MockVector.return_value._embedding_fn = None
+        app = create_app(settings)
+    MockMem0.assert_called_once()
+    from brainmarks.memory.store import LocalMemory
+    assert isinstance(app.state.memory, LocalMemory)
+
+
 class _FakeMem0:
     """Minimal async fake of mem0's AsyncMemory that mirrors its result shapes."""
 
