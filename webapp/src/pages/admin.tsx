@@ -275,6 +275,23 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
     }
   }
 
+  function handleRestoreLocalDefaults() {
+    if (!window.confirm("Reset LLM + embedding to fully-local defaults? Ollama gemma:2b + all-MiniLM-L6-v2.")) return
+    setProvider("ollama")
+    setBaseUrl("http://localhost:11434/v1")
+    setApiKey("")
+    setModel("gemma:2b")
+    setEmbeddingProvider("local")
+    setEmbeddingModel("all-MiniLM-L6-v2")
+    setEmbeddingBaseUrl("")
+    setEmbeddingApiKey("")
+    setStrict(true)
+    if (hasExistingKey) setHasExistingKey(false)
+    if (hasEmbeddingKey) setHasEmbeddingKey(false)
+    void refreshModelStatus("ollama", "gemma:2b")
+    setStatusMsg("Local defaults set — click 'Save config' to persist.")
+  }
+
   async function handleSave() {
     setSaving(true)
     setSaved(false)
@@ -538,7 +555,20 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
               <>
               <Card id="sec-llm">
                 <CardHeader>
-                  <CardTitle className="text-sm font-semibold text-foreground">LLM Provider</CardTitle>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-sm font-semibold text-foreground">LLM Provider</CardTitle>
+                    {!readOnly && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 px-2 text-[11px] border-accent/50 text-accent hover:bg-accent/10"
+                        onClick={handleRestoreLocalDefaults}
+                        title="Reset LLM + embedding to fully-local defaults (Ollama gemma:2b + all-MiniLM-L6-v2)"
+                      >
+                        ↺ Restore local defaults
+                      </Button>
+                    )}
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-1.5">
@@ -610,15 +640,26 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                     <Input
                       name="model"
                       aria-label="Model Name"
+                      list={provider === "ollama" ? "ollama-models" : undefined}
                       value={model}
                       onChange={(e) => {
                         setModel(e.target.value)
                         // Re-check readiness when the model name changes under Ollama.
                         if (provider === "ollama") void refreshModelStatus(provider, e.target.value)
                       }}
-                      placeholder="e.g. llama3.2:3b, gpt-4o, llama-3.3-70b-versatile"
+                      placeholder={provider === "ollama" ? "pick an installed Ollama model or type one" : "e.g. gpt-4o, llama-3.3-70b-versatile"}
                       spellCheck={false}
                     />
+                    {provider === "ollama" && (
+                      <datalist id="ollama-models">
+                        {(modelStatus?.installed_models ?? []).map((m) => (
+                          <option key={m} value={m} />
+                        ))}
+                        {model && !(modelStatus?.installed_models ?? []).includes(model) && (
+                          <option value={model} />
+                        )}
+                      </datalist>
+                    )}
                     {provider === "ollama" && (
                       <div className="mt-1.5">
                         {modelStatusLoading ? (
