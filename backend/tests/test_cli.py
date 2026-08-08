@@ -51,7 +51,7 @@ def test_cli_config_set(capsys, tmp_path):
 
 
 def test_cli_main_routing(tmp_path):
-    with patch("brainmarks.cli.uvicorn.run"):
+    with patch("uvicorn.run"):
         with patch("webbrowser.open"):
             with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
                 main(["start", "--no-open", "--port", "8008"])
