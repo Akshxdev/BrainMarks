@@ -214,6 +214,22 @@ def test_cli_status_offline_ok(capsys, tmp_path):
         assert "Config:" in out
 
 
+def test_cli_startup_banner(capsys, tmp_path):
+    """#301: startup banner prints config summary + optional-extras note."""
+    from brainmarks.cli import _print_startup_banner, _print_optional_extras
+    from brainmarks.config import load_settings
+    with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}):
+        settings = load_settings()
+        _print_startup_banner(settings, "http://127.0.0.1:8008")
+        _print_optional_extras()
+        out = capsys.readouterr().out
+    assert "BrainMarks" in out
+    assert settings.llm_model in out
+    assert settings.embedding_model in out
+    assert "mem0" in out
+    assert "deepeval" in out
+
+
 def test_cli_stop_offline_ok(capsys, tmp_path):
     """#268: stopping a server that isn't running is a friendly no-op, exit 0."""
     with patch.dict(os.environ, {"DATA_DIR": str(tmp_path)}), \
