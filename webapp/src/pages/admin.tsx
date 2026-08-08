@@ -32,6 +32,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [apiKey, setApiKey] = useState<string>("")
   const [hasExistingKey, setHasExistingKey] = useState<boolean>(false)
   const [model, setModel] = useState<string>("qwen2.5:3b")
+  const [customModel, setCustomModel] = useState<boolean>(false)
   const [embeddingProvider, setEmbeddingProvider] = useState<string>("local")
   const [embeddingModel, setEmbeddingModel] = useState<string>("all-MiniLM-L6-v2")
   const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState<string>("")
@@ -247,6 +248,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
 
   function   handleProviderChange(val: string) {
     setProvider(val)
+    setCustomModel(false)
     const found = PROVIDERS.find((p) => p.id === val)
     if (found && found.id !== "custom") {
       setBaseUrl(found.url)
@@ -270,6 +272,9 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
     try {
       const st = await getModelStatus({ provider: p, model: forModel ?? model, baseUrl })
       setModelStatus(st)
+      // If the configured model is now installed (e.g. after install), show the
+      // select again instead of the custom-model input.
+      if (st.installed_models?.includes(model)) setCustomModel(false)
     } catch {
       setModelStatus({ provider: p, model: forModel ?? model, kind: "ollama", ready: null, installed_models: null, message: "Could not check model status." })
     } finally {
@@ -679,28 +684,39 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
 
                   <div className="space-y-1.5">
                     <Label className="text-xs text-muted-foreground">Model Name</Label>
-                    <Input
-                      name="model"
-                      aria-label="Model Name"
-                      list={provider === "ollama" ? "ollama-models" : undefined}
-                      value={model}
-                      onChange={(e) => {
-                        setModel(e.target.value)
-                        // Re-check readiness when the model name changes under Ollama.
-                        if (provider === "ollama") void refreshModelStatus(provider, e.target.value)
-                      }}
-                      placeholder={provider === "ollama" ? "pick an installed Ollama model or type one" : "e.g. gpt-4o, llama-3.3-70b-versatile"}
-                      spellCheck={false}
-                    />
-                    {provider === "ollama" && (
-                      <datalist id="ollama-models">
+                    {provider === "ollama" && (modelStatus?.installed_models?.length ?? 0) > 0 && !customModel ? (
+                      <select
+                        name="model"
+                        aria-label="Model Name"
+                        value={modelStatus?.installed_models?.includes(model) ? model : "__custom__"}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (v === "__custom__") {
+                            setCustomModel(true)
+                            return
+                          }
+                          setModel(v)
+                          void refreshModelStatus(provider, v)
+                        }}
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus:ring-1 focus:ring-accent"
+                      >
                         {(modelStatus?.installed_models ?? []).map((m) => (
-                          <option key={m} value={m} />
+                          <option key={m} value={m}>{m}</option>
                         ))}
-                        {model && !(modelStatus?.installed_models ?? []).includes(model) && (
-                          <option value={model} />
-                        )}
-                      </datalist>
+                        <option value="__custom__">custom model…</option>
+                      </select>
+                    ) : (
+                      <Input
+                        name="model"
+                        aria-label="Model Name"
+                        value={model}
+                        onChange={(e) => {
+                          setModel(e.target.value)
+                          if (provider === "ollama") void refreshModelStatus(provider, e.target.value)
+                        }}
+                        placeholder={provider === "ollama" ? "type an Ollama model name (e.g. qwen2.5:3b)" : "e.g. gpt-4o, llama-3.3-70b-versatile"}
+                        spellCheck={false}
+                      />
                     )}
                     {provider === "ollama" && (
                       <div className="mt-1.5">
