@@ -1,5 +1,6 @@
 import os
 import logging
+import threading
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Union, cast
 
@@ -15,6 +16,62 @@ logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
 import chromadb
 from chromadb.utils import embedding_functions
 
+
+
+class _LazySentenceTransformer:
+    """Defer loading the sentence-transformers weights until first use (#311).
+
+    Chroma's SentenceTransformerEmbeddingFunction loads the model synchronously
+    in __init__, which blocks server startup for ~25s. This wrapper defers the
+    heavy SentenceTransformer(...) call to the first __call__ (embed), so the
+    webapp can boot instantly and load the embedding model lazily in the
+    background.
+    """
+
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2", device: str = "cpu", **kwargs: Any):
+        self.model_name = model_name
+        self.device = device
+        self.kwargs = kwargs
+        self._model: Any = None
+        self._lock = threading.Lock()
+        self._loaded = threading.Event()
+
+    @property
+    def ready(self) -> bool:
+        return self._loaded.is_set()
+
+    def _ensure(self) -> Any:
+        if self._model is not None:
+            return self._model
+        with self._lock:
+            if self._model is None:
+                from sentence_transformers import SentenceTransformer
+                self._model = SentenceTransformer(
+                    model_name_or_path=self.model_name,
+                    device=self.device,
+                    **self.kwargs,
+                )
+                self._loaded.set()
+        return self._model
+
+    def __call__(self, input: Any) -> Any:
+        model = self._ensure()
+        import numpy as np
+        texts = input if isinstance(input, list) else [input]
+        embeddings = model.encode(
+            texts,
+            convert_to_numpy=True,
+            normalize_embeddings=bool(self.kwargs.get("normalize_embeddings", False)),
+        )
+        return [np.array(e, dtype=np.float32) for e in embeddings]
+
+    def embed_query(self, input: str) -> Any:
+        """Chroma calls embed_query() for queries (#311)."""
+        return self(input)[0] if isinstance(input, str) else self(input)
+
+    @staticmethod
+    def name() -> str:
+        return "sentence_transformer"
 
 
 class _EmbeddingCacheWrapper:
@@ -48,6 +105,10 @@ class _EmbeddingCacheWrapper:
         if not isinstance(input, list):
             return result[0]
         return result
+
+    def embed_query(self, input: str) -> Any:
+        """Chroma calls embed_query() for queries — forward through the cache (#311)."""
+        return self([input])[0] if isinstance(input, str) else self(input)
 
 
 class VectorStore:
@@ -114,7 +175,7 @@ class VectorStore:
                 api_key=api_key or "",
                 model_name=model_name,
             )
-        return embedding_functions.SentenceTransformerEmbeddingFunction(
+        return _LazySentenceTransformer(
             model_name=model_name,
             # Force CPU for local sentence-transformers: some machines have a GPU
             # whose compute capability the installed PyTorch build doesn't support
@@ -230,6 +291,16 @@ class VectorStore:
         except Exception:
             return 0
         return len(ids)
+
+    @property
+    def embedding_ready(self) -> bool:
+        """Whether the local embedding model has finished loading (#311)."""
+        fn = self._embedding_fn
+        while hasattr(fn, "_inner") and fn._inner is not None:
+            fn = fn._inner
+        if isinstance(fn, _LazySentenceTransformer):
+            return fn.ready
+        return True
 
     def count(self) -> int:
         """Number of chunk vectors in the index (live, not cached)."""

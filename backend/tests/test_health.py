@@ -23,6 +23,8 @@ def test_health_endpoint():
     assert data["llm_model"] == "llama3.2:3b"
     assert data["embedding_model"] == "all-MiniLM-L6-v2"
     assert data["llm_base_url"] == "http://localhost:11434/v1"
+    # #311: health exposes embedding_ready (lazy model load)
+    assert "embedding_ready" in data
 
 
 def test_cors_preflight_and_headers():

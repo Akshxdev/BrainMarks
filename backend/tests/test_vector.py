@@ -52,6 +52,14 @@ def test_vector_store_count_and_clear(temp_vector_store):
     assert temp_vector_store.count() == 0
 
 
+def test_vector_lazy_embedding_ready(temp_vector_store):
+    """#311: local embedding model loads lazily — not ready until first embed."""
+    assert temp_vector_store.embedding_ready is False
+    temp_vector_store.add_chunks(bookmark_id="bm-lazy", chunks=[{"chunk_index": 0, "text": "lazy test", "start_char": 0, "end_char": 9, "title": "L", "url": "https://l.com"}])
+    temp_vector_store.search_chunks(query="lazy", n_results=1)
+    assert temp_vector_store.embedding_ready is True
+
+
 def test_vector_store_delete(temp_vector_store):
     bookmark_id = "bm-456"
     chunks = [

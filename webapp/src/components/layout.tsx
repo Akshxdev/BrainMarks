@@ -132,6 +132,34 @@ export function Shell({
   children: React.ReactNode
 }) {
   const [navOpen, setNavOpen] = useState(false)
+  const [modelsReady, setModelsReady] = useState(true)
+
+  // Poll /health until the embedding model has finished loading (#311) — the
+  // webapp boots before weights load, so show an init banner while we wait.
+  useEffect(() => {
+    let alive = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function poll() {
+      try {
+        const h = await getHealth()
+        if (!alive) return
+        if (h.embedding_ready !== false) {
+          setModelsReady(true)
+          return
+        }
+        setModelsReady(false)
+        timer = setTimeout(poll, 1000)
+      } catch {
+        if (!alive) return
+        timer = setTimeout(poll, 1500)
+      }
+    }
+    void poll()
+    return () => {
+      alive = false
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
 
   function navigate(v: View) {
     onNavigate(v)
@@ -230,6 +258,14 @@ export function Shell({
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
+        {/* Embedding model initializing banner (#311) — webapp boots before weights load */}
+        {!modelsReady && (
+          <div className="flex items-center gap-2 border-b border-accent/40 bg-accent/10 px-4 py-1.5 text-[11px] text-accent">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+            <span>Initializing models…</span>
+            <span className="text-accent-foreground/70">the embedding model is loading in the background — search & chat will work shortly.</span>
+          </div>
+        )}
         {/* Mobile nav bar */}
         <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border/50 bg-card px-3 md:hidden">
           <button
