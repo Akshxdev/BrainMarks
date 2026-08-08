@@ -55,6 +55,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
   const [uncategorized, setUncategorized] = useState(0)
   const [filterTags, setFilterTags] = useState<string[]>([])
   const [filterFolder, setFilterFolder] = useState("")
+  const [filterStatus, setFilterStatus] = useState<string>("all")
   const [uploading, setUploading] = useState(false)
   const [uploadPct, setUploadPct] = useState(0)
   const [uploadingName, setUploadingName] = useState("")
@@ -396,6 +397,17 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
         })
       : rows
 
+  // Status filter (client-side; the browse list is already loaded in memory).
+  // Skipped while searching (results are relevance-ranked chunks, not bookmarks).
+  const rowsByStatus =
+    filterStatus === "all"
+      ? rowsByCategory
+      : filterStatus === "archived"
+        ? rowsByCategory.filter((b) => !!(b as Bookmark).archived_at)
+        : rowsByCategory.filter((b) => (b as Bookmark).status === filterStatus)
+
+  const displayedRows = results !== null ? rowsByCategory : rowsByStatus
+
   return (
     <>
       <Topbar title="Library">
@@ -595,7 +607,22 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           />
           include dead
         </label>
-        {(filterTags.length > 0 || filterFolder || includeDead) && (
+        <select
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value)}
+          aria-label="Filter by status"
+          name="status-filter"
+          id="library-status-filter"
+          className="h-6 rounded border border-input bg-background px-1.5 text-[11px] text-foreground outline-none focus:ring-1 focus:ring-accent"
+        >
+          <option value="all">all statuses</option>
+          <option value="active">active</option>
+          <option value="pending">pending</option>
+          <option value="failed">failed</option>
+          <option value="dead">dead</option>
+          <option value="archived">archived</option>
+        </select>
+        {(filterTags.length > 0 || filterFolder || includeDead || filterStatus !== "all") && (
           <Button
             variant="ghost"
             size="sm"
@@ -604,6 +631,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
               setFilterTags([])
               setFilterFolder("")
               setIncludeDead(false)
+              setFilterStatus("all")
             }}
           >
             clear
@@ -642,7 +670,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
         </div>
       )}
 
-      <div className="flex flex-1 min-h-0">
+      <div className="flex min-w-0 flex-1 min-h-0">
         <ScrollArea className="flex-1">
           {activeTab === "duplicates" ? (
             duplicatesLoading ? (
@@ -729,7 +757,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
             )
           ) : loading ? (
             <p className="p-8 text-sm text-muted-foreground">Loading…</p>
-          ) : rowsByCategory.length === 0 ? (
+          ) : displayedRows.length === 0 ? (
             <div className="mx-auto max-w-md p-8 text-center">
               <div className="rounded-lg border border-border/80 bg-card/60 p-6 shadow-md">
                 <div className="mb-2 text-sm font-semibold text-foreground">No {activeTab} yet</div>
@@ -742,7 +770,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
               </div>
             </div>
           ) : (
-            <div className="p-2">
+            <div className="min-w-0 overflow-hidden p-2">
               {results !== null && (filterTags.length > 0 || filterFolder) && (
                 <div className="mb-2 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">
                   <span className="text-accent">filtered by</span>
@@ -757,7 +785,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                   )}
                 </div>
               )}
-              {rowsByCategory.map((b, idx) => {
+              {displayedRows.map((b, idx) => {
                 const isSearch = "text" in b
                 const bm = isSearch ? (b as unknown as SearchChunk) : (b as Bookmark)
                 const bmUrl = isSearch ? (bm as SearchChunk).url : (b as Bookmark).url
@@ -769,7 +797,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.3) }}
                     onClick={() => !isSearch && void handleSelectRow(b as Bookmark)}
-                    className="flex cursor-pointer items-center gap-3 rounded-sm px-3 py-2.5 hover:bg-muted/40"
+                    className="flex min-w-0 w-full max-w-full cursor-pointer items-center gap-3 rounded-sm px-3 py-2.5 hover:bg-muted/40"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-medium text-foreground">
@@ -785,7 +813,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
 
                     {!isSearch && <StatusPill status={(b as Bookmark).status} />}
 
-                    {!isSearch && !readOnly && (b as Bookmark).status === "dead" && (
+                    {!isSearch && !readOnly && ((b as Bookmark).status === "dead" || (b as Bookmark).status === "failed") && (
                       <Button
                         size="sm"
                         variant="outline"

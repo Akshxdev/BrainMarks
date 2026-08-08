@@ -109,6 +109,15 @@
   ::-webkit-scrollbar-track {
     background: transparent;
   }
+  /* Radix ScrollArea content wrapper sets `display: table` inline, which sizes to
+     min-content — a long unbreakable title blows the row out horizontally and
+     pushes status/action buttons off-screen. Force it to a normal block so rows
+     truncate and actions stay visible. !important beats the inline style. */
+  [data-slot="scroll-area-viewport"] > div {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
