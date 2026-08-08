@@ -31,7 +31,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [baseUrl, setBaseUrl] = useState<string>("http://localhost:11434/v1")
   const [apiKey, setApiKey] = useState<string>("")
   const [hasExistingKey, setHasExistingKey] = useState<boolean>(false)
-  const [model, setModel] = useState<string>("llama3.2:3b")
+  const [model, setModel] = useState<string>("gemma:2b")
   const [embeddingProvider, setEmbeddingProvider] = useState<string>("local")
   const [embeddingModel, setEmbeddingModel] = useState<string>("all-MiniLM-L6-v2")
   const [embeddingBaseUrl, setEmbeddingBaseUrl] = useState<string>("")
@@ -138,7 +138,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setBaseUrl(cfg.llm_base_url ?? "http://localhost:11434/v1")
         if (cfg.llm_api_key) setHasExistingKey(true)
         setApiKey("") // Always start blank, never prefill with current key
-        setModel(cfg.llm_model ?? "llama3.2:3b")
+        setModel(cfg.llm_model ?? "gemma:2b")
         setEmbeddingProvider(cfg.embedding_provider ?? "local")
         setEmbeddingModel(cfg.embedding_model ?? "all-MiniLM-L6-v2")
         if (cfg.embedding_api_key) setHasEmbeddingKey(true)

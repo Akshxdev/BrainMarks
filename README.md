@@ -116,7 +116,7 @@ Config precedence: `environment vars > YAML (--config) > CWD .env > ~/.brainmark
 | Key | Default | Purpose |
 |-----|---------|---------|
 | `PROVIDER` | `ollama` | `ollama` \| `openai` \| `groq` \| `anthropic` \| `openrouter` \| `custom` |
-| `LLM_MODEL` | `llama3.2:3b` | Model name (provider-prefixed for cloud, e.g. `openrouter/google/gemma-2-9b-it`) |
+| `LLM_MODEL` | `gemma:2b` | Model name (provider-prefixed for cloud, e.g. `openrouter/google/gemma-2-9b-it`) |
 | `LLM_API_KEY` | `ollama` | Provider key (leave blank in Admin to keep current) |
 | `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | Runs locally via sentence-transformers (downloads once; no key) |
 | `PRIVACY_MODE` | `strict` | `strict` blocks non-localhost LLM endpoints; `disabled` allows cloud providers |
