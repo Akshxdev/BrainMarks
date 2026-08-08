@@ -369,6 +369,11 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
     }
   }
 
+  function switchTab(tab: "bookmarks" | "sources" | "documents" | "duplicates") {
+    setSelectedBookmark(null) // close the detail panel when switching tabs
+    setActiveTab(tab)
+  }
+
   const rawRows = results ? results : bookmarks
   const rows = activeTab === "sources"
     ? rawRows.filter((b) => ("source_type" in b ? b.source_type === "webpage" : false))
@@ -401,7 +406,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           variant={activeTab === "bookmarks" ? "outline" : "ghost"}
           size="sm"
           className={activeTab === "bookmarks" ? "bg-muted/30" : ""}
-          onClick={() => setActiveTab("bookmarks")}
+          onClick={() => switchTab("bookmarks")}
         >
           Bookmarks
         </Button>
@@ -409,7 +414,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           variant={activeTab === "sources" ? "outline" : "ghost"}
           size="sm"
           className={activeTab === "sources" ? "bg-muted/30" : ""}
-          onClick={() => setActiveTab("sources")}
+          onClick={() => switchTab("sources")}
         >
           Web sources
         </Button>
@@ -417,7 +422,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           variant={activeTab === "documents" ? "outline" : "ghost"}
           size="sm"
           className={activeTab === "documents" ? "bg-muted/30" : ""}
-          onClick={() => setActiveTab("documents")}
+          onClick={() => switchTab("documents")}
         >
           Documents
         </Button>
@@ -426,7 +431,7 @@ export function LibraryView({ initialFilter }: { initialFilter?: LibraryFilter |
           size="sm"
           className={activeTab === "duplicates" ? "bg-muted/30" : ""}
           onClick={() => {
-            setActiveTab("duplicates")
+            switchTab("duplicates")
             void loadDuplicates()
           }}
         >
