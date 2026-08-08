@@ -25,3 +25,6 @@ backend/brainmarks/static/
 graphify-out/
 # Local tooling state
 .opencode/
+
+# Local chat session exports
+Chat_History/
