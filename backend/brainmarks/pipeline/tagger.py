@@ -9,9 +9,9 @@ from brainmarks.config import Settings, resolve_litellm_model, resolve_litellm_b
 
 logger = logging.getLogger(__name__)
 
-TAG_PROMPT = """You are a categorization system. Given a source's title, URL, and a content
-excerpt, assign it to ONE primary category from the taxonomy below. A second category may
-be added ONLY if it is clearly also relevant.
+TAG_PROMPT = """You are a categorization system. Given a source's title and URL, assign it to ONE
+primary category from the taxonomy below. A second category may be added ONLY if it is clearly
+also relevant.
 
 Taxonomy:
 {taxonomy}
@@ -42,31 +42,33 @@ MAX_SUGGEST_CHARS_PER_SAMPLE = 400
 
 
 class Tagger:
-    """LLM categorization chain: dedicated tagger model when configured, else main-LLM fallback.
+    """LLM categorization chain: title+URL only, always uses the main LLM (#280).
 
-    Assignment is best-effort: failures log a reason and yield no category (never blocks ingestion).
+    Classifying from title (+URL) is fast and cheap — enough signal for a single
+    primary category. Content is never sent to the LLM for tagging. Assignment is
+    best-effort: failures log a reason and yield no category (never blocks ingestion).
     """
 
     def __init__(self, settings: Settings):
         self._enabled = settings.tagging_enabled
-        model = settings.tagger_model or settings.llm_model
-        model = resolve_litellm_model(settings.llm_provider, model)
+        model = resolve_litellm_model(settings.llm_provider, settings.llm_model)
         self._model = model
-        base = settings.tagger_base_url or settings.llm_base_url
+        base = settings.llm_base_url
         self._base_url = resolve_litellm_base_url(settings.llm_provider, base)
         self._api_key = settings.llm_api_key
 
     async def tag(self, title: str = "", url: str = "", text: str = "", taxonomy: Optional[List[str]] = None) -> List[str]:
-        """Assign 1-2 categories from `taxonomy` (primary first).
+        """Assign 1-2 categories from `taxonomy` (primary first) using title+URL only.
 
-        Empty taxonomy or empty result → source is 'Uncategorized' ([])."""
+        Empty taxonomy, empty title+URL, or empty result → source is 'Uncategorized' ([])."""
         if not self._enabled:
             return []
         taxonomy = [c for c in (taxonomy or []) if c and str(c).strip()]
         if not taxonomy:
             return []
-        snippet = (text or "")[:MAX_INPUT_CHARS]
-        content = f"Title: {title or ''}\nURL: {url or ''}\nContent:\n{snippet}"
+        if not (title or "").strip() and not (url or "").strip():
+            return []
+        content = f"Title: {title or ''}\nURL: {url or ''}"
         try:
             res = await litellm.acompletion(
                 model=self._model,
