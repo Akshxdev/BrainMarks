@@ -38,6 +38,9 @@ def test_get_admin_config(temp_app):
     assert data["llm_base_url"] == "http://localhost:11434/v1"
     assert data["privacy_mode"] == "strict"
     assert data["tagging_enabled"] is False
+    # #334: extras-availability flags for install-command UX
+    for key in ("langfuse_installed", "mem0_installed", "cognee_installed"):
+        assert key in data, f"missing {key} in {data}"
 
 
 def test_mcp_auth_token_masked_and_preserved(temp_app):

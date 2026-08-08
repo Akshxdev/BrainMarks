@@ -106,6 +106,7 @@ export type AdminConfig = {
   langfuse_host?: string | null
   langfuse_public_key?: string | null
   langfuse_secret_key?: string | null
+  langfuse_installed?: boolean
   cache_embedding?: boolean
   cache_retrieval?: boolean
   cache_answer?: boolean

@@ -14,11 +14,26 @@ from brainmarks.pipeline.chunker import chunk_text
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+def _extras_available() -> dict:
+    """Which optional extras are installed (for install-command UX, #334/#331/#332)."""
+    import importlib.util
+
+    def has(mod: str) -> bool:
+        return importlib.util.find_spec(mod) is not None
+
+    return {
+        "langfuse_installed": has("langfuse"),
+        "mem0_installed": has("mem0"),
+        "cognee_installed": has("cognee"),
+    }
+
+
 def _masked_config(settings: Settings) -> dict:
     """Serialize settings for the UI, masking secrets (LLM/embedding keys,
     MCP server auth tokens) so they're never echoed back."""
     data = settings.model_dump()
     data["data_dir"] = str(settings.data_dir)
+    data.update(_extras_available())
     if data.get("llm_api_key"):
         data["llm_api_key"] = "******"
     if data.get("embedding_api_key"):
