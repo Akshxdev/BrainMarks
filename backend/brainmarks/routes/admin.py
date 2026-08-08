@@ -90,6 +90,11 @@ async def update_config(request: Request, body: UpdateConfigRequest):
 
     patch_data = body.model_dump(exclude_unset=True)
     for k, v in patch_data.items():
+        if k in ("langfuse_host", "langfuse_public_key") and v is None:
+            # Explicit null clears the field (#278) — otherwise the UI can never
+            # un-set Langfuse config once it's been saved.
+            current_dict[k] = None
+            continue
         if v is not None:
             # Handle api_key mask/blank preservation
             if k == "llm_api_key" and (v == "******" or v.strip() == ""):
