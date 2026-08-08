@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, getModelStatus, pullOllamaModel, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo, type ModelStatus } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, getModelStatus, pullOllamaModel, deleteOllamaModel, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo, type ModelStatus } from "@/lib/api"
 import { isReadOnly } from "@/lib/remote"
 
 const PROVIDERS = [
@@ -53,6 +53,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null)
   const [modelStatusLoading, setModelStatusLoading] = useState<boolean>(false)
   const [pullingModel, setPullingModel] = useState<{ name: string; percent: number | null; status: string } | null>(null)
+  const [deletingModel, setDeletingModel] = useState<string | null>(null)
   const [probeEnabled, setProbeEnabled] = useState<boolean>(false)
   const [probeInterval, setProbeInterval] = useState<number>(168)
   const [digestEnabled, setDigestEnabled] = useState<boolean>(false)
@@ -298,6 +299,21 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       setErrorMsg(e.message ?? "Ollama pull failed")
     } finally {
       setPullingModel(null)
+    }
+  }
+
+  async function handleUninstallModel() {
+    if (!model.trim()) return
+    if (!window.confirm(`Uninstall '${model}' from Ollama? This removes the downloaded model (can be re-downloaded later).`)) return
+    setDeletingModel(model)
+    try {
+      await deleteOllamaModel(model, baseUrl)
+      setStatusMsg(`Model '${model}' uninstalled.`)
+      void refreshModelStatus(provider, model)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Ollama delete failed")
+    } finally {
+      setDeletingModel(null)
     }
   }
 
@@ -706,7 +722,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                           <div className={`rounded-md border px-2.5 py-1.5 text-[11px] ${modelStatus.ready === true ? "border-success/40 bg-success/10 text-success" : modelStatus.ready === false ? "border-warning/40 bg-warning/10 text-warning" : "border-muted bg-muted/40 text-muted-foreground"}`}>
                             <div className="flex items-center justify-between gap-2">
                               <span>{modelStatus.ready === true ? "✓ " : modelStatus.ready === false ? "↓ " : ""}{modelStatus.message}</span>
-                              {modelStatus.ready === false && !readOnly && (
+                              {modelStatus.ready === false && !readOnly && !deletingModel && (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -714,6 +730,17 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                                   onClick={() => void handleInstallModel()}
                                 >
                                   Install
+                                </Button>
+                              )}
+                              {modelStatus.ready === true && !readOnly && !pullingModel && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 shrink-0 px-2 text-[10px] border-destructive/40 text-destructive hover:bg-destructive/10"
+                                  onClick={() => void handleUninstallModel()}
+                                  disabled={deletingModel !== null}
+                                >
+                                  {deletingModel === model ? "Uninstalling…" : "Uninstall"}
                                 </Button>
                               )}
                             </div>

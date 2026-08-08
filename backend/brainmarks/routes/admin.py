@@ -397,6 +397,39 @@ async def pull_ollama_model(request: Request, model: Optional[str] = None, base_
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
 
 
+@router.post("/models/delete")
+async def delete_ollama_model(request: Request, model: Optional[str] = None, base_url: Optional[str] = None):
+    """POST /api/admin/models/delete?model=gemma:2b&base_url=... — uninstall an Ollama model (#310).
+
+    Proxies to Ollama's DELETE /api/delete.
+    """
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        raise HTTPException(status_code=500, detail="Settings not initialized")
+    import httpx
+
+    model = (model or settings.llm_model or "").strip()
+    base = (base_url or settings.llm_base_url or "http://localhost:11434").rstrip("/")
+    if not model:
+        raise HTTPException(status_code=400, detail="No model name provided")
+
+    delete_url = base.replace("/v1", "") + "/api/delete"
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            resp = await client.request("DELETE", delete_url, json={"name": model})
+    except httpx.HTTPError as e:
+        raise HTTPException(status_code=502, detail=f"Could not reach Ollama at {delete_url}: {e}")
+
+    if resp.status_code >= 400:
+        try:
+            detail = resp.json().get("error", resp.text[:200])
+        except Exception:
+            detail = resp.text[:200]
+        raise HTTPException(status_code=502, detail=f"Ollama delete failed: {detail}")
+
+    return {"status": "ok", "model": model}
+
+
 @router.post("/reindex")
 async def reindex_all(request: Request):
     """POST /api/admin/reindex — drops vector collection and re-indexes all active SQLite sources."""
