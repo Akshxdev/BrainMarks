@@ -183,9 +183,34 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
         await sqlite_store.set_system_metadata("embedding_model", settings.embedding_model)
 
+        # Background embedding warm-up (#330): the local embedding model loads
+        # lazily (instant boot), but if the user never triggers an embed (e.g. a
+        # simple question that needs no retrieval), /health keeps reporting
+        # embedding_ready=false and the 'Initializing models…' banner never hides.
+        # Kick off one warm-up embed so the flag flips shortly after boot.
+        warmup_task = None
+        if vector_store is not None and not vector_store.embedding_ready:
+            async def _warmup():
+                try:
+                    # Use a unique string so a cached warmup embedding can never
+                    # short-circuit the lazy load (#330) — the model must actually
+                    # load for embedding_ready to flip.
+                    import uuid as _uuid
+                    await asyncio.to_thread(vector_store._embedding_fn, [f"warmup-{_uuid.uuid4().hex}"])
+                    logger.info("Embedding model warmed up in background.")
+                except Exception as e:
+                    logger.warning("Embedding warm-up failed: %s", e)
+            warmup_task = asyncio.create_task(_warmup())
+
         yield
 
         # Shutdown
+        if warmup_task is not None:
+            warmup_task.cancel()
+            try:
+                await warmup_task
+            except (asyncio.CancelledError, Exception):
+                pass
         if mcp_task is not None:
             mcp_task.cancel()
             try:
