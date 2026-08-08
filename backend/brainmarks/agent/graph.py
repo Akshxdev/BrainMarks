@@ -645,12 +645,19 @@ def build_agent_graph(
         # from drowning the window in stale retrieval.
         messages = _compact_history(messages)
 
-        # Synthesis steering for small models (#315): once tools have run, tell the
-        # model explicitly to write a PLAIN-TEXT final answer — small Ollama models
-        # otherwise keep emitting tool/JSON-shaped output on the synthesis turn.
-        # We also call the LLM WITHOUT tools bound here so the model can't re-enter
-        # tool mode and instead writes prose.
-        synthesizing = any(isinstance(m, ToolMessage) for m in messages)
+        # Synthesis steering for LOCAL small models (#315): once tools have run,
+        # tell the model explicitly to write a PLAIN-TEXT final answer — small
+        # Ollama models otherwise keep emitting tool/JSON-shaped output on the
+        # synthesis turn and truncate. We call the LLM WITHOUT tools bound so it
+        # can't re-enter tool mode.
+        #
+        # SCOPED to Ollama: cloud/strong models (openai, anthropic, groq,
+        # openrouter, custom endpoints) keep tools bound on the synthesis turn so
+        # they can still chain additional tool rounds (e.g. search -> fetch ->
+        # search) when the plan needs it. Only local Ollama models force the
+        # no-tools final synthesis.
+        is_local_ollama = (settings.llm_provider or "").lower() == "ollama"
+        synthesizing = is_local_ollama and any(isinstance(m, ToolMessage) for m in messages)
         if synthesizing:
             messages = messages + [SystemMessage(
                 content=(
