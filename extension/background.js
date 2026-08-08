@@ -271,6 +271,33 @@ function startImport(items) {
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg && msg.type === "OPEN_SIDE_PANEL") {
+    // Open the chat side panel from the popup. Chrome requires a user gesture
+    // and that the call originates from the extension context; the service worker
+    // qualifies. The popup message has no _sender.tab, so resolve the window.
+    if (chrome.sidePanel && chrome.sidePanel.open) {
+      try {
+        if (msg.windowId) {
+          chrome.sidePanel.open({ windowId: msg.windowId });
+          sendResponse({ ok: true });
+        } else {
+          chrome.windows.getCurrent({}, (win) => {
+            if (win && win.id != null) {
+              chrome.sidePanel.open({ windowId: win.id });
+              sendResponse({ ok: true });
+            } else {
+              sendResponse({ ok: false, error: "no window" });
+            }
+          });
+        }
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+    } else {
+      sendResponse({ ok: false, error: "sidePanel API unavailable" });
+    }
+    return true;
+  }
   if (msg && msg.type === "START_FULL_IMPORT") {
     // Respond immediately — the import runs in the background; the popup polls
     // GET_IMPORT_PROGRESS for real progress instead of waiting for completion
