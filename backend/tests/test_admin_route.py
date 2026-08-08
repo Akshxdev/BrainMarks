@@ -49,6 +49,44 @@ def test_mcp_auth_token_masked_and_preserved(temp_app):
     assert temp_app.state.settings.mcp_servers[0].auth_token == "sekrit"
 
 
+def test_langfuse_secret_key_masked_and_preserved(temp_app):
+    """#278: Langfuse secret key is masked in GET config; re-saving masked keeps it."""
+    temp_app.state.settings.langfuse_host = "https://cloud.langfuse.com"
+    temp_app.state.settings.langfuse_public_key = "pk-test"
+    temp_app.state.settings.langfuse_secret_key = "sk-sekrit"
+    client = TestClient(temp_app)
+
+    res = client.get("/api/admin/config")
+    data = res.json()
+    assert data["langfuse_host"] == "https://cloud.langfuse.com"
+    assert data["langfuse_public_key"] == "pk-test"
+    assert data["langfuse_secret_key"] == "******"
+
+    put = client.put("/api/admin/config", json={
+        "langfuse_host": "https://cloud.langfuse.com",
+        "langfuse_public_key": "pk-test",
+        "langfuse_secret_key": "******",
+    })
+    assert put.status_code == 200
+    assert temp_app.state.settings.langfuse_secret_key == "sk-sekrit"
+
+
+def test_langfuse_null_clears_host_and_public(temp_app):
+    """#278: sending null for langfuse host/public clears them (UI can un-set config)."""
+    temp_app.state.settings.langfuse_host = "https://cloud.langfuse.com"
+    temp_app.state.settings.langfuse_public_key = "pk-test"
+    temp_app.state.settings.langfuse_secret_key = "sk-sekrit"
+    client = TestClient(temp_app)
+
+    put = client.put("/api/admin/config", json={"langfuse_host": None, "langfuse_public_key": None})
+    assert put.status_code == 200
+    data = put.json()
+    assert data["langfuse_host"] is None
+    assert data["langfuse_public_key"] is None
+    # Secret untouched (blank/mask = keep current)
+    assert temp_app.state.settings.langfuse_secret_key == "sk-sekrit"
+
+
 def test_put_admin_config_success(temp_app):
     client = TestClient(temp_app)
 

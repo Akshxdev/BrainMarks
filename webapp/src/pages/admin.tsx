@@ -63,6 +63,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [cacheTtlHours, setCacheTtlHours] = useState<number>(24)
   const [cacheLiveTools, setCacheLiveTools] = useState<boolean>(true)
   const [cacheLiveTtlHours, setCacheLiveTtlHours] = useState<number>(1)
+  const [langfuseHost, setLangfuseHost] = useState<string>("")
+  const [langfusePublicKey, setLangfusePublicKey] = useState<string>("")
+  const [langfuseSecretKey, setLangfuseSecretKey] = useState<string>("")
+  const [hasLangfuseKey, setHasLangfuseKey] = useState<boolean>(false)
   const [evalAgentMetrics, setEvalAgentMetrics] = useState<boolean>(false)
   const [evalRagMetrics, setEvalRagMetrics] = useState<boolean>(false)
   const [evalLlmJudge, setEvalLlmJudge] = useState<boolean>(false)
@@ -101,6 +105,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours, cacheLiveTools, cacheLiveTtlHours,
+      langfuseHost, langfusePublicKey,
       evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
     ])
@@ -118,6 +123,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours, cacheLiveTools, cacheLiveTtlHours,
+      langfuseHost, langfusePublicKey,
       evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
     ])
@@ -164,6 +170,10 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setCacheTtlHours(cfg.cache_answer_ttl_hours ?? 24)
         setCacheLiveTools(cfg.cache_live_tools ?? true)
         setCacheLiveTtlHours(cfg.cache_live_tools_ttl_hours ?? 1)
+        setLangfuseHost(cfg.langfuse_host ?? "")
+        setLangfusePublicKey(cfg.langfuse_public_key ?? "")
+        if (cfg.langfuse_secret_key) setHasLangfuseKey(true)
+        setLangfuseSecretKey("")
         setEvalAgentMetrics(cfg.eval_agent_metrics ?? false)
         setEvalRagMetrics(cfg.eval_rag_metrics ?? false)
         setEvalLlmJudge(cfg.eval_llm_judge ?? false)
@@ -296,6 +306,9 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         digest_topics: digestTopics.split(",").map((t) => t.trim()).filter(Boolean),
         digest_interval_hours: digestInterval,
         privacy_mode: strict ? "strict" : "disabled",
+        langfuse_host: langfuseHost.trim() || null,
+        langfuse_public_key: langfusePublicKey.trim() || null,
+        langfuse_secret_key: langfuseSecretKey.trim() || undefined,
         cache_embedding: cacheEmbedding,
         cache_retrieval: cacheRetrieval,
         cache_answer: cacheAnswer,
@@ -321,6 +334,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         strict, backendUrl, toolPolicies,
       probeEnabled, probeInterval,
       digestEnabled, digestTopics, digestInterval, cacheEmbedding, cacheRetrieval, cacheAnswer, cacheTtlHours, cacheLiveTools, cacheLiveTtlHours,
+      langfuseHost, langfusePublicKey,
       evalAgentMetrics, evalRagMetrics, evalLlmJudge, evalLiveSampling,
       categories.map((c) => c.name),
       ])
@@ -1319,6 +1333,61 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                   })}
                   <p className="text-[10px] text-muted-foreground/70">
                     External MCP tools are treated as mutating (ask) unless a policy is set. Save to persist.
+                  </p>
+                </CardContent>
+              </Card>
+              )}
+
+              {section === "observability" && (
+              <Card id="sec-observability" className="mt-6 border-t-2 border-t-accent/30">
+                <CardHeader>
+                  <CardTitle className="text-sm font-semibold text-foreground">Observability & Tracing</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Every agent run is traced locally (session-scoped SQLite) — see runs under
+                    Dashboard → Observability / Traceability. Optionally export traces to your own
+                    <strong> Langfuse </strong> instance for durable cross-session analytics.
+                  </p>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="langfuse-host" className="text-xs text-muted-foreground">Langfuse host</Label>
+                    <Input
+                      id="langfuse-host"
+                      name="langfuseHost"
+                      aria-label="Langfuse host"
+                      value={langfuseHost}
+                      onChange={(e) => setLangfuseHost(e.target.value)}
+                      placeholder="https://cloud.langfuse.com"
+                      spellCheck={false}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="langfuse-public-key" className="text-xs text-muted-foreground">Public key</Label>
+                    <Input
+                      id="langfuse-public-key"
+                      name="langfusePublicKey"
+                      aria-label="Langfuse public key"
+                      value={langfusePublicKey}
+                      onChange={(e) => setLangfusePublicKey(e.target.value)}
+                      placeholder="pk-…"
+                      spellCheck={false}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="langfuse-secret-key" className="text-xs text-muted-foreground">Secret key</Label>
+                    <Input
+                      id="langfuse-secret-key"
+                      name="langfuseSecretKey"
+                      aria-label="Langfuse secret key"
+                      type="password"
+                      value={langfuseSecretKey}
+                      onChange={(e) => setLangfuseSecretKey(e.target.value)}
+                      placeholder={hasLangfuseKey ? "key set (******) · leave blank to keep current" : "sk-…"}
+                      spellCheck={false}
+                    />
+                  </div>
+                  <p className="text-[11px] text-muted-foreground/80">
+                    Saving the host + keys enables Langfuse export. Leave blank to keep traces local only.
                   </p>
                 </CardContent>
               </Card>
