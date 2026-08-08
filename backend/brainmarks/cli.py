@@ -447,6 +447,36 @@ def run_doctor() -> None:
         print("\nResult: Diagnostics completed with WARNINGS.")
 
 
+def _print_startup_banner(settings: Settings, url: str) -> None:
+    """Print an ASCII wordmark + key config summary at server start (#301)."""
+    art = r"""
+   __                         _    __          __
+  / /_  ____  ____ ___  ____ | |  / /_  ____ _/ /_____
+ / __ \/ __ \/ __ `__ \/ __ `/ | / / __ \/ __ `/ __/ __ \
+/ /_/ / /_/ / / / / / / /_/ /| |/ / /_/ / /_/ / /_/ /_/ /
+/_.___/\____/_/ /_/ /_/\__,_/ |___/\____/\__,_/\__/\____/
+"""
+    print(art)
+    print(f"  BrainMarks v{__version__}  ·  {url}")
+    print("  " + "-" * 58)
+    print(f"  LLM        {settings.llm_provider} / {settings.llm_model}")
+    print(f"  Base URL   {settings.llm_base_url}")
+    print(f"  Embedding  {settings.embedding_provider} / {settings.embedding_model}")
+    print(f"  Privacy    {settings.privacy_mode}  ·  Memory  {settings.memory_backend}"
+          + ("" if settings.memory_enabled else " (off)"))
+    token = "set" if settings.access_token else "unset"
+    print(f"  Access     token {token}  ·  Data  {settings.data_dir}")
+    print("  " + "-" * 58)
+
+
+def _print_optional_extras() -> None:
+    """One-line note about optional extras a user can install (#301)."""
+    print("\n  Optional extras (install anytime, restart to activate):")
+    print("    mem0  — LLM-based memory backend        →  uv tool install brainmarks-agent --extra mem0")
+    print("    deepeval — agent/RAG evaluation metrics  →  uv tool install brainmarks-agent --extra deepeval")
+    print("    langfuse — trace export (Admin → Observability)")
+
+
 def run_start(parsed: argparse.Namespace):
     from brainmarks.main import create_app  # lazy: only start needs the app stack
 
@@ -459,15 +489,21 @@ def run_start(parsed: argparse.Namespace):
 
     app = create_app(settings)
 
+    url = f"http://{settings.host}:{settings.port}"
+    _print_startup_banner(settings, url)
+    print("  Loading models (first run may download weights)…", flush=True)
+
+    app = create_app(settings)
+
     if not parsed.no_open:
-        url = f"http://{settings.host}:{settings.port}"
-        print(f"Opening BrainMarks in browser at {url}")
+        print(f"  Opening BrainMarks in browser at {url}")
         try:
             webbrowser.open(url)
         except Exception as e:
-            print(f"Could not auto-open browser: {e}")
+            print(f"  Could not auto-open browser: {e}")
 
-    print(f"Starting BrainMarks backend v{__version__} on http://{settings.host}:{settings.port} (Privacy Mode: {settings.privacy_mode})")
+    _print_optional_extras()
+    print(f"  Serving at {url} (Ctrl+C to stop)\n", flush=True)
     import uvicorn  # lazy: only `start` needs it — keeps --help/--version/status instant (#281)
     uvicorn.run(app, host=settings.host, port=settings.port)
 
