@@ -231,6 +231,13 @@ class VectorStore:
             return 0
         return len(ids)
 
+    def count(self) -> int:
+        """Number of chunk vectors in the index (live, not cached)."""
+        try:
+            return self._collection.count()
+        except Exception:
+            return 0
+
     def clear_all(self) -> None:
         try:
             self._client.delete_collection(self.collection_name)

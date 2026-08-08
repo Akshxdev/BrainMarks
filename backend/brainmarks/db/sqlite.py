@@ -364,6 +364,24 @@ class SQLiteStore:
             out.append(d)
         return out
 
+    async def bookmark_status_counts(self) -> Dict[str, int]:
+        """Count bookmarks per status (total/active/dead/failed/pending) for the dashboard overview."""
+        counts: Dict[str, int] = {"total": 0, "active": 0, "dead": 0, "failed": 0, "pending": 0}
+        try:
+            conn = await self.get_connection()
+            async with conn.execute(
+                "SELECT status, COUNT(*) AS n FROM bookmarks WHERE merged_into IS NULL GROUP BY status"
+            ) as cursor:
+                rows = await cursor.fetchall()
+        except Exception:
+            return counts
+        for r in rows:
+            status = (r["status"] or "pending").lower()
+            counts["total"] += r["n"]
+            if status in counts:
+                counts[status] = r["n"]
+        return counts
+
     async def delete_bookmark(self, bookmark_id: str) -> bool:
         conn = await self.get_connection()
         cursor = await conn.execute("DELETE FROM bookmarks WHERE id = ?", (bookmark_id,))
