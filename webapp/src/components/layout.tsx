@@ -89,7 +89,7 @@ function BrandMark({ onClick, label = "brainmarks" }: { onClick?: () => void; la
   )
 }
 
-function BackendStatus() {
+function BackendStatus({ view }: { view: View }) {
   const [health, setHealth] = useState<Health | null>(null)
   useEffect(() => {
     let alive = true
@@ -99,7 +99,9 @@ function BackendStatus() {
     return () => {
       alive = false
     }
-  }, [])
+    // Refetch whenever the view changes (#316) so a model change made in Admin
+    // shows up in the header without a full page refresh.
+  }, [view])
   if (!health)
     return (
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -253,7 +255,7 @@ export function Shell({
         </nav>
         <div className="flex-1" />
         <div className="border-t border-border/60 px-2 pt-2">
-          <BackendStatus />
+          <BackendStatus view={view} />
         </div>
       </aside>
 
