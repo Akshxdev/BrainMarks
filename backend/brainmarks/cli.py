@@ -38,7 +38,7 @@ KEY_MAP = {
 }
 
 PRESETS: Dict[str, List[str]] = {
-    "ollama": ["qwen2.5:3b", "qwen2.5:1.5b", "llama3.2:3b", "llama3.2:1b", "gemma:2b"],
+    "ollama": ["gemma4:e2b", "qwen2.5:3b", "qwen2.5:1.5b", "llama3.2:3b", "gemma:2b"],
     "openrouter": [
         "google/gemma-4-26b-a4b-it:free",
         "meta-llama/llama-3.3-70b-instruct",
@@ -338,7 +338,7 @@ def run_setup(parsed: argparse.Namespace) -> None:
             except Exception:
                 model = preset_models[0]
         else:
-            model = current_settings.llm_model or (preset_models[0] if preset_models else "qwen2.5:3b")
+            model = current_settings.llm_model or (preset_models[0] if preset_models else "gemma4:e2b")
 
     # Embedding model
     embedding_model = parsed.embedding_model or current_settings.embedding_model or "all-MiniLM-L6-v2"
