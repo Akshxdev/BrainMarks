@@ -351,6 +351,52 @@ async def model_status(request: Request, provider: Optional[str] = None, model: 
         }
 
 
+@router.post("/models/pull")
+async def pull_ollama_model(request: Request, model: Optional[str] = None, base_url: Optional[str] = None):
+    """POST /api/admin/models/pull?model=gemma:2b&base_url=... — install an Ollama model (#305).
+
+    Proxies to Ollama's POST /api/pull and streams the NDJSON progress lines
+    back as JSON so the Admin UI can show an inline 'Installing… N%' state.
+    """
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        raise HTTPException(status_code=500, detail="Settings not initialized")
+    import httpx
+
+    model = (model or settings.llm_model or "").strip()
+    base = (base_url or settings.llm_base_url or "http://localhost:11434").rstrip("/")
+    if not model:
+        raise HTTPException(status_code=400, detail="No model name provided")
+
+    import json as _json
+
+    async def event_stream():
+        pull_url = base.replace("/v1", "") + "/api/pull"
+        try:
+            async with httpx.AsyncClient(timeout=None) as client:
+                async with client.stream("POST", pull_url, json={"name": model, "stream": True}) as resp:
+                    if resp.status_code != 200:
+                        yield _json.dumps({"error": f"Ollama pull failed ({resp.status_code})"}) + "\n"
+                        return
+                    async for line in resp.aiter_lines():
+                        if not line.strip():
+                            continue
+                        try:
+                            data = _json.loads(line)
+                        except _json.JSONDecodeError:
+                            continue
+                        status = data.get("status", "")
+                        total = data.get("total") or 0
+                        completed = data.get("completed") or 0
+                        pct = round((completed / total) * 100) if total else None
+                        yield _json.dumps({"status": status, "percent": pct, "model": model}) + "\n"
+        except Exception as e:  # noqa: BLE001
+            yield _json.dumps({"error": str(e)}) + "\n"
+
+    from starlette.responses import StreamingResponse
+    return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
 @router.post("/reindex")
 async def reindex_all(request: Request):
     """POST /api/admin/reindex — drops vector collection and re-indexes all active SQLite sources."""
