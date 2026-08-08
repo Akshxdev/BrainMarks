@@ -7,7 +7,6 @@ import subprocess
 import webbrowser
 from pathlib import Path
 from typing import Optional, List, Dict, Any
-import uvicorn
 
 from brainmarks import __version__
 from brainmarks.config import Settings, load_settings
@@ -469,6 +468,7 @@ def run_start(parsed: argparse.Namespace):
             print(f"Could not auto-open browser: {e}")
 
     print(f"Starting BrainMarks backend v{__version__} on http://{settings.host}:{settings.port} (Privacy Mode: {settings.privacy_mode})")
+    import uvicorn  # lazy: only `start` needs it — keeps --help/--version/status instant (#281)
     uvicorn.run(app, host=settings.host, port=settings.port)
 
 
