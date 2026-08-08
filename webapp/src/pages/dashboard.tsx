@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, listBookmarks, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, getGuardrailStats, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
+import { getHealth, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, getGuardrailStats, getIndexStats, reindexAll, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -442,11 +442,16 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
   const [evalCfg, setEvalCfg] = useState<{ judge: boolean; sampling: string; deepEval: boolean }>({ judge: false, sampling: "off", deepEval: false })
   const [guardrailCfg, setGuardrailCfg] = useState<{ privacy: string; policies: Record<string, string> }>({ privacy: "strict", policies: {} })
   const [guardrailStats, setGuardrailStats] = useState<{ interrupts: number; approved: number; denied: number; last_activity: number | null } | null>(null)
-  const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number }>({
+  const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number; failed: number; pending: number; vectors: number }>({
     total: 0,
     active: 0,
     dead: 0,
+    failed: 0,
+    pending: 0,
+    vectors: 0,
   })
+  const [reindexing, setReindexing] = useState(false)
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [memories, setMemories] = useState<MemoryItem[]>([])
   const [clearing, setClearing] = useState(false)
   const [digests, setDigests] = useState<{ id: string; title: string }[]>([])
@@ -467,15 +472,9 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
 
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
-    listBookmarks(1000)
-      .then((rows) =>
-        setBookmarks({
-          total: rows.length,
-          active: rows.filter((r) => r.status === "active").length,
-          dead: rows.filter((r) => r.status === "dead").length,
-        }),
-      )
-      .catch(() => setBookmarks({ total: 0, active: 0, dead: 0 }))
+    getIndexStats()
+      .then((s) => setBookmarks({ total: s.total, active: s.active, dead: s.dead, failed: s.failed, pending: s.pending, vectors: s.vectors }))
+      .catch(() => setBookmarks({ total: 0, active: 0, dead: 0, failed: 0, pending: 0, vectors: 0 }))
     getMemories().then(setMemories).catch(() => setMemories([]))
     listDigests().then(setDigests).catch(() => setDigests([]))
     getAdminConfig()
@@ -535,6 +534,20 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
       /* ignore */
     } finally {
       setCacheClearing(false)
+    }
+  }
+
+  async function handleReindex() {
+    if (!window.confirm("Re-index everything? Drops the vector index and re-embeds all active sources. This can take a while.")) return
+    setReindexing(true)
+    try {
+      const res = await reindexAll()
+      setBookmarks(await getIndexStats())
+      setStatusMsg(`Re-index complete — ${res.reindexed_count} sources re-indexed.`)
+    } catch (e: any) {
+      setStatusMsg(`Re-index failed: ${e?.message ?? e}`)
+    } finally {
+      setReindexing(false)
     }
   }
 
@@ -644,6 +657,12 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
 
           {section === "overview" && (
           <>
+          {statusMsg && (
+            <div className="mb-4 rounded-md border border-accent/40 bg-accent/10 p-3 text-xs text-accent-foreground flex items-center justify-between">
+              <span>{statusMsg}</span>
+              <button className="text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setStatusMsg(null)}>✕</button>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
               <Card>
@@ -693,7 +712,18 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
           >
             <Card className="mt-4">
               <CardHeader>
-                <CardTitle className="text-sm">Indexing progress</CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm">Indexing progress</CardTitle>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-[10px]"
+                    onClick={() => void handleReindex()}
+                    disabled={reindexing}
+                  >
+                    {reindexing ? "Re-indexing…" : "Re-index"}
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 <div className="relative">
@@ -714,6 +744,18 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
                     ? `${health.privacy_mode === "strict" ? "strict" : "privacy off"} · ${health.llm_model} · ${health.embedding_model}`
                     : "backend offline"}
                 </p>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="text-success">✓ {bookmarks.active} indexed</span>
+                  <span className="text-warning">{bookmarks.pending} pending</span>
+                  <span className="text-destructive">{bookmarks.failed} failed</span>
+                  <span className="text-destructive">{bookmarks.dead} dead</span>
+                  <span className="text-accent">{bookmarks.vectors} vectors in index</span>
+                </div>
+                {(bookmarks.failed > 0 || bookmarks.pending > 0) && (
+                  <p className="mt-1 text-[10px] text-muted-foreground/70">
+                    Some sources are pending or failed — retry them in the Library, or Re-index to rebuild the vector index.
+                  </p>
+                )}
               </CardContent>
             </Card>
           </motion.div>

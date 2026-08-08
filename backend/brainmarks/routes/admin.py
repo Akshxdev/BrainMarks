@@ -260,6 +260,21 @@ async def clear_caches(request: Request):
     return {"status": "ok", "cleared": cleared}
 
 
+@router.get("/index-stats")
+async def index_stats(request: Request):
+    """GET /api/admin/index-stats — honest indexing counts for the dashboard overview (#279).
+
+    total/active/dead/failed/pending come from bookmark status; `vectors` is the
+    LIVE Chroma chunk count so the UI can show real index state after a clear or
+    reindex (status counts and vector count legitimately diverge).
+    """
+    sqlite_store = getattr(request.app.state, "sqlite_store", None)
+    vector_store = getattr(request.app.state, "vector_store", None)
+    statuses = await sqlite_store.bookmark_status_counts() if sqlite_store is not None else {"total": 0, "active": 0, "dead": 0, "failed": 0, "pending": 0}
+    vectors = vector_store.count() if vector_store is not None else 0
+    return {"status": "ok", **statuses, "vectors": vectors}
+
+
 @router.get("/caches")
 async def cache_stats(request: Request):
     """GET /api/admin/caches — cache entry counts + persisted hit counts."""
