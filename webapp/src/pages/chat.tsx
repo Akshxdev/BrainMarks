@@ -19,7 +19,7 @@ type Entry =
   | { kind: "user"; text: string }
   | { kind: "assistant"; text: string }
   | { kind: "note"; text: string }
-  | { kind: "error"; text: string }
+  | { kind: "error"; text: string; config?: boolean }
 
 type PendingApproval = { tool: string; args: Record<string, unknown> }
 
@@ -188,6 +188,22 @@ export function ChatView() {
     }
   }
 
+  function isModelConfigError(msg: string): boolean {
+    const m = (msg || "").toLowerCase()
+    return (
+      /model.*not found/.test(m) ||
+      /not downloaded/.test(m) ||
+      /api.?key|authentication|unauthorized|401/.test(m) ||
+      /connection error|connect.*refused|cannot reach/.test(m) ||
+      /invalid.*model|model.*does not exist/.test(m) ||
+      /provider.*not configured/.test(m)
+    )
+  }
+
+  function goToAdminModels() {
+    window.location.hash = "#/admin/models"
+  }
+
   async function send() {
     const q = input.trim()
     if (!q || busy) return
@@ -250,7 +266,7 @@ export function ChatView() {
             }))
           } else if (ev.type === "error") {
             setStage("error")
-            setEntries((e) => [...e, { kind: "error", text: ev.error }])
+            setEntries((e) => [...e, { kind: "error", text: ev.error, config: isModelConfigError(ev.error) }])
           }
         },
         abort.signal,
@@ -262,7 +278,7 @@ export function ChatView() {
         setEntries((prev) => [...prev, { kind: "note", text: "Stopped." }])
       } else {
         setStage("error")
-        setEntries((e2) => [...e2, { kind: "error", text: e instanceof Error ? e.message : String(e) }])
+        setEntries((e2) => [...e2, { kind: "error", text: e instanceof Error ? e.message : String(e), config: isModelConfigError(e instanceof Error ? e.message : String(e)) }])
       }
     } finally {
       setBusy(false)
@@ -429,6 +445,19 @@ export function ChatView() {
                     className="my-1.5 text-[12px] font-mono text-destructive"
                   >
                     {entry.text}
+                    {entry.config && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span className="text-[11px] text-muted-foreground/80">Model not reachable — configure the default local models.</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-[10px] border-accent/50 text-accent hover:bg-accent/10"
+                          onClick={goToAdminModels}
+                        >
+                          Configure models →
+                        </Button>
+                      </div>
+                    )}
                   </motion.div>
                 )
               }
