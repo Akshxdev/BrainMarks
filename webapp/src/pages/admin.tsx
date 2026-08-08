@@ -42,7 +42,9 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [tagging, setTagging] = useState<boolean>(true)
   const [memoryEnabled, setMemoryEnabled] = useState<boolean>(true)
   const [memoryBackend, setMemoryBackend] = useState<string>("local")
+  const [mem0Installed, setMem0Installed] = useState<boolean>(true)
   const [cogneeEnabled, setCogneeEnabled] = useState<boolean>(false)
+  const [cogneeInstalled, setCogneeInstalled] = useState<boolean>(true)
   const [mcpHttpEnabled, setMcpHttpEnabled] = useState<boolean>(false)
   const [mcpPort, setMcpPort] = useState<number>(8900)
   const [accessToken, setAccessToken] = useState<string>("")
@@ -156,7 +158,9 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
         setTagging(cfg.tagging_enabled ?? true)
         setMemoryEnabled(cfg.memory_enabled ?? true)
         setMemoryBackend(cfg.memory_backend ?? "local")
+        setMem0Installed(cfg.mem0_installed ?? true)
         setCogneeEnabled(cfg.cognee_enabled ?? false)
+        setCogneeInstalled(cfg.cognee_installed ?? true)
         setMcpHttpEnabled(cfg.mcp_http_enabled ?? false)
         setMcpPort(cfg.mcp_http_port ?? 8900)
         setStrict(cfg.privacy_mode === "strict")
@@ -1021,6 +1025,15 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                         Mem0 uses the configured LLM to extract and update facts on save. Requires the LLM to be reachable.
                       </p>
                     )}
+                    {memoryBackend === "mem0" && !mem0Installed && (
+                      <div className="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] text-warning">
+                        <strong>Mem0 SDK not installed</strong> — install the extra to enable it:
+                        <code className="mt-1 block rounded bg-black/30 px-2 py-1 font-mono text-[10px] text-warning-foreground">
+                          uv tool install --force brainmarks-agent[mem0]
+                        </code>
+                        <span className="mt-1 block text-[10px] text-warning/80">Then restart the server. Until then, Local memory is used.</span>
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center justify-between">
                     <div>
@@ -1045,6 +1058,15 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       Graph memory enabled: entity-relation store grows with each remembered fact.
                       Requires additional local storage and processing; reversible from here.
                     </p>
+                  )}
+                  {cogneeEnabled && !cogneeInstalled && (
+                    <div className="rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] text-warning">
+                      <strong>Cognee SDK not installed</strong> — install the extra to enable graph memory:
+                      <code className="mt-1 block rounded bg-black/30 px-2 py-1 font-mono text-[10px] text-warning-foreground">
+                        uv tool install --force brainmarks-agent[cognee]
+                      </code>
+                      <span className="mt-1 block text-[10px] text-warning/80">Then restart the server.</span>
+                    </div>
                   )}
                 </CardContent>
               </Card>
