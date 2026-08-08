@@ -1,11 +1,14 @@
 from contextlib import asynccontextmanager
 import asyncio
+import logging
 import os
 from pathlib import Path
 from typing import Optional, List, Any
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+
+logger = logging.getLogger(__name__)
 from fastapi.responses import HTMLResponse
 
 from brainmarks import __version__
@@ -68,14 +71,28 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if settings.cognee_enabled:
             memory_store = GraphMemory(data_dir=settings.data_dir / "memory")
         elif settings.memory_backend == "mem0":
-            memory_store = Mem0Memory(
-                data_dir=settings.data_dir / "memory",
-                llm_provider=settings.llm_provider,
-                llm_model=settings.llm_model,
-                llm_base_url=settings.llm_base_url,
-                llm_api_key=settings.llm_api_key,
-                embedding_model=settings.embedding_model,
-            )
+            try:
+                memory_store = Mem0Memory(
+                    data_dir=settings.data_dir / "memory",
+                    llm_provider=settings.llm_provider,
+                    llm_model=settings.llm_model,
+                    llm_base_url=settings.llm_base_url,
+                    llm_api_key=settings.llm_api_key,
+                    embedding_model=settings.embedding_model,
+                )
+            except ImportError as e:
+                # mem0 is an optional extra (#297). If the backend is requested
+                # but the package isn't installed, degrade to local memory with a
+                # clear warning instead of crashing the server.
+                logger.warning(
+                    "MEMORY_BACKEND=mem0 requested but mem0 extra not installed (%s) — "
+                    "falling back to local memory. Install with: uv tool install brainmarks-agent --extra mem0",
+                    e,
+                )
+                memory_store = LocalMemory(
+                    data_dir=settings.data_dir / "memory",
+                    embedding_fn=getattr(vector_store, "_embedding_fn", None)
+                )
         else:
             memory_store = LocalMemory(
                 data_dir=settings.data_dir / "memory",
