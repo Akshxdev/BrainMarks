@@ -645,6 +645,18 @@ def build_agent_graph(
         # from drowning the window in stale retrieval.
         messages = _compact_history(messages)
 
+        # Synthesis steering for small models (#315): once tools have run, tell the
+        # model explicitly to write a PLAIN-TEXT final answer — small Ollama models
+        # otherwise keep emitting tool/JSON-shaped output on the synthesis turn.
+        if any(isinstance(m, ToolMessage) for m in messages):
+            messages = messages + [SystemMessage(
+                content=(
+                    "Tool results are above. Now write your FINAL answer to the user as "
+                    "plain prose text — no JSON, no tool calls, no code blocks. "
+                    "Summarize the retrieved sources and cite them with Title and URL."
+                )
+            )]
+
         response = await llm_with_tools.ainvoke(messages)
         update: Dict[str, Any] = {"messages": [response]}
         if getattr(response, "tool_calls", None):
@@ -664,8 +676,9 @@ def build_agent_graph(
     # Max tool-call rounds per turn. Guards against runaway agent loops (e.g. an
     # eager model chaining fetch_page -> web_search repeatedly) which bloat
     # latency and cost. When the cap is hit, the agent is forced to answer with
-    # what it has. LangGraph's recursion_limit still bounds total graph steps.
-    MAX_TOOL_STEPS = 8
+    # what it has. Set low (4) so small local models keep context budget for the
+    # final synthesis instead of burning it on repeated tool rounds (#315).
+    MAX_TOOL_STEPS = 4
 
     async def route_after_agent(state: AgentState) -> str:
         if not state.get("messages"):
