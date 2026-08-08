@@ -256,6 +256,31 @@ export async function getModelStatus(opts?: { provider?: string; model?: string;
   return r.json()
 }
 
+export async function pullOllamaModel(model: string, baseUrl?: string): Promise<ReadableStream<{ status: string; percent: number | null }>> {
+  const q = new URLSearchParams()
+  q.set("model", model)
+  if (baseUrl) q.set("base_url", baseUrl)
+  const r = await bmFetch(`/api/admin/models/pull?${q.toString()}`, { method: "POST" })
+  if (!r.ok) throw new Error(`ollama pull ${r.status}`)
+  const reader = r.body?.getReader()
+  if (!reader) throw new Error("no response body")
+  const decoder = new TextDecoder()
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await reader.read()
+      if (done) return controller.close()
+      const chunk = decoder.decode(value, { stream: true })
+      for (const line of chunk.split("\n")) {
+        if (!line.trim()) continue
+        try {
+          controller.enqueue(JSON.parse(line))
+        } catch { /* skip partial lines */ }
+      }
+    },
+    cancel() { reader.cancel() },
+  })
+}
+
 export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<AdminConfig> {
   const r = await bmFetch(`/api/admin/config`, {
     method: "PUT",
