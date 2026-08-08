@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Topbar } from "@/components/layout"
-import { getAdminConfig, updateAdminConfig, getModelStatus, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo, type ModelStatus } from "@/lib/api"
+import { getAdminConfig, updateAdminConfig, getModelStatus, pullOllamaModel, reindexAll, getAccessToken, regenerateAccessToken, setApiToken, API_BASE, getCategories, saveCategories, suggestCategories, renameCategory, mergeCategories, deleteCategory, retagAllSources, getRetagStatus, getCacheStats, clearCaches, type McpServerConfig, type CategoryInfo, type ModelStatus } from "@/lib/api"
 import { isReadOnly } from "@/lib/remote"
 
 const PROVIDERS = [
@@ -52,6 +52,7 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
   const [toolPolicies, setToolPolicies] = useState<Record<string, string>>({})
   const [modelStatus, setModelStatus] = useState<ModelStatus | null>(null)
   const [modelStatusLoading, setModelStatusLoading] = useState<boolean>(false)
+  const [pullingModel, setPullingModel] = useState<{ name: string; percent: number | null; status: string } | null>(null)
   const [probeEnabled, setProbeEnabled] = useState<boolean>(false)
   const [probeInterval, setProbeInterval] = useState<number>(168)
   const [digestEnabled, setDigestEnabled] = useState<boolean>(false)
@@ -272,6 +273,31 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
       setModelStatus({ provider: p, model: forModel ?? model, kind: "ollama", ready: null, installed_models: null, message: "Could not check model status." })
     } finally {
       setModelStatusLoading(false)
+    }
+  }
+
+  async function handleInstallModel() {
+    if (!model.trim()) return
+    if (!window.confirm(`Download '${model}' into Ollama? This pulls the model over the network (can take a few minutes).`)) return
+    setPullingModel({ name: model, percent: null, status: "starting…" })
+    try {
+      const stream = await pullOllamaModel(model, baseUrl)
+      const reader = stream.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value.error) {
+          setErrorMsg(`Ollama pull failed: ${value.error}`)
+          break
+        }
+        setPullingModel({ name: model, percent: value.percent, status: value.status })
+      }
+      setStatusMsg(`Model '${model}' installed.`)
+      void refreshModelStatus(provider, model)
+    } catch (e: any) {
+      setErrorMsg(e.message ?? "Ollama pull failed")
+    } finally {
+      setPullingModel(null)
     }
   }
 
@@ -664,9 +690,33 @@ export function AdminView({ readOnly: readOnlyProp = false, section = "models" }
                       <div className="mt-1.5">
                         {modelStatusLoading ? (
                           <p className="text-[11px] text-muted-foreground">Checking model status…</p>
+                        ) : pullingModel ? (
+                          <div className="rounded-md border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-[11px] text-accent">
+                            <div className="flex items-center justify-between gap-2">
+                              <span>Installing {pullingModel.name}…</span>
+                              <span className="font-mono">{pullingModel.percent != null ? `${pullingModel.percent}%` : pullingModel.status}</span>
+                            </div>
+                            {pullingModel.percent != null && (
+                              <div className="mt-1 h-1 w-full overflow-hidden rounded bg-muted/40">
+                                <div className="h-full bg-accent transition-all" style={{ width: `${pullingModel.percent}%` }} />
+                              </div>
+                            )}
+                          </div>
                         ) : modelStatus ? (
                           <div className={`rounded-md border px-2.5 py-1.5 text-[11px] ${modelStatus.ready === true ? "border-success/40 bg-success/10 text-success" : modelStatus.ready === false ? "border-warning/40 bg-warning/10 text-warning" : "border-muted bg-muted/40 text-muted-foreground"}`}>
-                            {modelStatus.ready === true ? "✓ " : modelStatus.ready === false ? "↓ " : ""}{modelStatus.message}
+                            <div className="flex items-center justify-between gap-2">
+                              <span>{modelStatus.ready === true ? "✓ " : modelStatus.ready === false ? "↓ " : ""}{modelStatus.message}</span>
+                              {modelStatus.ready === false && !readOnly && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-6 shrink-0 px-2 text-[10px] border-accent/50 text-accent hover:bg-accent/10"
+                                  onClick={() => void handleInstallModel()}
+                                >
+                                  Install
+                                </Button>
+                              )}
+                            </div>
                             {modelStatus.installed_models && modelStatus.installed_models.length > 0 && (
                               <span className="block text-[10px] text-muted-foreground mt-0.5">
                                 Installed: {modelStatus.installed_models.slice(0, 8).join(", ")}{modelStatus.installed_models.length > 8 ? "…" : ""}

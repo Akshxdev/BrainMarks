@@ -1,5 +1,6 @@
 import pytest
 import asyncio
+import re
 from fastapi.testclient import TestClient
 from unittest.mock import patch, AsyncMock, MagicMock
 from brainmarks.main import create_app
@@ -270,3 +271,63 @@ async def test_model_status_ollama_ready_and_missing():
         res = await model_status(req)
         assert res["ready"] is False
         assert "not downloaded" in res["message"]
+
+
+@pytest.mark.asyncio
+async def test_pull_ollama_model_streams_progress():
+    """#305: POST /api/admin/models/pull streams Ollama's NDJSON progress back."""
+    from brainmarks.routes.admin import pull_ollama_model
+
+    pull_lines = [
+        b'{"status":"pulling manifest"}\n',
+        b'{"status":"pulling", "total": 100, "completed": 50}\n',
+        b'{"status":"success"}\n',
+    ]
+
+    class FakeStreamResp:
+        status_code = 200
+        def __init__(self, lines):
+            self._lines = lines
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+        def aiter_lines(self):
+            async def gen():
+                for l in self._lines:
+                    yield l.decode()
+            return gen()
+
+    class FakeStreamClient:
+        def __init__(self, resp):
+            self._resp = resp
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+        def stream(self, *a, **kw):
+            return self._resp
+
+    app = MagicMock()
+    settings = MagicMock()
+    settings.llm_base_url = "http://localhost:11434/v1"
+    app.state.settings = settings
+
+    with patch("httpx.AsyncClient", return_value=FakeStreamClient(FakeStreamResp(pull_lines))):
+        req = MagicMock()
+        req.app = app
+        resp = await pull_ollama_model(req, model="gemma:2b")
+        # collect the streaming body
+        import json as _json
+        body = ""
+        async for chunk in resp.body_iterator:
+            body += chunk.decode() if isinstance(chunk, bytes) else str(chunk)
+        # NDJSON: each yielded item ends with a newline; body_iterator may batch them
+        parsed = []
+        for line in body.split("\n"):
+            line = line.strip()
+            if line:
+                parsed.append(_json.loads(line))
+    assert parsed[0]["status"] == "pulling manifest"
+    assert parsed[1]["percent"] == 50
+    assert parsed[2]["status"] == "success"
