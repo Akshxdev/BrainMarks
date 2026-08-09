@@ -467,6 +467,12 @@ def _print_startup_banner(settings: Settings, url: str) -> None:
     token = "set" if settings.access_token else "unset"
     print(f"  Access     token {token}  ·  Data  {settings.data_dir}")
     print("  " + "-" * 58)
+    print("\n  Browser extension (Chrome / Edge / Brave / Opera) — needed to import")
+    print("  and sync your browser bookmarks. Manual install (until it's on the store):")
+    print("    1. chrome://extensions  →  enable Developer mode")
+    print("    2. Load unpacked  →  select the repo's extension/ folder")
+    print("    3. Open the popup  →  toggle Auto-sync ON  →  One-click import")
+    print("  Repo: https://github.com/Akshxdev/BrainMarks")
 
 
 def _print_optional_extras() -> None:
