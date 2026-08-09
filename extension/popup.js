@@ -106,8 +106,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       const bRes = await fetch(`${API_BASE}/api/admin/index-stats`);
       if (bRes.ok) {
         const stats = await bRes.json();
-        // #348: show TOTAL bookmarks (users think in bookmarks, not chunks/vectors).
-        indexedCountLabel.textContent = `${stats.total ?? 0} bookmarks`;
+        // #356: show the LIVE indexed-bookmark count so 'Delete index' has
+        // visible effect. Total bookmarks are secondary.
+        indexedCountLabel.textContent = `${stats.indexed ?? stats.total ?? 0} indexed`;
+        if (stats.total != null) {
+          indexedCountLabel.title = `${stats.total} bookmarks total`;
+        }
       }
     } catch {
       statusDot.textContent = "●";
@@ -156,15 +160,41 @@ document.addEventListener("DOMContentLoaded", async () => {
     }, 2000);
   });
 
+  // #355: if an import is already running in the background worker, surface it
+  // immediately instead of showing a plain "One-click import" button. The popup
+  // otherwise has no way to see or control an in-flight import.
+  function pollIfRunning() {
+    if (!chrome.runtime || !chrome.runtime.sendMessage) return;
+    chrome.runtime.sendMessage({ type: "GET_IMPORT_STATE" }, (state) => {
+      if (!state) return;
+      if (state.running || state.paused) {
+        if (state.epoch != null) myEpoch = state.epoch; // #354: bind to the running import
+        showImportProgress(state);
+        pollImportProgress();
+      } else if (state.error) {
+        showImportProgress(state);
+      }
+    });
+  }
+  pollIfRunning();
+
   // Full import: run in the background service worker (survives popup close,
   // #259) and poll its progress from storage. The popup only shows progress.
+  // #354: the popup only treats a non-running state as "complete" when it belongs
+  // to the import it started (matching epoch). Stale states from a previous
+  // import — which the first poll can read before the worker marks running:true —
+  // are ignored so it never flashes "Import complete! 0 imported".
+  let myEpoch = 0;
+
   function showImportProgress(state) {
     progressWrapper.style.display = "block";
     const ctrls = document.getElementById("import-controls");
     const btnPause = document.getElementById("btn-pause-import");
     const btnResume = document.getElementById("btn-resume-import");
     const btnStop = document.getElementById("btn-stop-import");
+    const isMyImport = state.epoch != null && myEpoch > 0 && state.epoch === myEpoch;
     if (state.running || state.paused) {
+      myEpoch = state.epoch ?? myEpoch;
       // #341: show stop/pause controls while an import is active.
       if (ctrls) ctrls.style.display = "flex";
       if (btnPause) btnPause.style.display = state.paused ? "none" : "block";
@@ -177,6 +207,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (ctrls) ctrls.style.display = "none";
       progressLabel.textContent = "Import failed";
       progressCount.textContent = state.error;
+    } else if (!isMyImport) {
+      // Not the import we started (or epoch unknown yet) — keep "Starting…"
+      // instead of flashing the stale completed state (#354).
+      progressCount.textContent = "Starting…";
+      progressLabel.textContent = "Starting import…";
     } else {
       if (ctrls) ctrls.style.display = "none";
       progressLabel.textContent = "Import complete!";
@@ -207,11 +242,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     progressBar.style.width = "0%";
     progressWrapper.style.display = "block";
     if (chrome.runtime && chrome.runtime.sendMessage) {
-      // Start polling immediately — don't wait for the (now-instant) ack.
-      pollImportProgress();
+      // Poll only AFTER the ack so the first poll reads this import's state with
+      // its epoch — never a stale state from a previous import (#354).
       chrome.runtime.sendMessage({ type: "START_FULL_IMPORT" }, (res) => {
         if (!res || !res.ok) {
           progressLabel.textContent = "Failed to start import";
+        } else if (res.epoch != null) {
+          myEpoch = res.epoch; // #354: bind this popup to the import we just started
+          pollImportProgress();
         }
       });
     } else {
@@ -392,7 +430,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     progressBar.style.width = "0%";
     progressWrapper.style.display = "block";
     if (chrome.runtime && chrome.runtime.sendMessage) {
-      chrome.runtime.sendMessage({ type: "START_IMPORT_ITEMS", items: selectedItems }, () => {
+      chrome.runtime.sendMessage({ type: "START_IMPORT_ITEMS", items: selectedItems }, (res) => {
+        if (res && res.epoch != null) myEpoch = res.epoch; // #354: bind to this import
         pollImportProgress();
       });
     } else {

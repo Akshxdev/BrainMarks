@@ -161,6 +161,8 @@ chrome.bookmarks.onRemoved.addListener(async (id, removeInfo) => {
 const IMPORT_STORAGE_KEY = "import_progress";
 const IMPORT_BATCH_SIZE = 10;
 
+let _importEpoch = 0; // increments per import; lets the popup ignore stale states (#354)
+
 async function setImportProgress(state) {
   const existing = await new Promise((r) => chrome.storage.local.get([IMPORT_STORAGE_KEY], r));
   const merged = { running: false, done: 0, total: 0, error: null, ...(existing[IMPORT_STORAGE_KEY] || {}), ...state };
@@ -297,11 +299,20 @@ async function runImportItems(items) {
 }
 
 function startImport(items) {
-  if (_importPromise) return _importPromise;
+  if (_importPromise) return _importEpoch; // already running — report current epoch
+  // Reset stale flags from a previous stopped/paused import, and mark the new
+  // import as running SYNCHRONOUSLY so a popup poll can never read the previous
+  // completed state and flash "0 imported" (#354).
+  _importCancelled = false;
+  _importPaused = false;
+  _importPauseResolve = null;
+  _importEpoch += 1;
+  const epoch = _importEpoch;
+  chrome.storage.local.set({ [IMPORT_STORAGE_KEY]: { running: true, done: 0, total: 0, error: null, imported: 0, already: 0, epoch } });
   startKeepAlive();
   _importPromise = (items === null ? runFullImport() : runImportItems(items))
     .finally(() => { stopKeepAlive(); _importPromise = null; });
-  return _importPromise;
+  return epoch;
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -327,7 +338,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg && msg.type === "GET_IMPORT_STATE") {
     chrome.storage.local.get([IMPORT_STORAGE_KEY], (res) => {
       const s = res[IMPORT_STORAGE_KEY] || { running: false, done: 0, total: 0, error: null };
-      sendResponse({ ...s, paused: _importPaused, canCancel: !!_importPromise });
+      // epoch is only meaningful when stored; a state with no epoch is stale and
+      // must NOT inherit the current _importEpoch (that would make the popup
+      // treat a previous import's state as its own) (#354).
+      sendResponse({ ...s, epoch: s.epoch ?? 0, paused: _importPaused, canCancel: !!_importPromise });
     });
     return true;
   }
@@ -376,8 +390,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     // GET_IMPORT_PROGRESS for real progress instead of waiting for completion
     // (which for 500+ bookmarks takes minutes, #259).
     try {
-      startImport(null);
-      sendResponse({ ok: true });
+      const epoch = startImport(null);
+      sendResponse({ ok: true, epoch });
     } catch (e) {
       sendResponse({ ok: false, error: String(e) });
     }
@@ -385,8 +399,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg && msg.type === "START_IMPORT_ITEMS") {
     try {
-      startImport(msg.items || []);
-      sendResponse({ ok: true });
+      const epoch = startImport(msg.items || []);
+      sendResponse({ ok: true, epoch });
     } catch (e) {
       sendResponse({ ok: false, error: String(e) });
     }
