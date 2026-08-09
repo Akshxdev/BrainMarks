@@ -180,7 +180,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     } else {
       if (ctrls) ctrls.style.display = "none";
       progressLabel.textContent = "Import complete!";
-      progressCount.textContent = `${state.done} imported`;
+      progressCount.textContent =
+        state.already > 0
+          ? `${state.imported ?? state.done} imported • ${state.already} already have`
+          : `${state.imported ?? state.done} imported`;
       progressBar.style.width = "100%";
       checkBackend();
       setTimeout(() => { progressWrapper.style.display = "none"; }, 2500);
