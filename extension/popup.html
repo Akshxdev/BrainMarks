@@ -73,6 +73,11 @@
       <div class="progress-container">
         <div id="progress-bar" class="progress-bar"></div>
       </div>
+      <div id="import-controls" style="display:none; gap:6px; margin-top:6px; flex-wrap:wrap;">
+        <button id="btn-pause-import" class="btn" style="flex:1; justify-content:center; padding:3px 6px; font-size:10px;">Pause</button>
+        <button id="btn-resume-import" class="btn" style="flex:1; justify-content:center; padding:3px 6px; font-size:10px; display:none;">Resume</button>
+        <button id="btn-stop-import" class="btn" style="flex:1; justify-content:center; padding:3px 6px; font-size:10px; color:var(--accent-red); border-color:var(--accent-red);">Stop</button>
+      </div>
     </div>
 
     <!-- Selective Tree Picker Card -->
@@ -110,6 +115,7 @@
   <div style="border-top:1px solid var(--border-subtle); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-quaternary);">
     <span id="indexed-count-label">0 bookmarks indexed</span>
     <div style="display:flex; gap:10px;">
+      <a href="#" id="btn-delete-index" style="color:var(--accent-red); text-decoration:none;">Delete index</a>
       <a href="#" id="btn-open-admin" style="color:var(--text-tertiary); text-decoration:none;">Admin</a>
       <a href="http://127.0.0.1:8008" target="_blank" id="btn-open-webapp" style="color:var(--accent-emerald); text-decoration:none;">Webapp →</a>
     </div>
