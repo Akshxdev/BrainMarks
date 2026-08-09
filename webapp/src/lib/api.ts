@@ -316,6 +316,12 @@ export type ReindexEvent =
   | { type: "progress"; done: number; total: number }
   | { type: "done"; reindexed_count: number }
 
+export async function clearIndexAll(): Promise<{ status: string; cleared: number }> {
+  const r = await bmFetch(`/api/admin/index/clear`, { method: "POST" })
+  if (!r.ok) throw new Error(`clear index ${r.status}`)
+  return r.json()
+}
+
 export async function reindexAll(onEvent?: (ev: ReindexEvent) => void): Promise<{ reindexed_count: number }> {
   const r = await bmFetch(`/api/admin/reindex`, {
     method: "POST",
