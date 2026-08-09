@@ -186,7 +186,7 @@ function flattenBookmarkTree(nodes) {
 }
 
 async function runFullImport() {
-  await setImportProgress({ running: true, done: 0, total: 0, error: null });
+  await setImportProgress({ running: true, done: 0, total: 0, error: null, imported: 0, already: 0 });
   try {
     const tree = await chrome.bookmarks.getTree();
     const items = flattenBookmarkTree(tree);
@@ -194,6 +194,8 @@ async function runFullImport() {
     const base = await getApiBase();
 
     let completed = 0;
+    let imported = 0;
+    let already = 0;
     for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
       if (!(await _waitIfPaused())) { // cancelled mid-loop
         await setImportProgress({ running: false, done: completed, error: null });
@@ -201,18 +203,23 @@ async function runFullImport() {
       }
       const chunk = items.slice(i, i + IMPORT_BATCH_SIZE);
       try {
-        await fetch(`${base}/api/bookmarks/batch`, {
+        const res = await fetch(`${base}/api/bookmarks/batch`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: chunk })
         });
+        if (res.ok) {
+          const data = await res.json();
+          imported += (data.imported_count || 0);
+          already += (data.already_exists_count || 0);
+        }
       } catch (err) {
         console.error("[BrainMarks Sync] batch import error:", err);
       }
       completed += chunk.length;
-      await setImportProgress({ done: completed });
+      await setImportProgress({ done: completed, imported, already });
     }
-    await setImportProgress({ running: false, done: items.length });
+    await setImportProgress({ running: false, done: items.length, imported, already });
   } catch (err) {
     console.error("[BrainMarks Sync] full import failed:", err);
     await setImportProgress({ running: false, error: String(err) });
@@ -258,9 +265,11 @@ function stopKeepAlive() {
 }
 
 async function runImportItems(items) {
-  await setImportProgress({ running: true, done: 0, total: items.length, error: null });
+  await setImportProgress({ running: true, done: 0, total: items.length, error: null, imported: 0, already: 0 });
   const base = await getApiBase();
   let completed = 0;
+  let imported = 0;
+  let already = 0;
   for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
     if (!(await _waitIfPaused())) { // cancelled mid-loop
       await setImportProgress({ running: false, done: completed, error: null });
@@ -268,18 +277,23 @@ async function runImportItems(items) {
     }
     const chunk = items.slice(i, i + IMPORT_BATCH_SIZE);
     try {
-      await fetch(`${base}/api/bookmarks/batch`, {
+      const res = await fetch(`${base}/api/bookmarks/batch`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: chunk })
       });
+      if (res.ok) {
+        const data = await res.json();
+        imported += (data.imported_count || 0);
+        already += (data.already_exists_count || 0);
+      }
     } catch (err) {
       console.error("[BrainMarks Sync] batch import error:", err);
     }
     completed += chunk.length;
-    await setImportProgress({ done: completed });
+    await setImportProgress({ done: completed, imported, already });
   }
-  await setImportProgress({ running: false, done: items.length });
+  await setImportProgress({ running: false, done: items.length, imported, already });
 }
 
 function startImport(items) {
