@@ -159,15 +159,25 @@ document.addEventListener("DOMContentLoaded", async () => {
   // #259) and poll its progress from storage. The popup only shows progress.
   function showImportProgress(state) {
     progressWrapper.style.display = "block";
-    if (state.running) {
+    const ctrls = document.getElementById("import-controls");
+    const btnPause = document.getElementById("btn-pause-import");
+    const btnResume = document.getElementById("btn-resume-import");
+    const btnStop = document.getElementById("btn-stop-import");
+    if (state.running || state.paused) {
+      // #341: show stop/pause controls while an import is active.
+      if (ctrls) ctrls.style.display = "flex";
+      if (btnPause) btnPause.style.display = state.paused ? "none" : "block";
+      if (btnResume) btnResume.style.display = state.paused ? "block" : "none";
       const pct = state.total > 0 ? Math.min(100, Math.round((state.done / state.total) * 100)) : 0;
       progressCount.textContent = state.total > 0 ? `${state.done} / ${state.total}` : "Starting…";
       progressBar.style.width = `${pct}%`;
-      progressLabel.textContent = state.total > 0 ? "Importing bookmarks…" : "Counting bookmarks…";
+      progressLabel.textContent = state.paused ? "Import paused" : (state.total > 0 ? "Importing bookmarks…" : "Counting bookmarks…");
     } else if (state.error) {
+      if (ctrls) ctrls.style.display = "none";
       progressLabel.textContent = "Import failed";
       progressCount.textContent = state.error;
     } else {
+      if (ctrls) ctrls.style.display = "none";
       progressLabel.textContent = "Import complete!";
       progressCount.textContent = `${state.done} imported`;
       progressBar.style.width = "100%";
@@ -178,10 +188,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function pollImportProgress() {
     if (chrome.runtime && chrome.runtime.sendMessage) {
-      chrome.runtime.sendMessage({ type: "GET_IMPORT_PROGRESS" }, (state) => {
+      chrome.runtime.sendMessage({ type: "GET_IMPORT_STATE" }, (state) => {
         if (state) {
           showImportProgress(state);
-          if (state.running) setTimeout(pollImportProgress, 1000);
+          if (state.running || state.paused) setTimeout(pollImportProgress, 1000);
         }
       });
     }
@@ -330,6 +340,32 @@ document.addEventListener("DOMContentLoaded", async () => {
   selectNoneBtn.addEventListener("click", (e) => {
     e.preventDefault();
     treeContainer.querySelectorAll("input[type='checkbox']").forEach((c) => (c.checked = false));
+  });
+
+  // #341: import controls — pause / resume / stop / delete index.
+  const btnPauseImport = document.getElementById("btn-pause-import");
+  const btnResumeImport = document.getElementById("btn-resume-import");
+  const btnStopImport = document.getElementById("btn-stop-import");
+  const btnDeleteIndex = document.getElementById("btn-delete-index");
+  if (btnPauseImport) btnPauseImport.addEventListener("click", () => {
+    if (chrome.runtime) chrome.runtime.sendMessage({ type: "PAUSE_IMPORT" });
+  });
+  if (btnResumeImport) btnResumeImport.addEventListener("click", () => {
+    if (chrome.runtime) chrome.runtime.sendMessage({ type: "RESUME_IMPORT" });
+    pollImportProgress();
+  });
+  if (btnStopImport) btnStopImport.addEventListener("click", () => {
+    if (chrome.runtime) chrome.runtime.sendMessage({ type: "STOP_IMPORT" });
+    progressWrapper.style.display = "none";
+  });
+  if (btnDeleteIndex) btnDeleteIndex.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (!window.confirm("Delete the local index? This clears all embedded vectors (bookmarks stay in the library). You can Re-index later.")) return;
+    if (chrome.runtime) {
+      chrome.runtime.sendMessage({ type: "DELETE_INDEX" }, (res) => {
+        if (res && res.ok) checkBackend();
+      });
+    }
   });
 
   btnImportSelected.addEventListener("click", async () => {
