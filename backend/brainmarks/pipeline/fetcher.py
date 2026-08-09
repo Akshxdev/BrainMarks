@@ -9,6 +9,12 @@ async def fetch_url(
     backoff_factor: float = 0.5,
     timeout: float = 10.0
 ) -> Dict[str, Any]:
+    """Fetch a page with retries + backoff.
+
+    For bulk reindex reachability checks, use `fetch_url_fast` (single attempt,
+    short timeout) so re-indexing hundreds of dead/failed URLs doesn't pile up
+    full retry timeouts (#344).
+    """
     headers = {
         "User-Agent": "BrainMarks/0.1.0 (+https://github.com/Akshxdev/BrainMarks)"
     }
@@ -66,3 +72,13 @@ async def fetch_url(
             "raw_html": "",
             "error_message": str(last_error) if last_error else "Network connection error"
         }
+
+
+async def fetch_url_fast(url: str, timeout: float = 5.0) -> Dict[str, Any]:
+    """Single-attempt, short-timeout fetch for bulk reachability checks (#344).
+
+    Used during reindex to re-check dead/failed bookmarks quickly — one attempt,
+    5s cap, no retries. A reachable URL comes back 'ok'; anything else is
+    'failed'/'dead' without burning minutes on retries.
+    """
+    return await fetch_url(url, max_retries=1, backoff_factor=0.0, timeout=timeout)

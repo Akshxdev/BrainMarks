@@ -10,6 +10,7 @@ from brainmarks.config import Settings, McpServerConfig
 from brainmarks.probe import run_probe_pass
 
 from brainmarks.pipeline.chunker import chunk_text
+from brainmarks.pipeline.fetcher import fetch_url_fast
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -538,19 +539,24 @@ async def reindex_all(request: Request):
                 vector_store.add_chunks(bm_id, chunks)
                 reindexed_count += 1
             elif not has_text or status in ("failed", "pending", "dead"):
-                # Re-fetch and re-ingest — recovers bookmarks whose URL is reachable
-                # again (or that previously failed to fetch). Skips without error if
-                # still unreachable.
+                # Re-check with a FAST single-attempt fetch (#344): recovers
+                # bookmarks whose URL is reachable now, without piling up full
+                # retry timeouts for hundreds of unreachable URLs.
                 try:
-                    fresh = await pipeline.ingest_url(
-                        url=bm["url"],
-                        title=bm.get("title"),
-                        description=bm.get("description"),
-                        folder_path=bm.get("folder_path"),
-                        source_type=bm.get("source_type") or "bookmark",
-                    )
-                    if fresh.get("status") == "active":
-                        reindexed_count += 1
+                    fr = await fetch_url_fast(bm["url"])
+                    if fr["status"] == "ok":
+                        from brainmarks.pipeline.extractor import extract_content
+                        content = fr.get("raw_html") or ""
+                        text = (extract_content(content) or {}).get("text") or content
+                        fresh = await pipeline.ingest_text(
+                            url=bm["url"],
+                            title=bm.get("title") or bm["url"],
+                            text=text,
+                            folder_path=bm.get("folder_path"),
+                            source_type=bm.get("source_type") or "bookmark",
+                        )
+                        if fresh.get("status") == "active":
+                            reindexed_count += 1
                 except Exception:
                     pass
             processed += 1
