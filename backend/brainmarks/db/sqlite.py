@@ -337,6 +337,22 @@ class SQLiteStore:
             d["tags"] = self._parse_tags(d.get("tags"))
             return d
 
+    async def get_bookmarks_by_urls(self, urls: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Return existing bookmarks keyed by url, for a batch of urls (one query)."""
+        if not urls:
+            return {}
+        conn = await self.get_connection()
+        placeholders = ",".join("?" for _ in urls)
+        found = {}
+        async with conn.execute(
+            f"SELECT * FROM bookmarks WHERE url IN ({placeholders})", urls
+        ) as cursor:
+            async for row in cursor:
+                d = dict(row)
+                d["tags"] = self._parse_tags(d.get("tags"))
+                found[d["url"]] = d
+        return found
+
     async def get_source(self, bookmark_id: str) -> Optional[Dict[str, Any]]:
         conn = await self.get_connection()
         async with conn.execute("SELECT * FROM sources WHERE bookmark_id = ?", (bookmark_id,)) as cursor:
