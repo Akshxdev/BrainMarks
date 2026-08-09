@@ -63,8 +63,16 @@ async def batch_create_bookmarks(payload: BatchBookmarkRequest, request: Request
 
     results = []
     errors = []
+    already = []
+
+    existing = await pipeline.sqlite_store.get_bookmarks_by_urls([item.url for item in payload.items])
+    index_populated = pipeline.vector_store.count() > 0
 
     for item in payload.items:
+        existing_bm = existing.get(item.url)
+        if existing_bm is not None and existing_bm.get("status") == "active" and index_populated:
+            already.append(existing_bm)
+            continue
         try:
             bm = await pipeline.ingest_url(
                 url=item.url,
@@ -78,8 +86,10 @@ async def batch_create_bookmarks(payload: BatchBookmarkRequest, request: Request
 
     return {
         "imported_count": len(results),
+        "already_exists_count": len(already),
         "error_count": len(errors),
         "bookmarks": results,
+        "already_exists": already,
         "errors": errors
     }
 

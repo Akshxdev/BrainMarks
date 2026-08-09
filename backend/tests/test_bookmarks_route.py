@@ -115,7 +115,22 @@ def test_bookmarks_batch_and_delete_by_url(temp_app):
             assert batch_res.status_code == 200
             res_data = batch_res.json()
             assert res_data["imported_count"] == 2
+            assert res_data["already_exists_count"] == 0
             assert res_data["bookmarks"][0]["folder_path"] == "Bookmarks Bar/Python"
+
+            # Re-import same batch: both are already active, so they must be
+            # skipped (no re-fetch/re-embed) and reported as already_exists.
+            batch_res2 = client.post("/api/bookmarks/batch", json={
+                "items": [
+                    {"url": "https://example.com/item1", "title": "Item 1", "folder_path": "Bookmarks Bar/Python"},
+                    {"url": "https://example.com/item2", "title": "Item 2", "folder_path": "Bookmarks Bar/AI"}
+                ]
+            })
+            assert batch_res2.status_code == 200
+            res_data2 = batch_res2.json()
+            assert res_data2["imported_count"] == 0
+            assert res_data2["already_exists_count"] == 2
+            assert res_data2["already_exists"][0]["url"] == "https://example.com/item1"
 
             # 2. PATCH /api/bookmarks/folder-path (onMoved event simulation)
             patch_res = client.patch("/api/bookmarks/folder-path", json={
