@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Topbar } from "@/components/layout"
-import { getHealth, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, getGuardrailStats, getIndexStats, reindexAll, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
+import { getHealth, getMemories, clearMemories, deleteMemory, listDigests, generateDigest, getDigest, getDigestStatus, listTraces, clearTraces, runEvals, listEvals, clearEvals, getAdminConfig, getCacheStats, clearCaches, getGuardrailStats, getIndexStats, reindexAll, clearIndexAll, type Health, type MemoryItem, type RunTraceData, type EvalResult, type EvalCase } from "@/lib/api"
 
 function CountUp({ value }: { value: number }) {
   const [display, setDisplay] = useState(0)
@@ -560,6 +560,20 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
     }
   }
 
+  async function handleClearIndex() {
+    if (!window.confirm("Clear the vector index? Bookmarks stay in the library; you can Re-index anytime.")) return
+    setReindexing(true)
+    try {
+      await clearIndexAll()
+      setBookmarks((prev) => ({ ...prev, vectors: 0 }))
+      setStatusMsg("Index cleared — bookmarks kept. Use Re-index to rebuild.")
+    } catch (e: any) {
+      setStatusMsg(`Clear index failed: ${e?.message ?? e}`)
+    } finally {
+      setReindexing(false)
+    }
+  }
+
   async function handleRunEval() {
     setRunningEval(true)
     try {
@@ -723,15 +737,26 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-sm">Indexing progress</CardTitle>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-6 px-2 text-[10px]"
-                    onClick={() => void handleReindex()}
-                    disabled={reindexing}
-                  >
-                    {reindexing ? "Re-indexing…" : "Re-index"}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-[10px] border-destructive/40 text-destructive hover:bg-destructive/10"
+                      onClick={() => void handleClearIndex()}
+                      disabled={reindexing}
+                    >
+                      Clear index
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-[10px]"
+                      onClick={() => void handleReindex()}
+                      disabled={reindexing}
+                    >
+                      {reindexing ? "Re-indexing…" : "Re-index"}
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>
