@@ -442,12 +442,13 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
   const [evalCfg, setEvalCfg] = useState<{ judge: boolean; sampling: string; deepEval: boolean }>({ judge: false, sampling: "off", deepEval: false })
   const [guardrailCfg, setGuardrailCfg] = useState<{ privacy: string; policies: Record<string, string> }>({ privacy: "strict", policies: {} })
   const [guardrailStats, setGuardrailStats] = useState<{ interrupts: number; approved: number; denied: number; last_activity: number | null } | null>(null)
-  const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number; failed: number; pending: number; vectors: number }>({
+  const [bookmarks, setBookmarks] = useState<{ total: number; active: number; dead: number; failed: number; pending: number; indexed: number; vectors: number }>({
     total: 0,
     active: 0,
     dead: 0,
     failed: 0,
     pending: 0,
+    indexed: 0,
     vectors: 0,
   })
   const [reindexing, setReindexing] = useState(false)
@@ -474,8 +475,8 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
   useEffect(() => {
     getHealth().then(setHealth).catch(() => setHealth(null))
     getIndexStats()
-      .then((s) => setBookmarks({ total: s.total, active: s.active, dead: s.dead, failed: s.failed, pending: s.pending, vectors: s.vectors }))
-      .catch(() => setBookmarks({ total: 0, active: 0, dead: 0, failed: 0, pending: 0, vectors: 0 }))
+      .then((s) => setBookmarks({ total: s.total, active: s.active, dead: s.dead, failed: s.failed, pending: s.pending, indexed: s.indexed ?? 0, vectors: s.vectors }))
+      .catch(() => setBookmarks({ total: 0, active: 0, dead: 0, failed: 0, pending: 0, indexed: 0, vectors: 0 }))
     getMemories().then(setMemories).catch(() => setMemories([]))
     listDigests().then(setDigests).catch(() => setDigests([]))
     getAdminConfig()
@@ -657,7 +658,9 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
     }
   }
 
-  const indexed = bookmarks.active
+  // Live index truth: distinct bookmarks with vectors in Chroma (#honest-indexed).
+  // Falls back to the SQLite `active` count for older backends that don't report it.
+  const indexed = bookmarks.indexed !== undefined ? bookmarks.indexed : bookmarks.active
   const pct = bookmarks.total > 0 ? Math.round((indexed / bookmarks.total) * 100) : 0
 
   return (
@@ -787,7 +790,7 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
                   </p>
                 )}
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                  <span className="text-success">✓ {bookmarks.active} indexed</span>
+                  <span className="text-success">✓ {indexed} indexed</span>
                   <span className="text-warning">{bookmarks.pending} pending</span>
                   <span className="text-destructive">{bookmarks.failed} failed</span>
                   <span className="text-destructive">{bookmarks.dead} dead</span>
