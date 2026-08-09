@@ -74,11 +74,11 @@ async def fetch_url(
         }
 
 
-async def fetch_url_fast(url: str, timeout: float = 5.0) -> Dict[str, Any]:
+async def fetch_url_fast(url: str, timeout: float = 3.0) -> Dict[str, Any]:
     """Single-attempt, short-timeout fetch for bulk reachability checks (#344).
 
     Used during reindex to re-check dead/failed bookmarks quickly — one attempt,
-    5s cap, no retries. A reachable URL comes back 'ok'; anything else is
+    3s cap, no retries. A reachable URL comes back 'ok'; anything else is
     'failed'/'dead' without burning minutes on retries.
     """
     return await fetch_url(url, max_retries=1, backoff_factor=0.0, timeout=timeout)
