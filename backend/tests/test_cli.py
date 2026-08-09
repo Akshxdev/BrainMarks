@@ -228,6 +228,9 @@ def test_cli_startup_banner(capsys, tmp_path):
     assert settings.embedding_model in out
     assert "mem0" in out
     assert "deepeval" in out
+    assert "chrome://extensions" in out
+    assert "Load unpacked" in out
+    assert "github.com/Akshxdev/BrainMarks" in out
 
 
 def test_cli_stop_offline_ok(capsys, tmp_path):
