@@ -250,7 +250,7 @@ def test_reindex_covers_all_bookmarks_including_failed(temp_app):
         bm_failed = asyncio.run(sqlite_store.add_bookmark(url="https://example.com/reindex-failed", title="Failed Doc"))
         asyncio.run(sqlite_store.update_bookmark_status(bm_failed["id"], status="failed", http_status=0))
 
-        # Mock fetch_url so the failed bookmark is now reachable -> recovered.
+        # Mock fetch_url_fast so the failed bookmark is now reachable -> recovered.
         from unittest.mock import patch, AsyncMock
         mock_fetch = AsyncMock(return_value={
             "status": "ok", "http_status": 200,
@@ -258,7 +258,7 @@ def test_reindex_covers_all_bookmarks_including_failed(temp_app):
             "error_message": None,
         })
 
-        with patch("brainmarks.pipeline.ingest.fetch_url", mock_fetch):
+        with patch("brainmarks.routes.admin.fetch_url_fast", mock_fetch):
             res = client.post("/api/admin/reindex")
             assert res.status_code == 200
             events = [json.loads(l) for l in res.text.splitlines() if l.strip()]
