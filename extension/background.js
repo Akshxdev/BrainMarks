@@ -195,6 +195,10 @@ async function runFullImport() {
 
     let completed = 0;
     for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
+      if (!(await _waitIfPaused())) { // cancelled mid-loop
+        await setImportProgress({ running: false, done: completed, error: null });
+        return;
+      }
       const chunk = items.slice(i, i + IMPORT_BATCH_SIZE);
       try {
         await fetch(`${base}/api/bookmarks/batch`, {
@@ -217,6 +221,18 @@ async function runFullImport() {
 
 let _importPromise = null;
 let _keepAliveTimer = null;
+let _importCancelled = false;
+let _importPaused = false;
+let _importPauseResolve = null;
+
+// Resolve while paused: returns false if cancelled, true if resumed.
+async function _waitIfPaused() {
+  while (_importPaused) {
+    if (_importCancelled) return false;
+    await new Promise((r) => { _importPauseResolve = r; });
+  }
+  return !_importCancelled;
+}
 
 function startKeepAlive() {
   // MV3 service workers are terminated after ~30s of inactivity. A long import
@@ -246,6 +262,10 @@ async function runImportItems(items) {
   const base = await getApiBase();
   let completed = 0;
   for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
+    if (!(await _waitIfPaused())) { // cancelled mid-loop
+      await setImportProgress({ running: false, done: completed, error: null });
+      return;
+    }
     const chunk = items.slice(i, i + IMPORT_BATCH_SIZE);
     try {
       await fetch(`${base}/api/bookmarks/batch`, {
@@ -271,6 +291,48 @@ function startImport(items) {
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg && msg.type === "STOP_IMPORT") {
+    // Cancel an in-progress import (#341). The loop checks the flag between batches.
+    _importCancelled = true;
+    _importPaused = false;
+    if (_importPauseResolve) { _importPauseResolve(); _importPauseResolve = null; }
+    sendResponse({ ok: true });
+    return true;
+  }
+  if (msg && msg.type === "PAUSE_IMPORT") {
+    _importPaused = true;
+    sendResponse({ ok: true });
+    return true;
+  }
+  if (msg && msg.type === "RESUME_IMPORT") {
+    _importPaused = false;
+    if (_importPauseResolve) { _importPauseResolve(); _importPauseResolve = null; }
+    sendResponse({ ok: true });
+    return true;
+  }
+  if (msg && msg.type === "GET_IMPORT_STATE") {
+    chrome.storage.local.get([IMPORT_STORAGE_KEY], (res) => {
+      const s = res[IMPORT_STORAGE_KEY] || { running: false, done: 0, total: 0, error: null };
+      sendResponse({ ...s, paused: _importPaused, canCancel: !!_importPromise });
+    });
+    return true;
+  }
+  if (msg && msg.type === "DELETE_INDEX") {
+    // Delete the vector index (reindex-clear equivalent) so a broken/incomplete
+    // index can be wiped from the extension (#341).
+    getApiBase().then(async (base) => {
+      try {
+        const resp = await fetch(`${base}/api/admin/reindex`, { method: "POST" });
+        // Read + discard the stream (clear happens first, so the index is gone).
+        const reader = resp.body?.getReader();
+        if (reader) while (!(await reader.read()).done) {}
+        sendResponse({ ok: resp.status === 200 });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+    });
+    return true;
+  }
   if (msg && msg.type === "OPEN_SIDE_PANEL") {
     // Open the chat side panel from the popup. Chrome requires a user gesture
     // and that the call originates from the extension context; the service worker
