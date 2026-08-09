@@ -497,68 +497,98 @@ async def reindex_all(request: Request):
         vector_store.clear_all()
         yield _json.dumps({"type": "clear", "vectors": 0}) + "\n"
 
-        # 2. Re-index ALL bookmarks (#344): active ones re-embed from stored text;
-        #    failed/pending/dead get a fresh fetch attempt (recovers if reachable
-        #    now). add_bookmark dedupes by URL, so re-ingesting updates the same row.
+        # 2. Re-index ALL bookmarks (#344): re-embed every source with stored text
+        #    (fast, no network — gives a complete index immediately), then re-check
+        #    the no-text dead/failed ones with bounded-concurrency fast fetches so
+        #    reachable URLs recover without serial timeout pileup.
         bookmarks = await sqlite_store.list_bookmarks(limit=10000)
         total = len(bookmarks)
-        processed = 0
-        reindexed_count = 0
 
-        for bm in bookmarks:
+        async def _reembed(bm):
+            """Re-embed a bookmark's stored text (fast path)."""
             bm_id = bm["id"]
-            status = (bm.get("status") or "").lower()
             source = await sqlite_store.get_source(bm_id)
-            has_text = bool(source and source.get("extracted_text"))
-
-            if has_text and status in ("active", "completed"):
-                # Re-embed from the stored text (fast path).
-                tags = bm.get("tags") or []
-                tagger = getattr(pipeline, "tagger", None)
-                if not tags and tagger is not None:
-                    try:
-                        taxonomy = await sqlite_store.list_categories()
-                        tags = await tagger.tag(
-                            title=bm.get("title") or "",
-                            url=bm.get("url") or "",
-                            text=source["extracted_text"],
-                            taxonomy=taxonomy,
-                        )
-                        await sqlite_store.set_bookmark_tags(bm_id, tags)
-                    except Exception:
-                        tags = []
-                chunks = chunk_text(source["extracted_text"])
-                title = bm.get("title") or ""
-                url = bm.get("url") or ""
-                for chunk in chunks:
-                    chunk["title"] = title
-                    chunk["url"] = url
-                    chunk["tags"] = tags
-                    chunk["folder_path"] = bm.get("folder_path")
-                    chunk["source_type"] = bm.get("source_type")
-                vector_store.add_chunks(bm_id, chunks)
-                reindexed_count += 1
-            elif not has_text or status in ("failed", "pending", "dead"):
-                # Re-check with a FAST single-attempt fetch (#344): recovers
-                # bookmarks whose URL is reachable now, without piling up full
-                # retry timeouts for hundreds of unreachable URLs.
+            if not (source and source.get("extracted_text")):
+                return False
+            tags = bm.get("tags") or []
+            tagger = getattr(pipeline, "tagger", None)
+            if not tags and tagger is not None:
                 try:
-                    fr = await fetch_url_fast(bm["url"])
-                    if fr["status"] == "ok":
-                        from brainmarks.pipeline.extractor import extract_content
-                        content = fr.get("raw_html") or ""
-                        text = (extract_content(content) or {}).get("text") or content
-                        fresh = await pipeline.ingest_text(
-                            url=bm["url"],
-                            title=bm.get("title") or bm["url"],
-                            text=text,
-                            folder_path=bm.get("folder_path"),
-                            source_type=bm.get("source_type") or "bookmark",
-                        )
-                        if fresh.get("status") == "active":
-                            reindexed_count += 1
+                    taxonomy = await sqlite_store.list_categories()
+                    tags = await tagger.tag(
+                        title=bm.get("title") or "",
+                        url=bm.get("url") or "",
+                        text=source["extracted_text"],
+                        taxonomy=taxonomy,
+                    )
+                    await sqlite_store.set_bookmark_tags(bm_id, tags)
                 except Exception:
-                    pass
+                    tags = []
+            chunks = chunk_text(source["extracted_text"])
+            title = bm.get("title") or ""
+            url = bm.get("url") or ""
+            for chunk in chunks:
+                chunk["title"] = title
+                chunk["url"] = url
+                chunk["tags"] = tags
+                chunk["folder_path"] = bm.get("folder_path")
+                chunk["source_type"] = bm.get("source_type")
+            vector_store.add_chunks(bm_id, chunks)
+            return True
+
+        async def _refetch(bm):
+            """Fast single-attempt re-check; recovers a bookmark whose URL is reachable."""
+            try:
+                fr = await fetch_url_fast(bm["url"])
+                if fr["status"] != "ok":
+                    return False
+                from brainmarks.pipeline.extractor import extract_content
+                content = fr.get("raw_html") or ""
+                text = (extract_content(content) or {}).get("text") or content
+                fresh = await pipeline.ingest_text(
+                    url=bm["url"],
+                    title=bm.get("title") or bm["url"],
+                    text=text,
+                    folder_path=bm.get("folder_path"),
+                    source_type=bm.get("source_type") or "bookmark",
+                )
+                return fresh.get("status") == "active"
+            except Exception:
+                return False
+
+        # Phase A: re-embed everything with stored text (fast).
+        reindexed_count = 0
+        processed = 0
+        needs_fetch = []
+        for bm in bookmarks:
+            source = await sqlite_store.get_source(bm["id"])
+            has_text = bool(source and source.get("extracted_text"))
+            if has_text:
+                ok = await _reembed(bm)
+                if ok:
+                    reindexed_count += 1
+                processed += 1
+                yield _json.dumps({"type": "progress", "done": processed, "total": total}) + "\n"
+            else:
+                needs_fetch.append(bm)
+
+        # Phase B: re-check no-text dead/failed with bounded concurrency (#344).
+        import asyncio as _asyncio
+        sem = _asyncio.Semaphore(8)
+
+        async def _worker(bm):
+            async with sem:
+                return await _refetch(bm)
+
+        # Run up to 8 re-fetches concurrently; yield progress as each finishes.
+        tasks = [(_asyncio.ensure_future(_worker(bm)), bm) for bm in needs_fetch]
+        for coro in _asyncio.as_completed([t for t, _ in tasks]):
+            try:
+                ok = await coro
+                if ok:
+                    reindexed_count += 1
+            except Exception:
+                pass
             processed += 1
             yield _json.dumps({"type": "progress", "done": processed, "total": total}) + "\n"
 
