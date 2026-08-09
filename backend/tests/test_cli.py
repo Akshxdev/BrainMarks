@@ -224,6 +224,8 @@ def test_cli_startup_banner(capsys, tmp_path):
         _print_optional_extras()
         out = capsys.readouterr().out
     assert "BrainMarks" in out
+    assert "#####" in out
+    assert "######" in out
     assert settings.llm_model in out
     assert settings.embedding_model in out
     assert "mem0" in out
