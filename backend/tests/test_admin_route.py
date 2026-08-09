@@ -25,8 +25,10 @@ def test_index_stats_reports_honest_counts(temp_app):
     res = client.get("/api/admin/index-stats")
     assert res.status_code == 200
     data = res.json()
-    for k in ("total", "active", "dead", "failed", "pending", "vectors"):
+    for k in ("total", "active", "dead", "failed", "pending", "indexed", "vectors"):
         assert k in data, f"missing {k} in {data}"
+    assert data["indexed"] == 0, "empty index should report 0 indexed bookmarks"
+    assert data["vectors"] == 0
 
 
 def test_get_admin_config(temp_app):
@@ -435,11 +437,13 @@ def test_clear_index_clears_vectors_keeps_bookmarks(temp_app):
         assert res.status_code == 200
         vs = temp_app.state.vector_store
         assert vs.count() > 0, "index should have vectors before clear"
+        assert vs.indexed_bookmark_count() == 1, "one distinct bookmark should be indexed"
 
         # Clear index.
         clear = client.post("/api/admin/index/clear")
         assert clear.status_code == 200
         assert vs.count() == 0
+        assert vs.indexed_bookmark_count() == 0, "clear must drop the indexed-bookmark count too"
 
         # Bookmark still in library.
         bms = client.get("/api/bookmarks?limit=10").json()
