@@ -451,6 +451,7 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
     vectors: 0,
   })
   const [reindexing, setReindexing] = useState(false)
+  const [reindexProgress, setReindexProgress] = useState<{ done: number; total: number } | null>(null)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
   const [memories, setMemories] = useState<MemoryItem[]>([])
   const [clearing, setClearing] = useState(false)
@@ -540,14 +541,22 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
   async function handleReindex() {
     if (!window.confirm("Re-index everything? Drops the vector index and re-embeds all active sources. This can take a while.")) return
     setReindexing(true)
+    setReindexProgress(null)
+    // Immediately reflect the drop: vector count goes to 0 the moment the server
+    // clears the index (#340), then rebuild progress climbs.
+    setBookmarks((prev) => ({ ...prev, vectors: 0 }))
     try {
-      const res = await reindexAll()
+      const res = await reindexAll((ev) => {
+        if (ev.type === "clear") setBookmarks((prev) => ({ ...prev, vectors: 0 }))
+        else if (ev.type === "progress") setReindexProgress({ done: ev.done, total: ev.total })
+      })
       setBookmarks(await getIndexStats())
       setStatusMsg(`Re-index complete — ${res.reindexed_count} sources re-indexed.`)
     } catch (e: any) {
       setStatusMsg(`Re-index failed: ${e?.message ?? e}`)
     } finally {
       setReindexing(false)
+      setReindexProgress(null)
     }
   }
 
@@ -727,23 +736,31 @@ export function DashboardView({ section = "overview" }: { section?: string }) {
               </CardHeader>
               <CardContent>
                 <div className="relative">
-                  <Progress value={pct} className="h-1.5" />
-                  <motion.div
-                    className="pointer-events-none absolute inset-0"
-                    animate={{ opacity: [0, 0.6, 0] }}
-                    transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-                  >
-                    <div
-                      className="h-full w-1/3 bg-gradient-to-r from-transparent via-accent/60 to-transparent"
-                      style={{ borderRadius: 4 }}
-                    />
-                  </motion.div>
+                  <Progress value={reindexProgress ? Math.round((reindexProgress.done / Math.max(reindexProgress.total, 1)) * 100) : pct} className="h-1.5" />
+                  {!reindexProgress && (
+                    <motion.div
+                      className="pointer-events-none absolute inset-0"
+                      animate={{ opacity: [0, 0.6, 0] }}
+                      transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+                    >
+                      <div
+                        className="h-full w-1/3 bg-gradient-to-r from-transparent via-accent/60 to-transparent"
+                        style={{ borderRadius: 4 }}
+                      />
+                    </motion.div>
+                  )}
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {health
-                    ? `${health.privacy_mode === "strict" ? "strict" : "privacy off"} · ${health.llm_model} · ${health.embedding_model}`
-                    : "backend offline"}
-                </p>
+                {reindexProgress ? (
+                  <p className="mt-2 text-xs text-accent">
+                    Re-indexing… {reindexProgress.done} / {reindexProgress.total} sources
+                  </p>
+                ) : (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {health
+                      ? `${health.privacy_mode === "strict" ? "strict" : "privacy off"} · ${health.llm_model} · ${health.embedding_model}`
+                      : "backend offline"}
+                  </p>
+                )}
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                   <span className="text-success">✓ {bookmarks.active} indexed</span>
                   <span className="text-warning">{bookmarks.pending} pending</span>
