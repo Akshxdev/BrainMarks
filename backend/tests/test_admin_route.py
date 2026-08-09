@@ -1,6 +1,7 @@
 import pytest
 import asyncio
 import re
+import json
 from fastapi.testclient import TestClient
 from unittest.mock import patch, AsyncMock, MagicMock
 from brainmarks.main import create_app
@@ -171,9 +172,13 @@ def test_post_admin_reindex_with_seeded_data(temp_app):
         # 2. Call admin reindex route (exercises real chunking & vector store rebuild)
         res = client.post("/api/admin/reindex")
         assert res.status_code == 200
-        data = res.json()
-        assert data["status"] == "ok"
-        assert data["reindexed_count"] == 1
+        # #340: response is NDJSON (clear → progress… → done)
+        lines = [l for l in res.text.splitlines() if l.strip()]
+        events = [json.loads(l) for l in lines]
+        assert events[0]["type"] == "clear"
+        assert events[0]["vectors"] == 0
+        assert events[-1]["type"] == "done"
+        assert events[-1]["reindexed_count"] == 1
 
         # 3. Assert search endpoint retrieves the reindexed vector
         search_res = client.post("/api/search", json={"query": "superconductors", "top_k": 5})
@@ -205,7 +210,10 @@ def test_reindex_retags_untagged_sources(temp_app):
 
         res = client.post("/api/admin/reindex")
         assert res.status_code == 200
-        assert res.json()["reindexed_count"] == 1
+        # #340: NDJSON stream — parse the trailing 'done' event.
+        events = [json.loads(l) for l in res.text.splitlines() if l.strip()]
+        assert events[-1]["type"] == "done"
+        assert events[-1]["reindexed_count"] == 1
 
         tags = client.get("/api/bookmarks/tags").json()
         assert "python" in tags

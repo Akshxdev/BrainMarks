@@ -479,21 +479,32 @@ async def delete_ollama_model(request: Request, model: Optional[str] = None, bas
 
 @router.post("/reindex")
 async def reindex_all(request: Request):
-    """POST /api/admin/reindex — drops vector collection and re-indexes all active SQLite sources."""
+    """POST /api/admin/reindex — drops the vector collection, then re-indexes all
+    active SQLite sources, streaming NDJSON progress (#340).
+
+    Streams \`{\"type\":\"clear\"}\` immediately (index drops to 0 right away), then
+    per-source \`{\"type\":\"progress\",\"done\":N,\"total\":M}\` events so the dashboard
+    can show a live 0→N rebuild progress bar instead of a frozen spinner.
+    """
+    import json as _json
     sqlite_store = request.app.state.sqlite_store
     vector_store = request.app.state.vector_store
-    pipeline = request.app.state.pipeline    # 1. Drop and recreate Chroma collection
-    vector_store.clear_all()
+    pipeline = request.app.state.pipeline
 
-    # 2. Re-index active bookmarks from SQLite
-    bookmarks = await sqlite_store.list_bookmarks(limit=10000)
-    reindexed_count = 0
+    async def event_stream():
+        # 1. Drop the vector index first — this should be instant and visible.
+        vector_store.clear_all()
+        yield _json.dumps({"type": "clear", "vectors": 0}) + "\n"
 
-    for bm in bookmarks:
-        if bm.get("status") in ("active", "completed"):
+        # 2. Re-index active bookmarks.
+        bookmarks = await sqlite_store.list_bookmarks(limit=10000)
+        targets = [bm for bm in bookmarks if bm.get("status") in ("active", "completed")]
+        total = len(targets)
+        reindexed_count = 0
+
+        for bm in targets:
             source = await sqlite_store.get_source(bm["id"])
             if source and source.get("extracted_text"):
-                # Re-run LLM categorization for sources ingested without a category (best-effort).
                 tags = bm.get("tags") or []
                 tagger = getattr(pipeline, "tagger", None)
                 if not tags and tagger is not None:
@@ -519,10 +530,10 @@ async def reindex_all(request: Request):
                     chunk["source_type"] = bm.get("source_type")
                 vector_store.add_chunks(bm["id"], chunks)
                 reindexed_count += 1
+            yield _json.dumps({"type": "progress", "done": reindexed_count, "total": total}) + "\n"
 
-    request.app.state.reindex_required = False
+        request.app.state.reindex_required = False
+        yield _json.dumps({"type": "done", "reindexed_count": reindexed_count}) + "\n"
 
-    return {
-        "status": "ok",
-        "reindexed_count": reindexed_count
-    }
+    from starlette.responses import StreamingResponse
+    return StreamingResponse(event_stream(), media_type="application/x-ndjson")
