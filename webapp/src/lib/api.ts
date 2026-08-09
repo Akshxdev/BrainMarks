@@ -311,12 +311,34 @@ export async function updateAdminConfig(patch: UpdateConfigPayload): Promise<Adm
   return r.json()
 }
 
-export async function reindexAll(): Promise<{ status: string; reindexed_count: number }> {
+export type ReindexEvent =
+  | { type: "clear"; vectors: number }
+  | { type: "progress"; done: number; total: number }
+  | { type: "done"; reindexed_count: number }
+
+export async function reindexAll(onEvent?: (ev: ReindexEvent) => void): Promise<{ reindexed_count: number }> {
   const r = await bmFetch(`/api/admin/reindex`, {
     method: "POST",
   })
   if (!r.ok) throw new Error(`reindex ${r.status}`)
-  return r.json()
+  const reader = r.body?.getReader()
+  if (!reader) throw new Error("no response body")
+  const decoder = new TextDecoder()
+  let last: { reindexed_count: number } = { reindexed_count: 0 }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    const chunk = decoder.decode(value, { stream: true })
+    for (const line of chunk.split("\n")) {
+      if (!line.trim()) continue
+      try {
+        const ev = JSON.parse(line) as ReindexEvent
+        if (ev.type === "done") last = { reindexed_count: ev.reindexed_count }
+        onEvent?.(ev)
+      } catch { /* skip partial lines */ }
+    }
+  }
+  return last
 }
 
 export async function getCacheStats(): Promise<{ status: string; entries: { embeddings: number; retrieval: number; answers: number }; hits: { embedding: number; retrieval: number; answer: number } }> {
