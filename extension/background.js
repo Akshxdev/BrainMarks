@@ -318,14 +318,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg && msg.type === "DELETE_INDEX") {
-    // Delete the vector index (reindex-clear equivalent) so a broken/incomplete
-    // index can be wiped from the extension (#341).
+    // Truly clear the vector index (bookmarks stay) — distinct from reindex
+    // which clears then rebuilds (#350).
     getApiBase().then(async (base) => {
       try {
-        const resp = await fetch(`${base}/api/admin/reindex`, { method: "POST" });
-        // Read + discard the stream (clear happens first, so the index is gone).
-        const reader = resp.body?.getReader();
-        if (reader) while (!(await reader.read()).done) {}
+        const resp = await fetch(`${base}/api/admin/index/clear`, { method: "POST" });
         sendResponse({ ok: resp.status === 200 });
       } catch (e) {
         sendResponse({ ok: false, error: String(e) });

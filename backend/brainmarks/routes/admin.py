@@ -294,6 +294,21 @@ async def clear_caches(request: Request):
     return {"status": "ok", "cleared": cleared}
 
 
+@router.post("/index/clear")
+async def clear_index(request: Request):
+    """POST /api/admin/index/clear — drop the vector index ONLY (#350).
+
+    Bookmarks stay in SQLite untouched; only the embedded vectors are removed.
+    The extension 'Delete index' action and a dashboard 'Clear index' use this —
+    distinct from reindex (which clears then rebuilds).
+    """
+    vector_store = getattr(request.app.state, "vector_store", None)
+    if vector_store is None:
+        return {"status": "ok", "cleared": 0}
+    vector_store.clear_all()
+    return {"status": "ok", "cleared": vector_store.count()}
+
+
 @router.get("/index-stats")
 async def index_stats(request: Request):
     """GET /api/admin/index-stats — honest indexing counts for the dashboard overview (#279).
