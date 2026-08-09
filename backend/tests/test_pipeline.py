@@ -304,3 +304,24 @@ async def test_ingest_tagger_failure_ingests_without_tags(tmp_path):
     assert bm["status"] == "active"
     assert bm["tags"] == []
     await sqlite_store.close()
+
+
+def test_fetch_url_fast_single_attempt():
+    """#344: fetch_url_fast is a single-attempt, short-timeout reachability check."""
+    from brainmarks.pipeline.fetcher import fetch_url_fast
+    import asyncio
+    from unittest.mock import patch, AsyncMock
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.text = "<html><body>ok</body></html>"
+    mock_client = MagicMock()
+    mock_client.get = AsyncMock(return_value=mock_resp)
+    mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+    mock_client.__aexit__ = AsyncMock(return_value=False)
+
+    with patch("httpx.AsyncClient", return_value=mock_client) as mock_cls:
+        result = asyncio.run(fetch_url_fast("https://example.com/ok"))
+        assert result["status"] == "ok"
+        # Exactly one attempt (max_retries=1) — no retries.
+        assert mock_client.get.await_count == 1
