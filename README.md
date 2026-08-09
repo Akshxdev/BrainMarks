@@ -96,8 +96,8 @@ The extension connects to the local backend at `127.0.0.1:8008` (host permission
 - **Agentic chat** — a LangGraph agent with tool calling (search bookmarks, fetch pages, web search, memory), SSE streaming, session memory, and named sessions.
 - **Hybrid retrieval** — LlamaIndex `QueryFusionRetriever`: vector (ChromaDB + sentence-transformers) fused with BM25 (Reciprocal Rank Fusion), deduplicated by source.
 - **RAG over everything you save** — bookmarks, **web sources**, and **uploaded documents** (PDF, Markdown, TXT, DOCX, HTML with OCR-aware scanning) all become queryable knowledge.
-- **Browser extension** (Chrome / Brave / Edge / Opera) — one-click full import, selective tree picker, save current page, opt-in background sync, side-panel chat with markdown, citations, and inline approval prompts.
-- **Webapp** — chat, library (bookmarks + web sources + documents), knowledge-graph view, a full Admin panel, and a rich dashboard.
+- **Browser extension** (Chrome / Brave / Edge / Opera) — one-click full import, selective tree picker, save current page, opt-in background sync, side-panel chat with markdown, citations, and inline approval prompts. Re-importing skips bookmarks already indexed (near-instant on repeat runs), imports are pause/resume/stop-able with live progress, and "Delete index" clears vectors only (bookmarks stay).
+- **Webapp** — chat, library (bookmarks + web sources + documents), knowledge-graph view (sunflower layout with scroll-zoom and drag-pan), a full Admin panel, and a rich dashboard.
 - **BYOM** — bring your own model: Ollama, OpenAI, Groq, Anthropic, OpenRouter, or any OpenAI-compatible endpoint. Provider presets in Admin, no raw URLs.
 - **Observability** — every agent run is traced locally: what it did, tool calls, tokens, cost, latency; raw per-run traceability is one click away.
 - **Evaluation** — a golden-set harness plus optional DeepEval metrics and LLM-as-judge, with sampled live auto-eval of real chat responses.
