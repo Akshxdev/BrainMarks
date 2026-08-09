@@ -367,7 +367,7 @@ export async function clearCaches(): Promise<{ status: string; cleared: { embedd
   return r.json()
 }
 
-export async function getIndexStats(): Promise<{ total: number; active: number; dead: number; failed: number; pending: number; vectors: number }> {
+export async function getIndexStats(): Promise<{ total: number; active: number; dead: number; failed: number; pending: number; indexed: number; vectors: number }> {
   const r = await bmFetch(`/api/admin/index-stats`)
   if (!r.ok) throw new Error(`index stats ${r.status}`)
   return r.json()

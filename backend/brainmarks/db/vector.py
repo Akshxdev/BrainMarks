@@ -309,6 +309,19 @@ class VectorStore:
         except Exception:
             return 0
 
+    def indexed_bookmark_count(self) -> int:
+        """Number of DISTINCT bookmarks that currently have vectors in the index.
+
+        Chunk ids encode `{bookmark_id}_{idx}`, so distinct bookmarks derive from
+        the id set. This is the honest "indexed" number — 0 after a clear, even
+        though SQLite bookmarks remain `active` (#index-stats honesty).
+        """
+        try:
+            ids = self._collection.get(include=[])["ids"] or []
+            return len({i.rsplit("_", 1)[0] for i in ids})
+        except Exception:
+            return 0
+
     def clear_all(self) -> None:
         try:
             self._client.delete_collection(self.collection_name)
