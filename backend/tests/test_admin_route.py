@@ -416,3 +416,32 @@ async def test_delete_ollama_model():
         res = await delete_ollama_model(req, model="gemma:2b")
         assert res["status"] == "ok"
         assert res["model"] == "gemma:2b"
+
+
+def test_clear_index_clears_vectors_keeps_bookmarks(temp_app):
+    """#350: POST /api/admin/index/clear drops vectors only; bookmarks stay."""
+    client = TestClient(temp_app)
+    with client:
+        # Seed + index a bookmark so the index has content.
+        bm = client.post("/api/bookmarks", json={"url": "https://example.com/clear-test", "title": "Clear Test", "source_type": "bookmark"}).json()
+        import asyncio
+        asyncio.run(temp_app.state.sqlite_store.save_source(
+            bookmark_id=bm["id"], url="https://example.com/clear-test",
+            raw_html="", extracted_text="Some clearable content to index.",
+        ))
+        asyncio.run(temp_app.state.sqlite_store.update_bookmark_status(bm["id"], status="active", http_status=200))
+        # Reindex so vectors exist.
+        res = client.post("/api/admin/reindex")
+        assert res.status_code == 200
+        vs = temp_app.state.vector_store
+        assert vs.count() > 0, "index should have vectors before clear"
+
+        # Clear index.
+        clear = client.post("/api/admin/index/clear")
+        assert clear.status_code == 200
+        assert vs.count() == 0
+
+        # Bookmark still in library.
+        bms = client.get("/api/bookmarks?limit=10").json()
+        urls = [b["url"] for b in bms]
+        assert "https://example.com/clear-test" in urls
