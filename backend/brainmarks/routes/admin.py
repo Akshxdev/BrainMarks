@@ -496,15 +496,22 @@ async def reindex_all(request: Request):
         vector_store.clear_all()
         yield _json.dumps({"type": "clear", "vectors": 0}) + "\n"
 
-        # 2. Re-index active bookmarks.
+        # 2. Re-index ALL bookmarks (#344): active ones re-embed from stored text;
+        #    failed/pending/dead get a fresh fetch attempt (recovers if reachable
+        #    now). add_bookmark dedupes by URL, so re-ingesting updates the same row.
         bookmarks = await sqlite_store.list_bookmarks(limit=10000)
-        targets = [bm for bm in bookmarks if bm.get("status") in ("active", "completed")]
-        total = len(targets)
+        total = len(bookmarks)
+        processed = 0
         reindexed_count = 0
 
-        for bm in targets:
-            source = await sqlite_store.get_source(bm["id"])
-            if source and source.get("extracted_text"):
+        for bm in bookmarks:
+            bm_id = bm["id"]
+            status = (bm.get("status") or "").lower()
+            source = await sqlite_store.get_source(bm_id)
+            has_text = bool(source and source.get("extracted_text"))
+
+            if has_text and status in ("active", "completed"):
+                # Re-embed from the stored text (fast path).
                 tags = bm.get("tags") or []
                 tagger = getattr(pipeline, "tagger", None)
                 if not tags and tagger is not None:
@@ -516,7 +523,7 @@ async def reindex_all(request: Request):
                             text=source["extracted_text"],
                             taxonomy=taxonomy,
                         )
-                        await sqlite_store.set_bookmark_tags(bm["id"], tags)
+                        await sqlite_store.set_bookmark_tags(bm_id, tags)
                     except Exception:
                         tags = []
                 chunks = chunk_text(source["extracted_text"])
@@ -528,12 +535,29 @@ async def reindex_all(request: Request):
                     chunk["tags"] = tags
                     chunk["folder_path"] = bm.get("folder_path")
                     chunk["source_type"] = bm.get("source_type")
-                vector_store.add_chunks(bm["id"], chunks)
+                vector_store.add_chunks(bm_id, chunks)
                 reindexed_count += 1
-            yield _json.dumps({"type": "progress", "done": reindexed_count, "total": total}) + "\n"
+            elif not has_text or status in ("failed", "pending", "dead"):
+                # Re-fetch and re-ingest — recovers bookmarks whose URL is reachable
+                # again (or that previously failed to fetch). Skips without error if
+                # still unreachable.
+                try:
+                    fresh = await pipeline.ingest_url(
+                        url=bm["url"],
+                        title=bm.get("title"),
+                        description=bm.get("description"),
+                        folder_path=bm.get("folder_path"),
+                        source_type=bm.get("source_type") or "bookmark",
+                    )
+                    if fresh.get("status") == "active":
+                        reindexed_count += 1
+                except Exception:
+                    pass
+            processed += 1
+            yield _json.dumps({"type": "progress", "done": processed, "total": total}) + "\n"
 
         request.app.state.reindex_required = False
-        yield _json.dumps({"type": "done", "reindexed_count": reindexed_count}) + "\n"
+        yield _json.dumps({"type": "done", "reindexed_count": reindexed_count, "total": total}) + "\n"
 
     from starlette.responses import StreamingResponse
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")

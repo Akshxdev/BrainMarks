@@ -234,6 +234,47 @@ def test_model_status_remote_provider(temp_app):
     assert data["ready"] is None
 
 
+def test_reindex_covers_all_bookmarks_including_failed(temp_app):
+    """#344: reindex visits ALL bookmarks (failed/pending get a re-fetch attempt)."""
+    sqlite_store = temp_app.state.sqlite_store
+
+    # Seed an active bookmark (with text) + a failed bookmark (no text yet).
+    with TestClient(temp_app) as client:
+        bm_active = asyncio.run(sqlite_store.add_bookmark(url="https://example.com/reindex-active", title="Active Doc"))
+        asyncio.run(sqlite_store.save_source(
+            bookmark_id=bm_active["id"], url="https://example.com/reindex-active",
+            raw_html="", extracted_text="Active content about machine learning.",
+        ))
+        asyncio.run(sqlite_store.update_bookmark_status(bm_active["id"], status="active", http_status=200))
+
+        bm_failed = asyncio.run(sqlite_store.add_bookmark(url="https://example.com/reindex-failed", title="Failed Doc"))
+        asyncio.run(sqlite_store.update_bookmark_status(bm_failed["id"], status="failed", http_status=0))
+
+        # Mock fetch_url so the failed bookmark is now reachable -> recovered.
+        from unittest.mock import patch, AsyncMock
+        mock_fetch = AsyncMock(return_value={
+            "status": "ok", "http_status": 200,
+            "raw_html": "<html><body><h1>Recovered</h1><p>Now reachable content.</p></body></html>",
+            "error_message": None,
+        })
+
+        with patch("brainmarks.pipeline.ingest.fetch_url", mock_fetch):
+            res = client.post("/api/admin/reindex")
+            assert res.status_code == 200
+            events = [json.loads(l) for l in res.text.splitlines() if l.strip()]
+            done = events[-1]
+            assert done["type"] == "done"
+            # Both the active and the recovered failed bookmark are indexed.
+            assert done["reindexed_count"] >= 2, done
+            assert done["total"] == 2, done
+
+        # The failed bookmark should now be active with extracted text.
+        recovered = asyncio.run(sqlite_store.get_bookmark(bm_failed["id"]))
+        assert recovered["status"] == "active"
+        src = asyncio.run(sqlite_store.get_source(bm_failed["id"]))
+        assert src and src["extracted_text"]
+
+
 @pytest.mark.asyncio
 async def test_model_status_ollama_ready_and_missing():
     """Ollama provider reports ready=true when the model is downloaded and
