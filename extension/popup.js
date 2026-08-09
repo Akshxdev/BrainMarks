@@ -103,10 +103,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       statusDot.className = "pill green";
       statusText.textContent = "Backend online";
 
-      const bRes = await fetch(`${API_BASE}/api/bookmarks?limit=10000`);
+      const bRes = await fetch(`${API_BASE}/api/admin/index-stats`);
       if (bRes.ok) {
-        const bookmarks = await bRes.json();
-        indexedCountLabel.textContent = `${bookmarks.length} bookmarks indexed`;
+        const stats = await bRes.json();
+        // #348: show TOTAL bookmarks (users think in bookmarks, not chunks/vectors).
+        indexedCountLabel.textContent = `${stats.total ?? 0} bookmarks`;
       }
     } catch {
       statusDot.textContent = "●";
